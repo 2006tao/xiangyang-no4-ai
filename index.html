@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>湖北省襄阳市第四中学（环城南路校区）↔ 冠通·水云墅三期 · Blender 4.5 Cycles 光追实景重制</title>
+  <title>湖北省襄阳市第四中学 ↔ 冠通·水云墅三期 · Blender 4.5 多气象光追写实版 v2</title>
   <style>
     :root {
-      --bg: #0b0d11;
-      --panel: #131720;
+      --bg: #090b0f;
+      --panel: #12161f;
       --border: rgba(255, 255, 255, 0.08);
-      --text: #eef1f6;
-      --muted: #9aa4b5;
-      --gold: #e5b869;
-      --crimson: #c23b2b;
+      --text: #eff2f7;
+      --muted: #98a3b6;
+      --gold: #f0b660;
+      --sunset: #e86f3a;
+      --blue: #58a6ff;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -23,40 +24,38 @@
       -webkit-font-smoothing: antialiased;
     }
     header {
-      padding: 48px 6vw 32px;
+      padding: 46px 6vw 32px;
       border-bottom: 1px solid var(--border);
-      background: radial-gradient(circle at 20% 0%, rgba(229, 184, 105, 0.12), transparent 55%),
-                  radial-gradient(circle at 85% 20%, rgba(194, 59, 43, 0.10), transparent 50%);
+      background: radial-gradient(circle at 15% 0%, rgba(232, 111, 58, 0.16), transparent 52%),
+                  radial-gradient(circle at 82% 10%, rgba(88, 166, 255, 0.12), transparent 48%);
     }
     .badge {
       display: inline-block;
       font-size: 12px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      letter-spacing: 0.06em;
       color: var(--gold);
-      border: 1px solid rgba(229, 184, 105, 0.35);
-      background: rgba(229, 184, 105, 0.08);
-      padding: 4px 12px;
+      border: 1px solid rgba(240, 182, 96, 0.38);
+      background: rgba(240, 182, 96, 0.10);
+      padding: 4px 13px;
       border-radius: 999px;
       margin-bottom: 14px;
     }
     h1 {
       font-size: clamp(26px, 3.2vw, 42px);
       font-weight: 700;
-      letter-spacing: -0.01em;
       margin-bottom: 10px;
     }
     .subtitle {
       color: var(--muted);
-      max-width: 820px;
+      max-width: 880px;
       font-size: 15px;
     }
     .stats {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 12px;
-      margin-top: 26px;
-      max-width: 980px;
+      margin-top: 24px;
+      max-width: 1040px;
     }
     .stat {
       background: var(--panel);
@@ -66,20 +65,14 @@
     }
     .stat strong {
       display: block;
-      font-size: 20px;
+      font-size: 19px;
       color: var(--gold);
-      font-weight: 700;
     }
-    .stat span {
-      font-size: 12px;
-      color: var(--muted);
-    }
-    main {
-      padding: 36px 6vw 80px;
-    }
+    .stat span { font-size: 12px; color: var(--muted); }
+    main { padding: 36px 6vw 84px; }
     h2 {
       font-size: 22px;
-      margin: 12px 0 18px;
+      margin: 14px 0 18px;
       display: flex;
       align-items: center;
       gap: 10px;
@@ -89,7 +82,7 @@
       width: 4px;
       height: 20px;
       border-radius: 2px;
-      background: var(--gold);
+      background: linear-gradient(180deg, var(--gold), var(--sunset));
       display: inline-block;
     }
     .film-card {
@@ -97,8 +90,8 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       overflow: hidden;
-      margin-bottom: 48px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      margin-bottom: 46px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
     }
     .film-card video {
       width: 100%;
@@ -111,14 +104,36 @@
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: center;
-      gap: 12px;
+      gap: 10px;
       font-size: 13.5px;
       color: var(--muted);
     }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .tab-btn {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .tab-btn:hover { color: var(--text); border-color: rgba(240, 182, 96, 0.45); }
+    .tab-btn.active {
+      background: rgba(240, 182, 96, 0.16);
+      color: var(--gold);
+      border-color: rgba(240, 182, 96, 0.55);
+      font-weight: 600;
+    }
     .gallery {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
       gap: 22px;
     }
     .shot {
@@ -129,10 +144,7 @@
       cursor: pointer;
       transition: transform 0.22s ease, border-color 0.22s ease;
     }
-    .shot:hover {
-      transform: translateY(-3px);
-      border-color: rgba(229, 184, 105, 0.45);
-    }
+    .shot:hover { transform: translateY(-3px); border-color: rgba(240, 182, 96, 0.5); }
     .shot img {
       width: 100%;
       aspect-ratio: 16 / 9;
@@ -140,20 +152,42 @@
       display: block;
       background: #07080b;
     }
-    .shot-info {
-      padding: 14px 18px;
+    .shot-info { padding: 14px 18px; }
+    .shot-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
     }
-    .shot-title {
-      font-size: 15.5px;
-      font-weight: 600;
-      margin-bottom: 4px;
+    .shot-title { font-size: 15px; font-weight: 600; }
+    .wtag {
+      font-size: 11px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--gold);
+      background: rgba(240, 182, 96, 0.08);
     }
-    .shot-desc {
-      font-size: 13px;
-      color: var(--muted);
+    .shot-desc { font-size: 13px; color: var(--muted); }
+    .refs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+      margin-top: 12px;
+      margin-bottom: 44px;
     }
+    .ref-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .ref-card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+    .ref-card p { padding: 11px 15px; font-size: 13px; color: var(--muted); }
     .blender-tip {
-      margin-top: 48px;
+      margin-top: 44px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -182,18 +216,8 @@
       padding: 24px;
     }
     .lightbox.open { display: flex; }
-    .lightbox img {
-      max-width: 94vw;
-      max-height: 82vh;
-      border-radius: 8px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
-    }
-    .lightbox-cap {
-      margin-top: 14px;
-      font-size: 15px;
-      color: var(--text);
-      text-align: center;
-    }
+    .lightbox img { max-width: 94vw; max-height: 82vh; border-radius: 8px; }
+    .lightbox-cap { margin-top: 14px; font-size: 15px; text-align: center; }
     .lightbox-nav {
       position: fixed;
       top: 50%;
@@ -223,39 +247,62 @@
 </head>
 <body>
   <header>
-    <div class="badge">Blender 4.5.18 LTS · Cycles NVIDIA OptiX RTX 3080 · 1:1 OSM Real Scale</div>
+    <div class="badge">v2.0 多气象物理天空 · 3D 体积云 · 深度外廊连廊 · Alpha 镂空真枝叶 &amp; 3D 立体草丛</div>
     <h1>湖北省襄阳市第四中学 ↔ 冠通·水云墅三期</h1>
     <p class="subtitle">
-      基于 OpenStreetMap 1:1 真实米制坐标、实景照片建筑比例复刻、Poly Haven 2K PBR 材质与 4K HDRI 物理天空、AgX 电影级调色及 420 棵真 3D 分枝透光乔木群落构建（无悬浮气泡、无科幻光带、无高斯泼溅）。
+      吸收 6 条抖音实景视频（22 帧实拍）+ AI 建筑参考图板，全新接入 <strong>Nishita 物理太阳盘 + 3D 体积积云 + 日落晚霞 / 晴空积云 / 雨后湿润反光 / 蓝调暮色</strong> 四套气象系统，全面重构 1.85m 深度教学楼外廊、红字干挂花岗岩门廊、多层空中连廊、2K Poly Haven 真草坪/树皮/红砖法线材质与 1,132 丛 3D 立体草丛及郁金香花坛。
     </p>
     <div class="stats">
-      <div class="stat"><strong>1,434,188</strong><span>实例多边形总数</span></div>
-      <div class="stat"><strong>1,120</strong><span>独立 3D 对象 / 实例</span></div>
-      <div class="stat"><strong>46 + 11 + 4</strong><span>四中建筑 · 水云墅住宅 · 陪读底商</span></div>
-      <div class="stat"><strong>420 + 185</strong><span>5 树种真 3D 乔木 · 灌木</span></div>
-      <div class="stat"><strong>1920×1080</strong><span>96 采样 OptiX 光追成图</span></div>
+      <div class="stat"><strong>4 套物理气象</strong><span>日落晚霞 · 晴空积云 · 雨后反光 · 蓝调暮色</span></div>
+      <div class="stat"><strong>2,580 对象</strong><span>78 组 Cycles 物理材质 · 55 张内嵌贴图</span></div>
+      <div class="stat"><strong>423 棵真叶乔木</strong><span>Alpha 镂空多叶枝条（350 万+独立叶片）</span></div>
+      <div class="stat"><strong>1,382 丛地被</strong><span>1,132 丛 3D 草丛 · 150 郁金香 · 100 芦苇</span></div>
+      <div class="stat"><strong>12 × 1080p</strong><span>Cycles RTX 3080 OptiX 光追成图</span></div>
     </div>
   </header>
 
   <main>
-    <h2>光追校园放学回家漫游成片（7 镜 24fps Cycles OptiX）</h2>
+    <h2>多气象日落→暮色漫游成片（7 镜 24fps Cycles OptiX）</h2>
     <div class="film-card">
-      <video controls autoplay muted loop playsinline poster="renders/final/01_south_gate.png">
+      <video controls autoplay muted loop playsinline poster="renders/final_v2/03_mingde_corridor_sunset.png">
         <source src="film/xiangyang_no4_to_shuiyunshu_walkthrough.mp4" type="video/mp4" />
       </video>
       <div class="film-meta">
-        <span>路线：南大门 & 翻开校训石书 → 至善广场 → 明德楼 1:1 日光教室 → 学海 & 劝学长廊 → 银杏路 & 西门 → 鱼梁坪大道 & 冠通·水云墅三期大门 → 黄金时刻全域航拍</span>
-        <span>420 帧 · H.264 CRF 18 · RTX 3080 OptiX 硬件光追渲染</span>
+        <span>天气渐变：晴空积云南大门 → 雨后湿润至善广场 → 黄金日落明德楼深度外廊 → 蓝调暮色学海与劝学长廊灯带 → 雨后银杏路与西门 → 日落晚霞冠通·水云墅三期大门与全景航拍</span>
+        <span>420 帧 · H.264 CRF 18 · RTX 3080 OptiX 硬件光追</span>
       </div>
     </div>
 
-    <h2>10 机位 1920×1080 Cycles OptiX 电影级成图（点击查看大图）</h2>
+    <h2>12 机位多气象 1920×1080 光追成图（按天气筛选 / 点击放大）</h2>
+    <div class="tabs" id="tabs">
+      <button class="tab-btn active" data-filter="all">全部 12 景</button>
+      <button class="tab-btn" data-filter="sunset">日落晚霞</button>
+      <button class="tab-btn" data-filter="clouds">晴空积云</button>
+      <button class="tab-btn" data-filter="rain">雨后湿润反光</button>
+      <button class="tab-btn" data-filter="dusk">蓝调暮色夜景</button>
+    </div>
     <div class="gallery" id="gallery"></div>
 
+    <h2 style="margin-top: 52px;">抖音实景拼图 → AI 建筑参考图板（本次重构参考依据）</h2>
+    <div class="refs-grid">
+      <div class="ref-card">
+        <img src="refs/douyin_collage.png" alt="抖音 6 条实景拼图" loading="lazy" />
+        <p>抖音实拍拼图：明德楼红字门廊、教学楼外廊与雨后湿路面、镂空花格、学海石栏杆与夜景暖光灯带、日落云霞。</p>
+      </div>
+      <div class="ref-card">
+        <img src="refs/ai_corridor_sunset_ref.jpg" alt="AI 教学楼外廊与日落参考图" loading="lazy" />
+        <p>AI 生成细节参考图 1：明德楼干挂灰花岗岩门廊、双联白圆柱、1.85m 深度外廊暖光筒灯、湿润反光广场与日落体积云。</p>
+      </div>
+      <div class="ref-card">
+        <img src="refs/ai_xuehai_corridor_clouds_ref.jpg" alt="AI 学海与晴空积云参考图" loading="lazy" />
+        <p>AI 生成细节参考图 2：学海低矮石栏杆观景台、坡面钢玻劝学长廊、多层空中连廊、镂空楼梯间花格与晴空积云。</p>
+      </div>
+    </div>
+
     <div class="blender-tip">
-      <h2>在 Blender 中开启 1:1 第一人称「我的世界」式实时漫游</h2>
+      <h2>在 Blender 4.5 中自由切换气象预设 &amp; 1:1 第一人称步行漫游</h2>
       <p style="color: var(--muted); font-size: 14px;">
-        完整主工程文件已打包全部 32 张 PBR/HDRI/招牌贴图至 <strong>xiangyang_no4_shuiyunshu.blend</strong>（63 MB）。在 Blender 视口按 <strong>Shift + `</strong>（反引号）即可进入 1:1 第一人称 WASD + 鼠标环顾 + 重力步行（按 Tab 切换飞行模式），自由漫步四中校园、走进明德楼教室、穿过西门过鱼梁坪大道回家进入水云墅三期中心园林：
+        完整 101 MB 主工程已内嵌全部 55 张 2K Poly Haven 贴图与 Alpha 枝叶贴图。打开后按 <strong>Shift + `</strong> 即可第一人称漫步外廊、湖畔与小区园林，随时在脚本控制台调用 <code>weather.setup_weather(bpy.context.scene, "sunset_glow" | "golden_clouds" | "after_rain" | "dusk_bluehour")</code> 切换气象：
       </p>
       <code>/home/tmz/.local/blender/blender /home/tmz/.gemini/antigravity/scratch/xiangyang-no4-blender/xiangyang_no4_shuiyunshu.blend</code>
     </div>
@@ -271,41 +318,58 @@
 
   <script>
     const SHOTS = [
-      { file: "01_south_gate.png", title: "01 · 襄阳四中南大门 & 翻开校训石书", desc: "1:1 复刻水平石材横梁门楼、红陶镂空花格、木质格栅吊顶、「湖北襄阳四中」红底金字牌匾、欢迎横幅及门前「追求卓越｜崇尚科学」翻开大理石书。" },
-      { file: "02_zhishan_square.png", title: "02 · 至善广场中轴 & 教学楼群", desc: "人眼 1.72m 视角望向校徽石基座、明德楼与立德楼红底黄字校园横幅、外立面红陶竖向装饰翼、空调外机与秋日金色银杏。" },
-      { file: "03_classroom_interior.png", title: "03 · 明德楼 1:1 室内日光教室", desc: "可步入真实教室空间：24 套课桌椅、讲台、黑板、暖白吸顶灯，物理透明玻璃透射午后日光并可直望窗外教学楼与银杏树。" },
-      { file: "04_xuehai_pergola.png", title: "04 · 学海镜面湖景 & 曲折劝学长廊", desc: "物理双尺度水波镜面倒映钢木结构劝学长廊、湖畔垂柳、樱花与暖砂岩教学楼立面。" },
-      { file: "05_west_gate_ginkgo.png", title: "05 · 银杏路 → 西门 → 遥望水云墅三期", desc: "沿着金色银杏大道走向西门，门楼下悬挂「文明出行，礼让斑马线」横幅，门外鱼梁坪大道对面即是陪读底商与 16 层水云墅三期住宅楼。" },
-      { file: "06_yuliangping_retail.png", title: "06 · 鱼梁坪大道 & 西门陪读底商街景", desc: "斑马线过街视角直面「桃李茶饮·现烤烘焙」等真实内景底商、樱花行道树与冠通·水云墅三期东主大门。" },
-      { file: "07_shuiyunshu_gate.png", title: "07 · 冠通·水云墅三期（桃李湾）东主大门", desc: "1:1 还原深古铜悬浮平雨棚、嵌入式暖光筒灯、红砖侧柱、「水云墅」发光门牌及后方香槟卡其色 11–16 层高层住宅群。" },
-      { file: "08_shuiyunshu_garden.png", title: "08 · 水云墅三期中心镜面水池 & 桃李亭", desc: "步入社区中心园林：镜面水池、汀步石、可步入新中式双檐桃李亭、庭院草坪灯与满园樱花银杏玉兰。" },
-      { file: "09_aerial_hero.png", title: "09 · 黄金时刻全景航拍（四中 + 水云墅 + 汉江）", desc: "鸟瞰同框湖北省襄阳市第四中学全校（含至善楼圆形玻璃大厅、体育馆弧顶、双 400m 运动场、彩虹桥湖泊）、鱼梁坪大道、水云墅三期与远景汉江东津大桥。" },
-      { file: "10_dusk_shuiyunshu.png", title: "10 · 蓝调黄昏 · 冠通·水云墅三期万家灯火", desc: "暮色蓝调物理天空下，16 层住宅楼亮起温暖内透万家灯火，门楼顶棚暖光筒灯与「水云墅」牌匾在暮色中熠熠生辉。" }
+      { file: "01_south_gate_clouds.png", weather: "clouds", tag: "晴空积云", title: "01 · 襄阳四中南大门 & 翻开校训石书", desc: "晴空积云与翠绿 2K 真草坡衬托水平石材门楼、红陶镂空花格、「湖北襄阳四中」牌匾及「追求卓越｜崇尚科学」大理石书。" },
+      { file: "02_zhishan_sunset.png", weather: "sunset", tag: "日落晚霞", title: "02 · 至善广场日落晚霞与郁金香花坛", desc: "夕阳低角度斜射校园中轴，湿润石材广场倒映教学楼暖光外廊，草坪点缀 3D 立体草丛与红黄郁金香花坛。" },
+      { file: "03_mingde_corridor_sunset.png", weather: "sunset", tag: "日落晚霞", title: "03 · 明德楼红字门廊与深度外廊特写", desc: "照实景重构：干挂银灰花岗岩门廊+红字「明德楼」、双联白圆柱与深灰石柱墩、1.85m 开放外廊玻璃护栏与暖光筒灯、镂空楼梯间。" },
+      { file: "04_xuehai_pergola_clouds.png", weather: "clouds", tag: "晴空积云", title: "04 · 学海观景台 & 坡面钢玻劝学长廊", desc: "深灰花岗岩湖畔低矮悬挑栏杆前景，跨越睡莲芦苇镜面湖水望向全新坡面钢玻顶劝学长廊、镂空花格教学楼与蓝天白云。" },
+      { file: "05_xuehai_dusk_glow.png", weather: "dusk", tag: "蓝调暮色", title: "05 · 学海蓝调夜景与湖畔暖光灯带", desc: "对标抖音实拍夜景：紫粉暮色下劝学长廊内透暖光、湖畔流线金色轮廓灯带、教学楼逐层外廊灯光与镜面水影。" },
+      { file: "06_west_gate_after_rain.png", weather: "rain", tag: "雨后反光", title: "06 · 雨后银杏路、西门与水洼镜面", desc: "雨后初霁阴云渐散，Alpha 镂空精细金黄银杏叶与真实树皮纹理倒映在雨湿沥青路面上，直通门外底商与水云墅三期。" },
+      { file: "07_yuliangping_sunset.png", weather: "sunset", tag: "日落晚霞", title: "07 · 日落鱼梁坪大道与西门陪读底商", desc: "黄金夕阳映照雨湿反光的鱼梁坪大道，樱花树影、桃李茶饮烘焙底商与后方 16F 水云墅住宅楼交织。" },
+      { file: "08_shuiyunshu_gate_sunset.png", weather: "sunset", tag: "日落晚霞", title: "08 · 日落冠通·水云墅三期（桃李湾）大门", desc: "2K 法线红砖侧柱、古铜悬浮平雨棚与暖光筒灯在夕阳下熠熠生辉，雨后前广场清晰倒映门楼与「水云墅」牌匾。" },
+      { file: "09_shuiyunshu_garden.png", weather: "clouds", tag: "晴空积云", title: "09 · 水云墅三期中心镜面水池与桃李亭", desc: "晴空积云下的社区中庭：真 2K 翠绿草坪、立体草丛与郁金香点缀镜面水池、可步入双檐桃李亭及 11–16F 住宅楼群。" },
+      { file: "10_aerial_sunset.png", weather: "sunset", tag: "日落晚霞", title: "10 · 黄金日落全域全景航拍", desc: "夕阳余晖洒满湖北省襄阳市第四中学全校（含空中连廊、双 400m 运动场、彩虹桥）、鱼梁坪大道、水云墅三期与远景汉江东津大桥。" },
+      { file: "11_dusk_shuiyunshu.png", weather: "dusk", tag: "蓝调暮色", title: "11 · 蓝调雨夜 · 水云墅三期万家灯火", desc: "暮色蓝调下 16 层高层住宅亮起温暖万家灯火，门楼暖光筒灯在雨湿前广场投下修长电影级倒影。" },
+      { file: "12_campus_after_rain.png", weather: "rain", tag: "雨后反光", title: "12 · 雨后至善广场与教学楼外廊全景", desc: "高位俯瞰雨后初霁的至善广场：大面积雨湿花岗岩镜面清晰倒映至美楼、升旗台、明德楼门廊与秋日金色银杏。" }
     ];
 
     const gallery = document.getElementById("gallery");
     const lb = document.getElementById("lightbox");
     const lbImg = document.getElementById("lb-img");
     const lbCap = document.getElementById("lb-cap");
+    let visible = SHOTS;
     let cur = 0;
 
+    function renderGallery(filter) {
+      visible = filter === "all" ? SHOTS : SHOTS.filter(s => s.weather === filter);
+      gallery.innerHTML = "";
+      visible.forEach((s, idx) => {
+        const card = document.createElement("div");
+        card.className = "shot";
+        card.innerHTML = `
+          <img src="renders/final_v2/${s.file}" alt="${s.title}" loading="lazy" />
+          <div class="shot-info">
+            <div class="shot-head">
+              <div class="shot-title">${s.title}</div>
+              <span class="wtag">${s.tag}</span>
+            </div>
+            <div class="shot-desc">${s.desc}</div>
+          </div>`;
+        card.addEventListener("click", () => openLb(idx));
+        gallery.appendChild(card);
+      });
+    }
     function openLb(idx) {
-      cur = (idx + SHOTS.length) % SHOTS.length;
-      lbImg.src = "renders/final/" + SHOTS[cur].file;
-      lbCap.textContent = SHOTS[cur].title + " — " + SHOTS[cur].desc;
+      cur = (idx + visible.length) % visible.length;
+      lbImg.src = "renders/final_v2/" + visible[cur].file;
+      lbCap.textContent = `[${visible[cur].tag}] ${visible[cur].title} — ${visible[cur].desc}`;
       lb.classList.add("open");
     }
-    SHOTS.forEach((s, idx) => {
-      const card = document.createElement("div");
-      card.className = "shot";
-      card.innerHTML = `
-        <img src="renders/final/${s.file}" alt="${s.title}" loading="lazy" />
-        <div class="shot-info">
-          <div class="shot-title">${s.title}</div>
-          <div class="shot-desc">${s.desc}</div>
-        </div>`;
-      card.addEventListener("click", () => openLb(idx));
-      gallery.appendChild(card);
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderGallery(btn.dataset.filter);
+      };
     });
     document.getElementById("lb-close").onclick = () => lb.classList.remove("open");
     document.getElementById("lb-prev").onclick = (e) => { e.stopPropagation(); openLb(cur - 1); };
@@ -317,6 +381,7 @@
       if (e.key === "ArrowLeft") openLb(cur - 1);
       if (e.key === "ArrowRight") openLb(cur + 1);
     });
+    renderGallery("all");
   </script>
 </body>
 </html>
