@@ -381,28 +381,75 @@ def _carve_and_build_classroom(mingde_obj, mats, col):
 
 def _build_colonnades_plaques_banners(mats, col):
     bm_col = bmesh.new()
-    landmarks = [
-        ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明德楼", True, 5.2, 1.15),
-        ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立德楼", True, 5.2, 1.15),
-        ("Houde", 78.0, 74.0, 0.130, "厚德楼", True, 5.2, 1.15),
-        ("Zhishan", 103.5, -104.8, 0.147, "至善楼", True, 5.2, 1.15),
-        ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至真楼", True, 5.2, 1.15),
-        ("Zhimei", 2.0, 15.2, 0.156, "至美楼", True, 5.2, 1.15),
-        ("Baiweixuan", 4.0, 183.5, 0.148, "百味轩", True, 4.8, 1.10),
-        ("Siweixuan", 76.0, 207.5, 0.148, "思味轩", True, 4.8, 1.10),
-        ("Gymnasium", -134.8, -15.0, math.pi * 0.5 + 0.150, "襄阳四中体育馆", False, 10.5, 1.35),
+    # 0=granite_grey, 1=white_marble(columns), 2=paver_dark(plinths), 3=arch_glass, 4=warm_interior_lit, 5=dark_metal, 6=corridor_led_warm, 7=granite_warm
+    col_mats = [
+        mats["granite_grey"], mats["white_marble"], mats["paver_dark"],
+        mats["arch_glass"], mats["warm_interior_lit"], mats["dark_metal"],
+        mats["corridor_led_warm"], mats["granite_warm"],
     ]
-    for lname, x, y, r_z, txt, has_c, pz, tsz in landmarks:
+    landmarks = [
+        ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明德楼", True, 5.2, 1.15, "sign_plaque_mingde_red"),
+        ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立德楼", True, 5.2, 1.15, "sign_plaque_lide_red"),
+        ("Houde", 78.0, 74.0, 0.130, "厚德楼", True, 5.2, 1.15, "sign_plaque_houde_red"),
+        ("Zhishan", 103.5, -104.8, 0.147, "至善楼", True, 5.2, 1.15, "sign_plaque_zhishan_red"),
+        ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至真楼", True, 5.2, 1.15, None),
+        ("Zhimei", 2.0, 15.2, 0.156, "至美楼", True, 5.2, 1.15, None),
+        ("Baiweixuan", 4.0, 183.5, 0.148, "百味轩", True, 4.8, 1.10, None),
+        ("Siweixuan", 76.0, 207.5, 0.148, "思味轩", True, 4.8, 1.10, None),
+        ("Gymnasium", -134.8, -15.0, math.pi * 0.5 + 0.150, "襄阳四中体育馆", False, 10.5, 1.35, None),
+    ]
+    for lname, x, y, r_z, txt, has_c, pz, tsz, red_sign in landmarks:
         if has_c:
-            _lbox(bm_col, x, y, r_z, 0.0, -1.8, 0.22, 12.6, 4.2, 0.44, 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -3.5, 0.10, 10.4, 1.4, 0.20, 0)
-            for px in (-4.8, -1.6, 1.6, 4.8):
-                _lbox(bm_col, x, y, r_z, px, -3.2, 2.35, 0.56, 0.56, 4.10, 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -2.0, 4.55, 12.4, 3.8, 0.48, 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -2.0, 4.88, 12.6, 4.0, 0.18, 1)
-        tx, ty = _l2w(x, y, r_z, 0.0, -3.95 if has_c else -0.45)
-        create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz, tsz, r_z, mats["gold_metal"], col, extrude=0.06)
-    finish_bmesh_object(bm_col, "Campus_Entrance_Colonnades", [mats["granite_warm"], mats["terracotta_red"]], col)
+            # Stepped dry-hung grey granite entrance platform & stairs (step_74.png & ai_corridor_sunset_ref!)
+            _lbox(bm_col, x, y, r_z, 0.0, -2.0, 0.24, 17.6, 5.4, 0.48, 0)
+            _lbox(bm_col, x, y, r_z, 0.0, -4.9, 0.12, 15.0, 1.4, 0.24, 0)
+            # Paired tall white cylindrical columns on square dark-grey granite plinth bases (step_109.png!)
+            for px in (-7.2, -5.8, -2.4, 2.4, 5.8, 7.2):
+                _lbox(bm_col, x, y, r_z, px, -3.7, 0.92, 0.88, 0.88, 1.05, 2)
+                cx_p, cy_p = _l2w(x, y, r_z, px, -3.7)
+                _cyl(bm_col, cx_p, cy_p, 3.35, 0.34, 0.32, 3.85, 16, 1)
+            # Tall stately dry-hung grey granite portico entablature beam + recessed ceiling LEDs
+            _lbox(bm_col, x, y, r_z, 0.0, -2.2, 6.05, 18.2, 4.6, 1.85, 0)
+            _lbox(bm_col, x, y, r_z, 0.0, -2.2, 7.05, 18.6, 4.9, 0.20, 2)
+            for lx in (-5.0, 0.0, 5.0):
+                _lbox(bm_col, x, y, r_z, lx, -2.3, 5.10, 0.55, 0.35, 0.06, 6)
+            # Warm-lit glazed lobby entrance doors behind the portico
+            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.25, 8.4, 0.14, 3.55, 3)
+            _lbox(bm_col, x, y, r_z, 0.0, -0.12, 2.25, 8.0, 0.10, 3.40, 4)
+            for mx_d in (-4.1, -1.4, 1.4, 4.1):
+                _lbox(bm_col, x, y, r_z, mx_d, -0.38, 2.25, 0.12, 0.20, 3.60, 5)
+            # Red-and-black corridor honor board on inner portico pier (step_93.png)
+            if red_sign:
+                px, py = _l2w(x, y, r_z, 0.0, -4.53)
+                create_image_quad(f"PlaqueRed_{lname}", px, py, 6.05, 9.6, 1.80, r_z, mats[red_sign], col)
+                continue
+        tx, ty = _l2w(x, y, r_z, 0.0, -4.60 if has_c else -0.45)
+        create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz + (0.85 if has_c else 0.0), tsz, r_z, mats["crimson_metal"] if has_c else mats["gold_metal"], col, extrude=0.06)
+
+    # 3 Multi-Story Elevated Covered Skybridges (二至四层连廊, matching ai_xuehai_corridor_clouds_ref!)
+    skybridges = [
+        (-48.0, -68.0, 0.155, 4.4, 24.0),   # 明德楼 ↔ 至真楼
+        (76.0,  -58.0, 0.150, 4.4, 26.0),   # 立德楼 ↔ 至善楼
+        (46.0,   44.0, 0.145, 22.0, 4.4),   # 至美楼 ↔ 厚德楼
+    ]
+    for sx, sy, sang, sw, sd in skybridges:
+        for fl in (1, 2, 3):
+            zf = fl * 3.8
+            _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 0.18, sw, sd, 0.36, 7)
+            _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 3.65, sw, sd, 0.24, 7)
+            # Clear glass + brushed steel skybridge side guardrails & warm corridor ceiling strip
+            if sw > sd:
+                for side_y in (-sd * 0.46, sd * 0.46):
+                    _lbox(bm_col, sx, sy, sang, 0.0, side_y, zf + 0.90, sw, 0.05, 1.05, 3)
+                    _lbox(bm_col, sx, sy, sang, 0.0, side_y, zf + 1.44, sw, 0.08, 0.07, 5)
+                _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 3.50, sw * 0.8, 0.24, 0.05, 6)
+            else:
+                for side_x in (-sw * 0.46, sw * 0.46):
+                    _lbox(bm_col, sx, sy, sang, side_x, 0.0, zf + 0.90, 0.05, sd, 1.05, 3)
+                    _lbox(bm_col, sx, sy, sang, side_x, 0.0, zf + 1.44, 0.08, sd, 0.07, 5)
+                _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 3.50, 0.24, sd * 0.8, 0.05, 6)
+
+    finish_bmesh_object(bm_col, "Campus_Entrance_Colonnades", col_mats, col)
 
     create_image_quad("Banner_Mingde", -40.6, -38.0, 4.6, 16.0, 1.65, math.pi * 0.5 + 0.155, mats["sign_banner_mingde"], col, double_sided=True)
     create_image_quad("Banner_Lide", 55.6, -24.0, 4.6, 16.0, 1.65, -math.pi * 0.5 + 0.153, mats["sign_banner_lide"], col, double_sided=True)

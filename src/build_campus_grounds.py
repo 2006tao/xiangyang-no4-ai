@@ -205,27 +205,56 @@ def _build_pergolas_and_bridges(osm_data, mats, col):
 
         bm_q = bmesh.new()
         uv_q = bm_q.loops.layers.uv.new("UVMap")
-        # Mats: 0=dark_metal, 1=wood_slat, 2=sign_pergola_wood_inscribed
+        # Mats: 0=dark_metal, 1=wood_slat, 2=sign_pergola_wood_inscribed, 3=arch_glass, 4=corridor_led_warm, 5=lakeside_led_gold, 6=granite_grey, 7=paver_dark
 
         for x, y, ux, uy in _resample_polyline(pts, 2.4):
             ang = math.atan2(uy, ux)
             nx, ny = -uy, ux  # left = South (lakeside), right = North (outer wall)
-            # C-rib steel portal frame (0.18m x 0.22m) rising 3.5m above z=0.35 deck
+            # Steel portal frame posts rising to z=3.85m
             add_box(bm_q, x - nx * 2.15, y - ny * 2.15, 2.10, 0.22, 0.18, 3.50, mat_idx=0, rot_z=ang)
-            add_box(bm_q, x + nx * 2.15, y + ny * 2.15, 2.02, 0.22, 0.18, 3.34, mat_idx=0, rot_z=ang)
-            add_box(bm_q, x, y, 3.78, 0.22, 4.72, 0.20, mat_idx=0, rot_z=ang)
-            # Angular modern bevel knee brace on lakeside corner
-            _add_cyl(bm_q, (x + nx * 2.12, y + ny * 2.12, 3.15), (x + nx * 1.45, y + ny * 1.45, 3.76), 0.075, segs=6, mat_idx=0)
-            _add_cyl(bm_q, (x - nx * 2.12, y - ny * 2.12, 3.25), (x - nx * 1.45, y - ny * 1.45, 3.78), 0.075, segs=6, mat_idx=0)
+            add_box(bm_q, x + nx * 2.15, y + ny * 2.15, 2.10, 0.22, 0.18, 3.50, mat_idx=0, rot_z=ang)
+            add_box(bm_q, x, y, 3.82, 0.20, 4.72, 0.18, mat_idx=0, rot_z=ang)
+            # Pitched dark-steel gable rafters rising to ridge z=5.05m (matching step_39_shot_1 & ai_xuehai_ref!)
+            _add_cyl(bm_q, (x + nx * 2.45, y + ny * 2.45, 3.78), (x, y, 5.05), 0.08, segs=6, mat_idx=0)
+            _add_cyl(bm_q, (x - nx * 2.45, y - ny * 2.45, 3.78), (x, y, 5.05), 0.08, segs=6, mat_idx=0)
+            _add_cyl(bm_q, (x + nx * 2.12, y + ny * 2.12, 3.15), (x + nx * 1.45, y + ny * 1.45, 3.78), 0.065, segs=6, mat_idx=0)
+            _add_cyl(bm_q, (x - nx * 2.12, y - ny * 2.12, 3.25), (x - nx * 1.45, y - ny * 1.45, 3.78), 0.065, segs=6, mat_idx=0)
+
+        # Continuous pitched glass skylight roof + steel ridge beam + warm interior lantern LED strip!
+        q_samps = _resample_polyline(pts, 1.8)
+        for k in range(len(q_samps) - 1):
+            x1, y1, u1x, u1y = q_samps[k]
+            x2, y2, u2x, u2y = q_samps[k + 1]
+            n1x, n1y = -u1y, u1x
+            n2x, n2y = -u2y, u2x
+            xm, ym = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+            seg_l = math.hypot(x2 - x1, y2 - y1)
+            ang = math.atan2(y2 - y1, x2 - x1)
+            # Ridge beam & warm glowing ceiling LED strip
+            add_box(bm_q, xm, ym, 5.06, seg_l + 0.08, 0.16, 0.16, mat_idx=0, rot_z=ang)
+            add_box(bm_q, xm, ym, 3.72, seg_l + 0.04, 0.18, 0.05, mat_idx=4, rot_z=ang)
+            # Dusk lakeside golden contour LED light along outer step edge (step_81_shot_1!)
+            add_box(bm_q, xm + n1x * 2.90, ym + n1y * 2.90, 0.28, seg_l + 0.06, 0.08, 0.06, mat_idx=5, rot_z=ang)
+            # Left & right sloped glass canopy panes
+            for sgn in (-1.0, 1.0):
+                p1 = (x1 + n1x * 2.48 * sgn, y1 + n1y * 2.48 * sgn, 3.80)
+                p2 = (x2 + n2x * 2.48 * sgn, y2 + n2y * 2.48 * sgn, 3.80)
+                p3 = (x2, y2, 5.08)
+                p4 = (x1, y1, 5.08)
+                vs = [bm_q.verts.new(p) for p in (p1, p2, p3, p4)]
+                try:
+                    bm_q.faces.new(vs if sgn > 0 else list(reversed(vs))).material_index = 3
+                except ValueError:
+                    pass
 
         for idx, (x, y, ux, uy) in enumerate(_resample_polyline(pts, 0.42)):
             ang = math.atan2(uy, ux)
             nx, ny = -uy, ux
-            # North wall rhythmic vertical timber planks (0.28m wide x 0.07m thick)
+            # North wall rhythmic vertical timber planks + lakeside decorative timber screen piers
             mat_i = 2 if (idx % 4 == 2) else 1
             _add_uv_box(bm_q, uv_q, x - nx * 2.04, y - ny * 2.04, 2.15, 0.28, 0.07, 3.35, mat_idx=mat_i, rot_z=ang)
-            # Overhead roof timber louver ribs casting diagonal stripes across granite deck!
-            add_box(bm_q, x, y, 3.88, 0.28, 4.65, 0.07, mat_idx=1, rot_z=ang)
+            if (idx % 9) < 3:
+                _add_uv_box(bm_q, uv_q, x + nx * 2.04, y + ny * 2.04, 2.15, 0.26, 0.07, 3.35, mat_idx=1, rot_z=ang)
 
         # Continuous warm slatted wooden benches lining both edges (0.46m seat height)
         for seg_x, seg_y, ux, uy in _resample_polyline(pts, 1.8):
@@ -236,7 +265,21 @@ def _build_pergolas_and_bridges(osm_data, mats, col):
                 add_box(bm_q, bx, by, 0.78, 1.76, 0.48, 0.06, mat_idx=1, rot_z=ang)
                 add_box(bm_q, bx, by, 0.56, 0.12, 0.40, 0.40, mat_idx=0, rot_z=ang)
 
-        finish_bmesh_object(bm_q, "Quanxue_Corridor_Structure", [mats["dark_metal"], mats["wood_slat"], mats["sign_pergola_wood_inscribed"]], col)
+        # Foreground 学海 South Lakeside Granite Viewing Terrace & Low Cantilevered Stone Bench Railing (step_39_shot_1!)
+        add_box(bm_q, 23.0, 52.0, 0.24, 15.0, 7.0, 0.36, mat_idx=6, rot_z=0.14)
+        # Low dark-grey granite bench railing along north & east edges overlooking 学海 water
+        add_box(bm_q, 22.5, 55.3, 0.72, 14.8, 0.46, 0.14, mat_idx=7, rot_z=0.14)
+        add_box(bm_q, 30.2, 52.8, 0.72, 0.46, 6.8, 0.14, mat_idx=7, rot_z=0.14)
+        for px in (-6.0, -2.0, 2.0, 6.0):
+            add_box(bm_q, 22.5 + px, 55.3 + px * 0.14, 0.48, 0.26, 0.34, 0.42, mat_idx=7, rot_z=0.14)
+        # Dusk warm golden edge strip beneath viewing terrace overhang (step_81_shot_1!)
+        add_box(bm_q, 22.5, 55.55, 0.34, 14.6, 0.07, 0.06, mat_idx=5, rot_z=0.14)
+
+        finish_bmesh_object(bm_q, "Quanxue_Corridor_Structure", [
+            mats["dark_metal"], mats["wood_slat"], mats["sign_pergola_wood_inscribed"],
+            mats["arch_glass"], mats["corridor_led_warm"], mats["lakeside_led_gold"],
+            mats["granite_grey"], mats["paver_dark"],
+        ], col)
 
     # 2. 彩虹桥 (id=823115614): arched timber-and-steel footbridge rising to z=1.65m
     if 823115614 in roads:

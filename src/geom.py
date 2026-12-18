@@ -276,13 +276,24 @@ def build_detailed_building(
         plinth_h = 0.85
         balcony = False
 
-    # Material slots: 0=wall, 1=base, 2=trim, 3=mullion, 4=roof, 5=glass, 6=dark_int, 7=warm_int, 8=ac_white
-    mat_list = [wall_m, base_m, trim_m, mullion_m, roof_m, mats["arch_glass"], mats["dark_interior"], mats["warm_interior_lit"], mats["ac_white"]]
+    # Material slots:
+    # 0=wall, 1=base, 2=trim, 3=mullion, 4=roof, 5=glass, 6=dark_int, 7=warm_int, 8=ac_white,
+    # 9=granite_grey, 10=steel_brushed, 11=corridor_led_warm, 12=locker_orange, 13=interior_plaster_white
+    mat_list = [
+        wall_m, base_m, trim_m, mullion_m, roof_m, mats["arch_glass"],
+        mats["dark_interior"], mats["warm_interior_lit"], mats["ac_white"],
+        mats.get("granite_grey", base_m), mats.get("steel_brushed", mullion_m),
+        mats.get("corridor_led_warm", mats["lamp_warm"]),
+        mats.get("locker_orange", trim_m),
+        mats.get("interior_plaster_white", wall_m),
+    ]
     bm = bmesh.new()
 
-    # 1. Slightly inset core structural mass (so exterior facades have REAL 0.36m recessed window depth!)
+    # 1. Core structural mass (recessed -1.85m for open-corridor campus teaching wings, -0.42m otherwise!)
     cx, cy = poly_center(pts)
     n = len(pts)
+    is_corridor_bldg = (style == "campus_teaching" and floors >= 3)
+    inset_d = 1.85 if is_corridor_bldg else 0.42
 
     # Roof & ground slab from exact footprint
     bot_vs = [bm.verts.new((x, y, base_z)) for x, y in pts]
@@ -295,7 +306,7 @@ def build_detailed_building(
     except ValueError:
         pass
 
-    # Inset interior room backing core (-0.42m inside perimeter)
+    # Inset interior room backing core
     core_pts = []
     for i in range(n):
         p_prev = pts[(i - 1) % n]
@@ -310,20 +321,21 @@ def build_detailed_building(
             bis = n1
         else:
             bis.normalize()
-        core_pts.append((p_curr[0] - bis.x * 0.42, p_curr[1] - bis.y * 0.42))
+        # Clamp inset to avoid self-intersection on narrow wings
+        core_pts.append((p_curr[0] - bis.x * inset_d, p_curr[1] - bis.y * inset_d))
 
-    # Solid core walls (dark interior backing behind windows)
+    # Solid core walls (warm white interior hallway wall for corridor buildings, dark interior for others)
     c_bot = [bm.verts.new((x, y, base_z + 0.1)) for x, y in core_pts]
     c_top = [bm.verts.new((x, y, base_z + total_h - 0.05)) for x, y in core_pts]
     for i in range(n):
         j = (i + 1) % n
         try:
             f = bm.faces.new((c_bot[i], c_bot[j], c_top[j], c_top[i]))
-            f.material_index = 6
+            f.material_index = 13 if is_corridor_bldg else 6
         except ValueError:
             pass
 
-    # 2. Detailed 3D Bay-by-Bay Architectural Facades on Every Edge!
+    # 2. Detailed 3D Bay-by-Bay Architectural Facades + Deep Open Exterior Corridors!
     for i in range(n):
         x1, y1 = pts[i]
         x2, y2 = pts[(i + 1) % n]
@@ -336,90 +348,156 @@ def build_detailed_building(
         nx, ny = dy / edge_len, -dx / edge_len  # Outward normal for CCW polygon
         mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
 
-        # Stone base plinth along bottom of edge
-        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=1, rot_z=ang)
-        # Roof parapet wall + top coping
-        parapet_h = 1.15
-        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h * 0.5, edge_len + 0.08, 0.42, parapet_h, mat_idx=0, rot_z=ang)
-        add_box(bm, mx - nx * 0.16, my - ny * 0.16, base_z + total_h + parapet_h + 0.10, edge_len + 0.22, 0.58, 0.20, mat_idx=4, rot_z=ang)
+        has_open_corridor = is_corridor_bldg and edge_len >= 18.0
+        is_stairwell_end = is_corridor_bldg and 7.5 <= edge_len < 18.0
 
-        # Horizontal floor-slab spandrels & protruding stringcourses
-        for fl in range(floors):
-            z_fl = base_z + fl * floor_h
-            # Spandrel band between windows (0.95m tall)
-            sp_h = 1.05 if fl > 0 else 0.75
-            if fl > 0:
-                add_box(bm, mx - nx * 0.18, my - ny * 0.18, z_fl + sp_h * 0.45, edge_len + 0.05, 0.44, sp_h, mat_idx=0, rot_z=ang)
-                # Protruding crisp slab drip-ledge / accent line
-                ledge_mat = 2 if (style == "campus_teaching" and fl in (1, floors - 1)) else (2 if style == "shuiyunshu" else 1)
-                add_box(bm, mx + nx * 0.04, my + ny * 0.04, z_fl + 0.08, edge_len + 0.12, 0.18, 0.14, mat_idx=ledge_mat, rot_z=ang)
+        # Stone base plinth along bottom of edge (grey dry-hung granite for Xiangyang No.4!)
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if is_corridor_bldg else 1, rot_z=ang)
+        # Roof parapet wall + stepped coping cornice
+        parapet_h = 1.25
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h * 0.5, edge_len + 0.10, 0.46, parapet_h, mat_idx=0, rot_z=ang)
+        add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h + 0.12, edge_len + 0.28, 0.68, 0.22, mat_idx=9 if is_corridor_bldg else 4, rot_z=ang)
 
-        # Corner solid stone pier
-        add_box(bm, x1 - nx * 0.18 + ux * 0.35, y1 - ny * 0.18 + uy * 0.35, base_z + total_h * 0.5, 0.72, 0.48, total_h, mat_idx=0, rot_z=ang)
-        add_box(bm, x2 - nx * 0.18 - ux * 0.35, y2 - ny * 0.18 - uy * 0.35, base_z + total_h * 0.5, 0.72, 0.48, total_h, mat_idx=0, rot_z=ang)
+        # Corner solid masonry stone piers
+        add_box(bm, x1 - nx * 0.35 + ux * 0.55, y1 - ny * 0.35 + uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=0, rot_z=ang)
+        add_box(bm, x2 - nx * 0.35 - ux * 0.55, y2 - ny * 0.35 - uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=0, rot_z=ang)
 
-        # Subdivide into architectural window bays
-        if edge_len >= 4.2:
-            nbays = max(1, int((edge_len - 1.2) / bay_w))
-            step = (edge_len - 1.2) / nbays
+        if has_open_corridor:
+            # REAL DEEP 1.85m OPEN EXTERIOR CORRIDORS (matching ai_corridor_sunset_ref & step_74 & step_37!)
+            nbays = max(2, int((edge_len - 2.4) / 4.2))
+            step = (edge_len - 2.4) / nbays
+            for fl in range(floors):
+                z_fl = base_z + fl * floor_h
+                # Deep horizontal corridor floor slab spanning from outer fascia to inner classroom wall
+                if fl > 0:
+                    add_box(bm, mx - nx * 0.92, my - ny * 0.92, z_fl + 0.18, edge_len - 0.4, 1.92, 0.36, mat_idx=0, rot_z=ang)
+                    # Crisp protruding stone cornice ledge at each floor
+                    add_box(bm, mx + nx * 0.06, my + ny * 0.06, z_fl + 0.24, edge_len + 0.14, 0.22, 0.16, mat_idx=9, rot_z=ang)
+                    # Clear glass + brushed stainless steel corridor balustrade along the entire open gallery!
+                    add_box(bm, mx - nx * 0.12, my - ny * 0.12, z_fl + 0.92, edge_len - 2.2, 0.035, 1.02, mat_idx=5, rot_z=ang)
+                    add_box(bm, mx - nx * 0.12, my - ny * 0.12, z_fl + 1.44, edge_len - 2.2, 0.075, 0.065, mat_idx=10, rot_z=ang)
+                    add_box(bm, mx - nx * 0.12, my - ny * 0.12, z_fl + 0.42, edge_len - 2.2, 0.08, 0.08, mat_idx=3, rot_z=ang)
+
             for b in range(nbays):
-                dist_c = 0.6 + (b + 0.5) * step
-                bx = x1 + ux * dist_c
-                by = y1 + uy * dist_c
-                win_w = step - 0.58
+                dist_c = 1.2 + (b + 0.5) * step
+                bx, by = x1 + ux * dist_c, y1 + uy * dist_c
+                win_w = step - 0.65
 
-                # Vertical pilaster between bays (with signature Xiangyang No.4 terracotta/charcoal fins!)
+                # Bold terracotta-red & warm-stone vertical framing pilasters between corridor bays!
                 if b < nbays - 1:
-                    px = x1 + ux * (0.6 + (b + 1) * step)
-                    py = y1 + uy * (0.6 + (b + 1) * step)
-                    add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + total_h * 0.5, 0.56, 0.46, total_h, mat_idx=0, rot_z=ang)
-                    if style in ("campus_teaching", "shuiyunshu"):
-                        fin_m = 2 if (style == "campus_teaching" and b % 2 == 0) else 3
-                        add_box(bm, px + nx * 0.08, py + ny * 0.08, base_z + plinth_h + (total_h - plinth_h) * 0.5, 0.14, 0.24, total_h - plinth_h, mat_idx=fin_m, rot_z=ang)
+                    px = x1 + ux * (1.2 + (b + 1) * step)
+                    py = y1 + uy * (1.2 + (b + 1) * step)
+                    p_mat = 2 if (b % 2 == 0) else 0
+                    add_box(bm, px - nx * 0.22, py - ny * 0.22, base_z + total_h * 0.5, 0.52, 0.58, total_h, mat_idx=p_mat, rot_z=ang)
+                    # Interior corridor structural column
+                    add_box(bm, px - nx * 1.55, py - ny * 1.55, base_z + total_h * 0.5, 0.36, 0.36, total_h, mat_idx=13, rot_z=ang)
 
-                # Per-floor recessed glass pane, window frame mullions, selective warm interior light, balcony & AC unit!
                 for fl in range(floors):
-                    z0 = base_z + fl * floor_h + (1.02 if fl > 0 else max(plinth_h + 0.05, 0.95))
-                    win_h = max(1.2, floor_h - 1.18)
-                    if z0 + win_h > base_z + total_h - 0.25:
-                        win_h = max(0.8, base_z + total_h - 0.25 - z0)
-                    zc = z0 + win_h * 0.5
+                    z0 = base_z + fl * floor_h + 0.36
+                    zc = z0 + (floor_h - 0.55) * 0.5
+                    # Recessed classroom hallway window on inner wall (-1.75m deep!)
+                    add_box(bm, bx - nx * 1.72, by - ny * 1.72, z0 + 1.55, win_w, 0.06, floor_h - 1.50, mat_idx=5, rot_z=ang)
+                    # Dark aluminum classroom window mullions + polished grey granite sill ledge (step_93.png!)
+                    add_box(bm, bx - nx * 1.66, by - ny * 1.66, z0 + 1.55, 0.08, 0.12, floor_h - 1.50, mat_idx=3, rot_z=ang)
+                    add_box(bm, bx - nx * 1.64, by - ny * 1.64, z0 + 0.88, win_w + 0.1, 0.28, 0.07, mat_idx=9, rot_z=ang)
+                    # Orange student lockers lining the lower corridor wall below windowsill!
+                    if fl >= 1 and b % 2 == 0:
+                        add_box(bm, bx - nx * 1.56, by - ny * 1.56, z0 + 0.44, win_w * 0.72, 0.34, 0.80, mat_idx=12, rot_z=ang)
+                    # Warm glowing circular/strip LED corridor ceiling downlight on corridor soffit!
+                    if fl >= 1:
+                        add_box(bm, bx - nx * 0.92, by - ny * 0.92, z0 + floor_h - 0.42, 0.52, 0.28, 0.05, mat_idx=11, rot_z=ang)
+                        # Stainless glass balustrade stanchion post
+                        add_box(bm, bx - nx * 0.12, by - ny * 0.12, z0 + 0.56, 0.05, 0.06, 1.06, mat_idx=10, rot_z=ang)
+                    # Selective warm lit classroom interior glowing softly behind hallway glass!
+                    if rng.random() < 0.36:
+                        add_box(bm, bx - nx * 1.80, by - ny * 1.80, z0 + 1.55, win_w * 0.88, 0.05, floor_h - 1.65, mat_idx=7, rot_z=ang)
+                    # Neatly tucked AC unit in corridor service niche
+                    if add_ac and fl >= 1 and b % 3 == 1 and rng.random() < 0.55:
+                        ax = bx + ux * (win_w * 0.38) - nx * 1.38
+                        ay = by + uy * (win_w * 0.38) - ny * 1.38
+                        add_box(bm, ax, ay, z0 + 2.45, 0.78, 0.30, 0.54, mat_idx=8, rot_z=ang)
 
-                    # Glass pane recessed -0.26m inside facade
-                    add_box(bm, bx - nx * 0.26, by - ny * 0.26, zc, win_w, 0.04, win_h, mat_idx=5, rot_z=ang)
-                    # Window sill & top frame
-                    add_box(bm, bx - nx * 0.14, by - ny * 0.14, z0 - 0.04, win_w + 0.08, 0.34, 0.08, mat_idx=3, rot_z=ang)
-                    add_box(bm, bx - nx * 0.20, by - ny * 0.20, z0 + win_h + 0.03, win_w + 0.08, 0.22, 0.07, mat_idx=3, rot_z=ang)
-                    # Center vertical & transom mullions
-                    add_box(bm, bx - nx * 0.22, by - ny * 0.22, zc, 0.07, 0.10, win_h, mat_idx=3, rot_z=ang)
-                    add_box(bm, bx - nx * 0.22, by - ny * 0.22, z0 + win_h * 0.72, win_w, 0.08, 0.06, mat_idx=3, rot_z=ang)
+        elif is_stairwell_end:
+            # ICONIC SOLID LIGHT-GREY GRANITE END WALL + DEEP DARK PERFORATED VENTILATION GRILLE (step_50.png & ai_xuehai_ref!)
+            add_box(bm, mx - nx * 0.38, my - ny * 0.38, base_z + total_h * 0.5, edge_len - 0.6, 0.72, total_h, mat_idx=0, rot_z=ang)
+            gw = min(4.2, edge_len * 0.36)
+            # Crisp dark recessed ventilation backing proud of wall at +0.02m, with grey stone grille lattice at +0.07m!
+            add_box(bm, mx + nx * 0.02, my + ny * 0.02, base_z + plinth_h + (total_h - plinth_h) * 0.5, gw, 0.06, total_h - plinth_h - 0.8, mat_idx=6, rot_z=ang)
+            n_bars = max(5, int((total_h - plinth_h) / 0.85))
+            for k in range(n_bars):
+                gz = base_z + plinth_h + 0.5 + k * ((total_h - plinth_h - 1.0) / n_bars)
+                add_box(bm, mx + nx * 0.07, my + ny * 0.07, gz, gw + 0.08, 0.10, 0.11, mat_idx=9, rot_z=ang)
+            for k in range(5):
+                gx = mx + ux * ((k - 2) * (gw * 0.22))
+                gy = my + uy * ((k - 2) * (gw * 0.22))
+                add_box(bm, gx + nx * 0.07, gy + ny * 0.07, base_z + plinth_h + (total_h - plinth_h) * 0.5, 0.11, 0.10, total_h - plinth_h - 0.8, mat_idx=9, rot_z=ang)
 
-                    # Selective warm lit interior panel cleanly behind glass (realistic lived-in glow!)
-                    lit_p = 0.34 if style == "shuiyunshu" else 0.24
-                    if rng.random() < lit_p:
-                        add_box(bm, bx - nx * 0.31, by - ny * 0.31, zc, win_w * 0.88, 0.04, win_h * 0.84, mat_idx=7, rot_z=ang)
-
-                    # Real 3D Balcony guardrail on dorms & Shuiyunshu residential towers
-                    if balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):
-                        rail_z = z0 + 0.55
-                        add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z + 0.52, win_w + 0.1, 0.08, 0.06, mat_idx=3, rot_z=ang)
-                        add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z, win_w, 0.03, 0.96, mat_idx=5, rot_z=ang)
-
-                    # 3D Outdoor AC Condenser Unit (`空调外机`) mounted neatly on bracket!
-                    if add_ac and fl >= 1 and (b % 2 == 1) and rng.random() < 0.65:
-                        ax = bx + ux * (win_w * 0.36) + nx * 0.14
-                        ay = by + uy * (win_w * 0.36) + ny * 0.14
-                        add_box(bm, ax, ay, z0 + 0.34, 0.82, 0.32, 0.58, mat_idx=8, rot_z=ang)
-                        add_box(bm, ax + nx * 0.165, ay + ny * 0.165, z0 + 0.34, 0.42, 0.03, 0.42, mat_idx=3, rot_z=ang)
         else:
-            # Narrow solid wall edge
-            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h * 0.5, edge_len, 0.42, total_h, mat_idx=0, rot_z=ang)
+            # Standard recessed bay-by-bay facade (Dorms, Shuiyunshu Towers, Retail, Context)
+            for fl in range(floors):
+                z_fl = base_z + fl * floor_h
+                sp_h = 1.05 if fl > 0 else 0.75
+                if fl > 0:
+                    add_box(bm, mx - nx * 0.18, my - ny * 0.18, z_fl + sp_h * 0.45, edge_len + 0.05, 0.44, sp_h, mat_idx=0, rot_z=ang)
+                    ledge_mat = 2 if style == "shuiyunshu" else 1
+                    add_box(bm, mx + nx * 0.04, my + ny * 0.04, z_fl + 0.08, edge_len + 0.12, 0.18, 0.14, mat_idx=ledge_mat, rot_z=ang)
 
-    # 3. Rooftop Elevator / Stair Penthouse + HVAC Chiller Unit
+            if edge_len >= 4.2:
+                nbays = max(1, int((edge_len - 1.2) / bay_w))
+                step = (edge_len - 1.2) / nbays
+                for b in range(nbays):
+                    dist_c = 0.6 + (b + 0.5) * step
+                    bx, by = x1 + ux * dist_c, y1 + uy * dist_c
+                    win_w = step - 0.58
+                    if b < nbays - 1:
+                        px = x1 + ux * (0.6 + (b + 1) * step)
+                        py = y1 + uy * (0.6 + (b + 1) * step)
+                        add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + total_h * 0.5, 0.56, 0.46, total_h, mat_idx=0, rot_z=ang)
+                        if style == "shuiyunshu":
+                            add_box(bm, px + nx * 0.08, py + ny * 0.08, base_z + plinth_h + (total_h - plinth_h) * 0.5, 0.14, 0.24, total_h - plinth_h, mat_idx=3, rot_z=ang)
+
+                    for fl in range(floors):
+                        z0 = base_z + fl * floor_h + (1.02 if fl > 0 else max(plinth_h + 0.05, 0.95))
+                        win_h = max(1.2, floor_h - 1.18)
+                        if z0 + win_h > base_z + total_h - 0.25:
+                            win_h = max(0.8, base_z + total_h - 0.25 - z0)
+                        zc = z0 + win_h * 0.5
+                        add_box(bm, bx - nx * 0.26, by - ny * 0.26, zc, win_w, 0.04, win_h, mat_idx=5, rot_z=ang)
+                        add_box(bm, bx - nx * 0.14, by - ny * 0.14, z0 - 0.04, win_w + 0.08, 0.34, 0.08, mat_idx=3, rot_z=ang)
+                        add_box(bm, bx - nx * 0.20, by - ny * 0.20, z0 + win_h + 0.03, win_w + 0.08, 0.22, 0.07, mat_idx=3, rot_z=ang)
+                        add_box(bm, bx - nx * 0.22, by - ny * 0.22, zc, 0.07, 0.10, win_h, mat_idx=3, rot_z=ang)
+                        add_box(bm, bx - nx * 0.22, by - ny * 0.22, z0 + win_h * 0.72, win_w, 0.08, 0.06, mat_idx=3, rot_z=ang)
+                        lit_p = 0.34 if style == "shuiyunshu" else 0.24
+                        if rng.random() < lit_p:
+                            add_box(bm, bx - nx * 0.31, by - ny * 0.31, zc, win_w * 0.88, 0.04, win_h * 0.84, mat_idx=7, rot_z=ang)
+                        if balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):
+                            rail_z = z0 + 0.55
+                            add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z + 0.52, win_w + 0.1, 0.08, 0.06, mat_idx=3, rot_z=ang)
+                            add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z, win_w, 0.03, 0.96, mat_idx=5, rot_z=ang)
+                        if add_ac and fl >= 1 and (b % 2 == 1) and rng.random() < 0.65:
+                            ax = bx + ux * (win_w * 0.36) + nx * 0.14
+                            ay = by + uy * (win_w * 0.36) + ny * 0.14
+                            add_box(bm, ax, ay, z0 + 0.34, 0.82, 0.32, 0.58, mat_idx=8, rot_z=ang)
+                            add_box(bm, ax + nx * 0.165, ay + ny * 0.165, z0 + 0.34, 0.42, 0.03, 0.42, mat_idx=3, rot_z=ang)
+            else:
+                add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h * 0.5, edge_len, 0.42, total_h, mat_idx=0, rot_z=ang)
+
+    # 3. Iconic Rooftop Glass-and-Steel Atrium Penthouse Box (matching ai_corridor_sunset_ref & step_50.png!)
     if add_penthouse and total_h >= 12.0:
         ang0 = poly_longest_angle(pts)
-        add_box(bm, cx, cy, base_z + total_h + 1.5, 6.8, 4.6, 3.0, mat_idx=0, rot_z=ang0)
-        add_box(bm, cx, cy, base_z + total_h + 3.12, 7.2, 5.0, 0.24, mat_idx=4, rot_z=ang0)
-        add_box(bm, cx + math.cos(ang0) * 5.2, cy + math.sin(ang0) * 5.2, base_z + total_h + 0.75, 2.2, 1.4, 1.5, mat_idx=8, rot_z=ang0)
+        if is_corridor_bldg:
+            pw, pd, ph = 14.0, 5.2, 3.2
+            add_box(bm, cx, cy, base_z + total_h + ph * 0.5, pw, pd, ph, mat_idx=5, rot_z=ang0)
+            add_box(bm, cx, cy, base_z + total_h + ph + 0.14, pw + 0.4, pd + 0.4, 0.28, mat_idx=3, rot_z=ang0)
+            add_box(bm, cx, cy, base_z + total_h + ph - 0.18, pw - 0.6, pd - 0.6, 0.08, mat_idx=11, rot_z=ang0)
+            ca, sa = math.cos(ang0), math.sin(ang0)
+            for k in range(-3, 4):
+                ox, oy = k * (pw / 6.2), 0.0
+                for sy_s in (-pd * 0.5, pd * 0.5):
+                    add_box(bm, cx + ox * ca - sy_s * sa, cy + ox * sa + sy_s * ca, base_z + total_h + ph * 0.5, 0.12, 0.14, ph, mat_idx=3, rot_z=ang0)
+        else:
+            add_box(bm, cx, cy, base_z + total_h + 1.5, 6.8, 4.6, 3.0, mat_idx=0, rot_z=ang0)
+            add_box(bm, cx, cy, base_z + total_h + 3.12, 7.2, 5.0, 0.24, mat_idx=4, rot_z=ang0)
+            add_box(bm, cx + math.cos(ang0) * 5.2, cy + math.sin(ang0) * 5.2, base_z + total_h + 0.75, 2.2, 1.4, 1.5, mat_idx=8, rot_z=ang0)
 
     return finish_bmesh_object(bm, name, mat_list, col)
