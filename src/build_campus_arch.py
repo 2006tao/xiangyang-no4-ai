@@ -1,10 +1,13 @@
 """1:1 Architectural Builder for Xiangyang No.4 High School (Huancheng South Rd Campus).
-Builds campus grounds, Zhishan Plaza, perimeter fence, photo-exact South Gate, Open Marble
-Book, School Crest Stone, Flagpole Podium, West Gate, all 46 buildings + 5 relations,
-Zhishan Rotunda, entrance colonnades, 3D gold plaques, banners, and walk-in classroom.
+Builds campus grounds, photo-exact Zhishan Plaza, circular 1954 School Crest Island,
+South Gate forecourt & visitor parking, perimeter fence, photo-exact South Gate,
+Open Marble Book, Flagpole Podium, West Gate, all 46 buildings + 5 relations,
+Zhishan Rotunda, entrance colonnades, 3D gold plaques, and banners.
 """
 import math
+import random
 import bmesh
+import bpy
 from mathutils import Matrix, Vector
 
 from geom import (
@@ -19,6 +22,10 @@ from geom import (
     poly_longest_angle,
     poly_osm_to_bl,
 )
+
+# Master campus central spine (aligned from 校徽石 Island to 升旗台) & South Gate forecourt frame
+PLAZA_OX, PLAZA_OY, PLAZA_ANG = 20.83, -106.08, 0.142
+GATE_OX, GATE_OY, GATE_ANG = 31.0, -176.0, 0.1348
 
 
 def _norm_ang(ang):
@@ -51,6 +58,128 @@ def _cyl(bm, cx, cy, cz, r1, r2, h, segs=24, mat_idx=0):
                     f.material_index = mat_idx
 
 
+def _zbox(bm, cx, cy, rot_z, lx, ly, z_bot, z_top, sx, sy, mat_idx=0):
+    _lbox(bm, cx, cy, rot_z, lx, ly, (z_bot + z_top) * 0.5, sx, sy, z_top - z_bot, mat_idx)
+
+
+def _add_flat_ring(bm, cx, cy, r_in, r_out, z_bot, z_top, segs=72, mat_idx=0):
+    """Builds a hollow concentric flat stone ring (anti-z-fighting crisp annulus)."""
+    bot_i, bot_o, top_i, top_o = [], [], [], []
+    for k in range(segs):
+        a = 2.0 * math.pi * k / segs
+        ca, sa = math.cos(a), math.sin(a)
+        bot_i.append(bm.verts.new((cx + ca * r_in, cy + sa * r_in, z_bot)))
+        bot_o.append(bm.verts.new((cx + ca * r_out, cy + sa * r_out, z_bot)))
+        top_i.append(bm.verts.new((cx + ca * r_in, cy + sa * r_in, z_top)))
+        top_o.append(bm.verts.new((cx + ca * r_out, cy + sa * r_out, z_top)))
+    for k in range(segs):
+        kn = (k + 1) % segs
+        for vs in (
+            (top_i[k], top_o[k], top_o[kn], top_i[kn]),
+            (bot_o[k], bot_i[k], bot_i[kn], bot_o[kn]),
+            (bot_o[k], bot_o[kn], top_o[kn], top_o[k]),
+            (bot_i[kn], bot_i[k], top_i[k], top_i[kn]),
+        ):
+            bm.faces.new(vs).material_index = mat_idx
+
+
+def _add_hedge_ring(bm, cx, cy, r_in, r_out, z_bot, h_base, segs=72, mat_idx=0, north_rise=0.0, rot_z=0.0, seed=0):
+    """Builds a manicured concentric trimmed hedge ring with tapered crown and subtle organic variation."""
+    rng = random.Random(seed)
+    taper = min(0.11, (r_out - r_in) * 0.14)
+    bot_i, bot_o, top_i, top_o = [], [], [], []
+    for k in range(segs):
+        a = 2.0 * math.pi * k / segs
+        ca, sa = math.cos(a), math.sin(a)
+        north_fac = max(0.0, math.sin(a - rot_z))
+        h = h_base + north_rise * (north_fac ** 1.35)
+        wob_z = rng.uniform(-0.014, 0.018)
+        wob_r = rng.uniform(-0.02, 0.02)
+        bot_i.append(bm.verts.new((cx + ca * r_in, cy + sa * r_in, z_bot)))
+        bot_o.append(bm.verts.new((cx + ca * r_out, cy + sa * r_out, z_bot)))
+        top_i.append(bm.verts.new((cx + ca * (r_in + taper + wob_r), cy + sa * (r_in + taper + wob_r), z_bot + h + wob_z)))
+        top_o.append(bm.verts.new((cx + ca * (r_out - taper - wob_r), cy + sa * (r_out - taper - wob_r), z_bot + h + wob_z)))
+    for k in range(segs):
+        kn = (k + 1) % segs
+        for vs in (
+            (top_i[k], top_o[k], top_o[kn], top_i[kn]),
+            (bot_o[k], bot_o[kn], top_o[kn], top_o[k]),
+            (bot_i[kn], bot_i[k], top_i[k], top_i[kn]),
+            (bot_o[k], bot_i[k], bot_i[kn], bot_o[kn]),
+        ):
+            f = bm.faces.new(vs)
+            f.material_index = mat_idx
+            f.smooth = True
+
+
+def _add_rect_hedge(bm, cx, cy, rot_z, lx, ly, sx, sy, z_bot, height, mat_idx=0, seed=0):
+    """Builds a subdivided manicured rectangular hedge bar with tapered top and gentle natural irregularity."""
+    rng = random.Random(seed)
+    taper_x = min(0.08, sx * 0.14) if sy > sx else 0.02
+    taper_y = min(0.08, sy * 0.14) if sx >= sy else 0.02
+    nx = max(2, int(round(sx / 0.85)))
+    ny = max(2, int(round(sy / 0.85)))
+    def _pt(u, v, z, shx=0.0, shy=0.0):
+        px = lx + (u - 0.5) * max(0.05, sx - 2.0 * shx)
+        py = ly + (v - 0.5) * max(0.05, sy - 2.0 * shy)
+        wx, wy = _l2w(cx, cy, rot_z, px, py)
+        return (wx, wy, z)
+
+    top_g = []
+    for j in range(ny + 1):
+        v = j / ny
+        row = []
+        for i in range(nx + 1):
+            u = i / nx
+            dz = rng.uniform(-0.012, 0.016)
+            crown = 0.022 * (1.0 - abs(2.0 * u - 1.0)) * (1.0 - abs(2.0 * v - 1.0))
+            row.append(bm.verts.new(_pt(u, v, z_bot + height + dz + crown, taper_x, taper_y)))
+        top_g.append(row)
+    bot_g = [[None] * (nx + 1) for _ in range(ny + 1)]
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            if i in (0, nx) or j in (0, ny):
+                bot_g[j][i] = bm.verts.new(_pt(i / nx, j / ny, z_bot, 0.0, 0.0))
+    for j in range(ny):
+        for i in range(nx):
+            f = bm.faces.new((top_g[j][i], top_g[j][i + 1], top_g[j + 1][i + 1], top_g[j + 1][i]))
+            f.material_index = mat_idx
+            f.smooth = True
+    for i in range(nx):
+        for vs in (
+            (bot_g[0][i], bot_g[0][i + 1], top_g[0][i + 1], top_g[0][i]),
+            (bot_g[ny][i + 1], bot_g[ny][i], top_g[ny][i], top_g[ny][i + 1]),
+        ):
+            f = bm.faces.new(vs)
+            f.material_index = mat_idx
+            f.smooth = True
+    for j in range(ny):
+        for vs in (
+            (bot_g[j + 1][0], bot_g[j][0], top_g[j][0], top_g[j + 1][0]),
+            (bot_g[j][nx], bot_g[j + 1][nx], top_g[j + 1][nx], top_g[j][nx]),
+        ):
+            f = bm.faces.new(vs)
+            f.material_index = mat_idx
+            f.smooth = True
+
+
+def _add_curbed_rect_bed(bm_curb, bm_lawn, cx, cy, rot_z, lx, ly, sx, sy, z_base=0.08, curb_w=0.34, curb_h=0.16, lawn_z=0.165):
+    """Builds a hollow low granite-curbed rectangular lawn bed with recessed lush grass turf."""
+    hw, hd = sx * 0.5, sy * 0.5
+    z_top = z_base + curb_h
+    # North & South curbs (full width)
+    for sy_s in (-hd + curb_w * 0.5, hd - curb_w * 0.5):
+        _zbox(bm_curb, cx, cy, rot_z, lx, ly + sy_s, z_base, z_top, sx, curb_w, 0)
+        _zbox(bm_curb, cx, cy, rot_z, lx, ly + sy_s, z_top, z_top + 0.045, sx + 0.04, curb_w + 0.04, 1)
+    # West & East curbs (between north & south curbs)
+    inner_len = max(0.2, sy - 2.0 * curb_w)
+    for sx_s in (-hw + curb_w * 0.5, hw - curb_w * 0.5):
+        _zbox(bm_curb, cx, cy, rot_z, lx + sx_s, ly, z_base, z_top, curb_w, inner_len, 0)
+        _zbox(bm_curb, cx, cy, rot_z, lx + sx_s, ly, z_top, z_top + 0.045, curb_w + 0.04, inner_len, 1)
+    # Recessed lush turf inside curb
+    _zbox(bm_lawn, cx, cy, rot_z, lx, ly, z_base, lawn_z, max(0.2, sx - 2.0 * curb_w), max(0.2, inner_len), 0)
+
+
 def _build_grounds_and_fence(osm_data, mats, col):
     areas = osm_data.get("areas", {})
     campus_pts = poly_osm_to_bl(areas["campus"]["points"])
@@ -59,33 +188,183 @@ def _build_grounds_and_fence(osm_data, mats, col):
         if pk in areas:
             create_ground_polygon(f"Campus_{pk}", poly_osm_to_bl(areas[pk]["points"]), 0.04, mats["lawn_grass"], col)
 
-    zhishan = next((r for r in osm_data.get("campusRelations", []) if r["id"] == 15034904), None)
-    if zhishan:
-        for i, outer in enumerate(zhishan["outers"]):
-            create_ground_polygon(f"Zhishan_Plaza_{i}", poly_osm_to_bl(outer), 0.08, mats["paver_plaza"], col)
-        bm_curb = bmesh.new()
-        for i, inner in enumerate(zhishan["inners"]):
-            pts = poly_osm_to_bl(inner)
-            create_ground_polygon(f"Zhishan_Flowerbed_{i}", pts, 0.16, mats["lawn_grass"], col)
-            for j in range(len(pts)):
-                x1, y1 = pts[j]
-                x2, y2 = pts[(j + 1) % len(pts)]
-                elen = math.hypot(x2 - x1, y2 - y1)
-                if elen >= 0.3:
-                    ang, mx, my = math.atan2(y2 - y1, x2 - x1), (x1 + x2) * 0.5, (y1 + y2) * 0.5
-                    add_box(bm_curb, mx, my, 0.13, elen + 0.25, 0.42, 0.10, 0, ang)
-                    add_box(bm_curb, mx, my, 0.21, elen + 0.18, 0.28, 0.07, 1, ang)
-        finish_bmesh_object(bm_curb, "Zhishan_Flowerbed_Curbs", [mats["granite_warm"], mats["granite_grey"]], col)
+    # ── 1. Unified Clean Light-Grey Gridded Stone Plaza (至善广场 + South Gate Forecourt, z=0.085) ──
+    bm_plaza = bmesh.new()
+    # Circular Ring Plaza (r = 25.5m centered behind South Gate at 校徽石 island)
+    _cyl(bm_plaza, PLAZA_OX, PLAZA_OY, 0.0625, 25.5, 25.5, 0.045, 72, 0)
+    # Entrance throat connecting South Gate north exit smoothly into Circular Ring Plaza
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, -35.25, 0.04, 0.085, 42.0, 28.5, 0)
+    # Grand Central Rectangular Plaza (40m wide x 76m long, center ≈ (13.19, -52.63))
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 54.0, 0.04, 0.085, 40.0, 76.0, 0)
+    # North landing apron linking rectangular plaza flush to 升旗台 & 至美楼 steps
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 104.75, 0.04, 0.085, 44.0, 25.5, 0)
+    # Symmetrical East & West tree-promenade stone strips (meet OSM pedestrian walks at lx=±34.9)
+    for side in (-1.0, 1.0):
+        _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, side * 27.4, 68.5, 0.04, 0.085, 14.8, 95.0, 0)
+    # South Gate Forecourt Plaza (105m x 38m centered at (31.0, -176.0), aligned to gate angle)
+    _zbox(bm_plaza, GATE_OX, GATE_OY, GATE_ANG, 0.0, 0.0, 0.04, 0.085, 105.0, 38.0, 0)
+    finish_bmesh_object(bm_plaza, "Zhishan_Plaza_Stone", [mats["paver_plaza"]], col, recalc_normals=False)
 
-    bm_seal = bmesh.new()
-    ang_p = 0.136
-    for y_loc in (-142.0, -130.0, -70.0, -52.0, -34.0, -16.0):
-        add_box(bm_seal, 19.0 - (y_loc + 80.0) * math.sin(ang_p) * 0.15, y_loc, 0.09, 26.0, 0.75, 0.02, 0, ang_p)
-    for lx in (-9.5, -3.2, 3.2, 9.5):
-        for y0, y1 in ((-148.0, -120.0), (-82.0, -10.0)):
-            wx, wy = _l2w(20.0, (y0 + y1) * 0.5, ang_p, lx, 0.0)
-            add_box(bm_seal, wx, wy, 0.09, 0.65, y1 - y0, 0.02, 0, ang_p)
-    finish_bmesh_object(bm_seal, "Zhishan_Seal_Grid_Pavers", [mats["paver_dark"]], col)
+    # ── 2. Crisp Inlaid Darker-Grey Stone Rings & Rectangular Grid Strips (z=0.092) ──
+    bm_inlay = bmesh.new()
+    for r_in, r_out in ((16.00, 16.55), (19.60, 20.20), (24.40, 25.45)):
+        _add_flat_ring(bm_inlay, PLAZA_OX, PLAZA_OY, r_in, r_out, 0.084, 0.092, 96, 0)
+    for k in range(8):
+        a = PLAZA_ANG + k * math.pi * 0.25
+        rm = (12.88 + 24.40) * 0.5
+        add_box(bm_inlay, PLAZA_OX + math.cos(a) * rm, PLAZA_OY + math.sin(a) * rm, 0.088, 11.52, 0.36, 0.008, 0, a)
+
+    # Rectangular central plaza longitudinal bands (clipped razor-flush to circular outer ring r=25.45)
+    for lx, bw in ((-19.6, 0.68), (-13.0, 0.42), (-6.5, 0.42), (0.0, 0.50), (6.5, 0.42), (13.0, 0.42), (19.6, 0.68)):
+        y0 = math.sqrt(max(0.0, 25.45 * 25.45 - lx * lx))
+        y1 = 116.5
+        _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, lx, (y0 + y1) * 0.5, 0.084, 0.092, bw, y1 - y0, 0)
+    # Rectangular central plaza transverse bands
+    for ly, bw in ((27.0, 0.46), (38.5, 0.42), (50.0, 0.42), (61.5, 0.42), (73.0, 0.42), (84.5, 0.42), (92.0, 0.68), (103.5, 0.42), (116.0, 0.68)):
+        _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, ly, 0.084, 0.092, 39.88, bw, 0)
+    # South throat stone guide lines (between South Gate north exit and circular plaza)
+    for lx, bw in ((-20.4, 0.64), (-11.2, 0.42), (0.0, 0.46), (11.2, 0.42), (20.4, 0.64)):
+        y_top = -math.sqrt(max(0.0, 25.45 * 25.45 - lx * lx))
+        y_bot = -48.2
+        if y_top > y_bot + 0.5:
+            _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, lx, (y_top + y_bot) * 0.5, 0.084, 0.092, bw, y_top - y_bot, 0)
+    for ly in (-39.5, -31.0):
+        _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, ly, 0.084, 0.092, 41.2, 0.42, 0)
+
+    # South Gate Forecourt linear paving bands (clipped cleanly around Open Book hedge footprint)
+    for gx, bw in ((-51.8, 0.72), (-28.0, 0.42), (-23.8, 0.42), (-13.3, 0.44), (9.3, 0.44), (19.8, 0.42), (24.0, 0.42), (51.8, 0.72)):
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, gx, -2.2, 0.084, 0.092, bw, 33.2, 0)
+    # Center bands split around the Open Book hedge square (gx ∈ [-6.8, +7.3], gy ∈ [-10.8, +3.3])
+    for gx in (-6.5, 0.24, 6.9):
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, gx, 8.85, 0.084, 0.092, 0.38, 10.6, 0)
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, gx, -14.8, 0.084, 0.092, 0.38, 7.6, 0)
+    # Forecourt transverse bands (matching step_16_shot_1.png & step_16_shot_2.png)
+    for gy, bw in ((-18.65, 0.68), (-12.5, 0.40), (11.2, 0.40)):
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, 0.0, gy, 0.084, 0.092, 104.2, bw, 0)
+    for gy in (-4.0, 5.2):
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, -29.6, gy, 0.084, 0.092, 44.0, 0.40, 0)
+        _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, 29.8, gy, 0.084, 0.092, 44.0, 0.40, 0)
+    finish_bmesh_object(bm_inlay, "Zhishan_Plaza_Inlays", [mats["paver_dark"]], col, recalc_normals=False)
+
+    # ── 3. Symmetrical Curbed Lawn Beds (East/West Promenade, Flagpole Flanks, Forecourt Flanks) ──
+    bm_curb, bm_bed_lawn = bmesh.new(), bmesh.new()
+    for side in (-1.0, 1.0):
+        for ly in (34.5, 57.5, 80.5):
+            _add_curbed_rect_bed(bm_curb, bm_bed_lawn, PLAZA_OX, PLAZA_OY, PLAZA_ANG, side * 28.0, ly, 9.2, 19.0, 0.08, 0.34, 0.16, 0.17)
+        # Compact flanking planter beds east & west of 升旗台 (clear behind LED screens at ly=104.5)
+        _add_curbed_rect_bed(bm_curb, bm_bed_lawn, PLAZA_OX, PLAZA_OY, PLAZA_ANG, side * 15.2, 112.5, 6.4, 4.8, 0.08, 0.30, 0.18, 0.19)
+        # Narrow symmetrical flanking beds on South Gate forecourt (matching step_25_shot_2.png)
+        _add_curbed_rect_bed(bm_curb, bm_bed_lawn, GATE_OX, GATE_OY, GATE_ANG, side * 44.0, -4.0, 4.8, 16.0, 0.08, 0.30, 0.16, 0.17)
+    finish_bmesh_object(bm_curb, "Zhishan_Promenade_Curbs", [mats["granite_grey"], mats["granite_warm"]], col)
+    finish_bmesh_object(bm_bed_lawn, "Zhishan_Promenade_Lawns", [mats["lawn_grass"]], col)
+
+    # ── 4. 4 Pairs (8 Total) Tall Square White Stone Culture / Light Pillars (至善广场文化灯柱) ──
+    bm_pil = bmesh.new()
+    # Mats: 0=white_marble, 1=granite_grey, 2=paver_dark, 3=dark_metal, 4=lamp_warm, 5=bronze_metal
+    for side in (-1.0, 1.0):
+        px = side * 21.2
+        for ly in (29.0, 50.0, 71.0, 92.0):
+            # Stepped 3-tier granite plinth base (flush landing pad + wide lower step + chamfered plinth + dark reveal collar)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.085, 0.115, 1.96, 1.96, 2)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.115, 0.305, 1.44, 1.44, 1)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.305, 0.615, 1.24, 1.24, 1)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.615, 0.705, 1.12, 1.12, 1)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.705, 0.765, 1.04, 1.04, 2)
+            # Tall square white marble shaft (0.95m x 0.95m) + crisp vertical corner flutes
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.765, 6.465, 0.95, 0.95, 0)
+            for flute_off in (-0.34, 0.34):
+                for fx_o, fy_o, sx_t, sy_t in (
+                    (flute_off, -0.476, 0.075, 0.024), (flute_off, 0.476, 0.075, 0.024),
+                    (-0.476, flute_off, 0.024, 0.075), (0.476, flute_off, 0.024, 0.075),
+                ):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + fx_o, ly + fy_o, 1.10, 6.12, sx_t, sy_t, 2)
+            # Recessed bronze/dark relief plaque frames on all 4 shaft faces (z=1.55..5.65m)
+            for f_nx, f_ny, horiz in ((0.0, -1.0, True), (0.0, 1.0, True), (-1.0, 0.0, False), (1.0, 0.0, False)):
+                ox_p = f_nx * 0.486
+                oy_p = f_ny * 0.486
+                bx_s, by_s = (0.50, 0.026) if horiz else (0.026, 0.50)
+                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_p, ly + oy_p, 1.65, 5.55, bx_s, by_s, 2)
+                # Proud perimeter bronze molding frame (top, bottom, left, right rails)
+                ox_f, oy_f = f_nx * 0.496, f_ny * 0.496
+                for pz_r in (1.63, 5.57):
+                    rx_s, ry_s = (0.58, 0.044) if horiz else (0.044, 0.58)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_f, ly + oy_f, pz_r - 0.035, pz_r + 0.035, rx_s, ry_s, 5)
+                for s_r in (-0.26, 0.26):
+                    ox_s = ox_f + (s_r if horiz else 0.0)
+                    oy_s = oy_f + (0.0 if horiz else s_r)
+                    vx_s, vy_s = (0.055, 0.044) if horiz else (0.044, 0.055)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_s, ly + oy_s, 1.60, 5.60, vx_s, vy_s, 5)
+            # Lantern box cap + overhanging multi-tier cornice crown
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.465, 6.555, 1.12, 1.12, 1)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.555, 6.655, 1.24, 1.24, 3)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.655, 7.255, 0.84, 0.84, 4)
+            for cx_o in (-0.43, 0.43):
+                for cy_o in (-0.43, 0.43):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + cx_o, ly + cy_o, 6.655, 7.255, 0.08, 0.08, 3)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.935, 6.985, 0.92, 0.92, 3)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 7.255, 7.365, 1.22, 1.22, 3)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 7.365, 7.475, 1.38, 1.38, 1)
+            _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 7.475, 7.565, 0.96, 0.96, 3)
+    finish_bmesh_object(
+        bm_pil, "Zhishan_Culture_Pillars",
+        [mats["white_marble"], mats["granite_grey"], mats["paver_dark"], mats["dark_metal"], mats["lamp_warm"], mats["bronze_metal"]], col
+    )
+
+    # ── 5. 2 Symmetrical Dark-Frame LED Display Screens flanking 升旗台 ──
+    bm_led = bmesh.new()
+    # Mats: 0=granite_grey, 1=dark_metal, 2=dark_interior
+    for side in (-1.0, 1.0):
+        sx_l = side * 11.8
+        sy_l = 104.5
+        _zbox(bm_led, PLAZA_OX, PLAZA_OY, PLAZA_ANG, sx_l, sy_l, 0.085, 0.735, 5.15, 0.98, 0)
+        _zbox(bm_led, PLAZA_OX, PLAZA_OY, PLAZA_ANG, sx_l, sy_l, 0.735, 1.015, 4.86, 0.74, 0)
+        # Main dark-metal cabinet frame (4.8m wide x 2.8m tall)
+        _zbox(bm_led, PLAZA_OX, PLAZA_OY, PLAZA_ANG, sx_l, sy_l, 1.015, 3.815, 4.80, 0.38, 1)
+        # Recessed matte black LED screen faces (both South & North)
+        for fy_s in (-0.195, 0.195):
+            _zbox(bm_led, PLAZA_OX, PLAZA_OY, PLAZA_ANG, sx_l, sy_l + fy_s, 1.175, 3.655, 4.48, 0.04, 2)
+    finish_bmesh_object(bm_led, "Zhishan_LED_Screens", [mats["granite_grey"], mats["dark_metal"], mats["dark_interior"]], col)
+
+    # ── 6. 24 White Spherical Stone Bollards (挡车球, r=0.28m) along South Forecourt Edge ──
+    bm_bol = bmesh.new()
+    for i in range(24):
+        gx = (-11.5 + i) * 3.2
+        wx, wy = _l2w(GATE_OX, GATE_OY, GATE_ANG, gx, -17.6)
+        _cyl(bm_bol, wx, wy, 0.115, 0.19, 0.18, 0.06, 16, 1)
+        ret = bmesh.ops.create_uvsphere(bm_bol, u_segments=16, v_segments=10, radius=0.28, matrix=Matrix.Translation((wx, wy, 0.335)))
+        vs = set(ret["verts"])
+        seen = set()
+        for v in vs:
+            for f in v.link_faces:
+                if f not in seen:
+                    seen.add(f)
+                    if all(fv in vs for fv in f.verts):
+                        f.material_index = 0
+                        f.smooth = True
+    finish_bmesh_object(bm_bol, "SouthGate_Bollards", [mats["white_marble"], mats["granite_grey"]], col)
+
+    # ── 7. West-Side Paved Visitor Parking Lot (x ∈ [-52..-18], y ∈ [-192..-164]) ──
+    bm_pk = bmesh.new()
+    # Mats: 0=asphalt_worn, 1=road_white, 2=granite_grey
+    add_box(bm_pk, -35.0, -178.0, 0.055, 34.0, 28.0, 0.05, 0, 0.0)
+    # Perimeter curbs on West, North, South edges (East joins forecourt cleanly)
+    add_box(bm_pk, -52.12, -178.0, 0.125, 0.28, 28.28, 0.14, 2, 0.0)
+    add_box(bm_pk, -38.0, -163.88, 0.125, 28.5, 0.28, 0.14, 2, 0.0)
+    add_box(bm_pk, -36.1, -192.12, 0.125, 32.2, 0.28, 0.14, 2, 0.0)
+    # Two rows of 10 crisp perpendicular parking stalls (x in [-50.5..-24.5], clear of forecourt!)
+    for y_back, y_front, y_stop in ((-165.8, -171.2, -166.9), (-190.2, -184.8, -189.1)):
+        yc = (y_back + y_front) * 0.5
+        slen = abs(y_front - y_back)
+        add_box(bm_pk, -37.5, y_back, 0.084, 26.0, 0.14, 0.008, 1, 0.0)
+        for s_i in range(11):
+            sx_l = -50.5 + s_i * 2.6
+            add_box(bm_pk, sx_l, yc, 0.084, 0.12, slen, 0.008, 1, 0.0)
+            if s_i < 10:
+                add_box(bm_pk, sx_l + 1.3, y_stop, 0.12, 1.65, 0.16, 0.08, 2, 0.0)
+    # Dashed central aisle divider
+    for dx_i in range(5):
+        add_box(bm_pk, -48.0 + dx_i * 5.2, -178.0, 0.084, 2.6, 0.12, 0.008, 1, 0.0)
+    finish_bmesh_object(bm_pk, "SouthGate_Visitor_Parking", [mats["asphalt_worn"], mats["road_white"], mats["granite_grey"]], col)
 
     bm_f = bmesh.new()
     for i in range(len(campus_pts)):
@@ -113,100 +392,283 @@ def _build_grounds_and_fence(osm_data, mats, col):
     finish_bmesh_object(bm_f, "Campus_Perimeter_Fence", [mats["granite_warm"], mats["dark_metal"], mats["granite_grey"]], col)
 
 
+def _add_local_prism_y(bm, cx, cy, rot_z, pts_xz, y0, y1, mat_idx):
+    """Builds a watertight extruded prism in local (lx, ly, z) frame spanning [y0, y1]."""
+    vs0 = [bm.verts.new((*_l2w(cx, cy, rot_z, lx, y0), z)) for lx, z in pts_xz]
+    vs1 = [bm.verts.new((*_l2w(cx, cy, rot_z, lx, y1), z)) for lx, z in pts_xz]
+    n = len(pts_xz)
+    bm.faces.new(vs0).material_index = mat_idx
+    bm.faces.new(list(reversed(vs1))).material_index = mat_idx
+    for k in range(n):
+        kn = (k + 1) % n
+        bm.faces.new((vs0[k], vs1[k], vs1[kn], vs0[kn])).material_index = mat_idx
+
+
+def _add_local_beam(bm, cx, cy, rot_z, lx0, z0, lx1, z1, ly, thick_y, thick_h, mat_idx):
+    """Builds a sloped rectangular bar connecting (lx0, z0) -> (lx1, z1) at local offset ly."""
+    dx, dz = lx1 - lx0, z1 - z0
+    ln = math.hypot(dx, dz)
+    if ln < 1e-4:
+        return
+    pitch = -math.atan2(dz, dx)
+    wx, wy = _l2w(cx, cy, rot_z, (lx0 + lx1) * 0.5, ly)
+    m = Matrix.Translation((wx, wy, (z0 + z1) * 0.5)) @ Matrix.Rotation(rot_z, 4, "Z") @ Matrix.Rotation(pitch, 4, "Y") @ Matrix.Diagonal((ln, thick_y, thick_h, 1.0))
+    ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+    vs = set(ret["verts"])
+    seen = set()
+    for v in vs:
+        for f in v.link_faces:
+            if f not in seen:
+                seen.add(f)
+                if all(fv in vs for fv in f.verts):
+                    f.material_index = mat_idx
+
+
 def _build_south_gate(gate_b, mats, col):
     cx, cy = 26.4, -156.73
     ang = _norm_ang(poly_longest_angle(poly_osm_to_bl(gate_b["points"])))
     bm = bmesh.new()
-    mat_list = [mats["granite_warm"], mats["terracotta_red"], mats["dark_roof"], mats["dark_metal"],
-                mats["arch_glass"], mats["wood_slat"], mats["dark_interior"], mats["steel_brushed"], mats["granite_grey"]]
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.08, 60.0, 11.0, 0.16, 8)
-    # 4 granite columns (2.6m x 3.2m) + outer solid wing walls with 3 slit windows each
+    # 0=granite_grey (cool dry-hung ashlar stone!), 1=terracotta_red, 2=dark_roof,
+    # 3=dark_metal, 4=arch_glass, 5=wood_slat, 6=dark_interior, 7=steel_brushed, 8=paver_dark, 9=white_marble
+    mat_list = [mats["granite_grey"], mats["terracotta_red"], mats["dark_roof"], mats["dark_metal"],
+                mats["arch_glass"], mats["wood_slat"], mats["dark_interior"], mats["steel_brushed"],
+                mats["paver_dark"], mats["white_marble"]]
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.08, 60.4, 11.2, 0.16, 8)
+    # 4 cool dry-hung ashlar granite columns (2.6m x 3.2m) with crisp recessed horizontal course joints
     for col_x in (-21.7, -11.3, 11.3, 21.7):
         _lbox(bm, cx, cy, ang, col_x, 0.0, 4.10, 2.6, 3.2, 8.20, 0)
         for rz in (1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7):
-            _lbox(bm, cx, cy, ang, col_x, 0.0, rz, 2.68, 3.28, 0.06, 2)
+            _lbox(bm, cx, cy, ang, col_x, 0.0, rz, 2.66, 3.26, 0.05, 2)
     for side in (-1, 1):
         wx_c, bx = side * 26.2, side * 16.5
+        # Outer solid wing walls with 3 crisp dark vertical slit grooves each
         _lbox(bm, cx, cy, ang, wx_c, 0.0, 4.10, 6.4, 3.2, 8.20, 0)
         for rz in (1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7):
             _lbox(bm, cx, cy, ang, wx_c, 0.0, rz, 6.44, 3.26, 0.05, 2)
         for sx in (-1.75, 0.0, 1.75):
-            for fy in (-1.62, 1.62):
-                _lbox(bm, cx, cy, ang, wx_c + sx, fy, 4.30, 0.68, 0.14, 6.20, 3)
-                _lbox(bm, cx, cy, ang, wx_c + sx, fy * 1.025, 4.30, 0.56, 0.06, 6.04, 4)
-        # Terracotta perforated lattice transom panels (z=5.4..8.0m) + inner wall returns
-        _lbox(bm, cx, cy, ang, bx, 0.0, 6.70, 7.80, 0.12, 2.50, 6)
-        _lbox(bm, cx, cy, ang, bx, 0.0, 8.05, 7.90, 0.36, 0.24, 1)
-        _lbox(bm, cx, cy, ang, bx, 0.0, 5.38, 7.90, 0.36, 0.22, 1)
-        for gz in (5.92, 6.46, 7.00, 7.54):
+            for fy in (-1.61, 1.61):
+                _lbox(bm, cx, cy, ang, wx_c + sx, fy, 4.30, 0.68, 0.16, 6.25, 6)
+                _lbox(bm, cx, cy, ang, wx_c + sx, fy * 1.03, 4.30, 0.56, 0.06, 6.06, 4)
+                for sfx in (-0.34, 0.34):
+                    _lbox(bm, cx, cy, ang, wx_c + sx + sfx, fy * 1.03, 4.30, 0.06, 0.10, 6.25, 3)
+        # Deep vertical double-fin buttress slot on outer wing ends (side * 29.4..30.15)
+        for fy in (-1.18, 1.18):
+            _lbox(bm, cx, cy, ang, side * 29.75, fy, 4.10, 0.85, 0.72, 8.20, 0)
+        _lbox(bm, cx, cy, ang, side * 29.48, 0.0, 4.10, 0.24, 1.68, 8.10, 6)
+        _lbox(bm, cx, cy, ang, side * 29.68, 0.0, 4.10, 0.10, 0.14, 8.10, 3)
+
+        # BOLD terracotta-red chamfered inner portal arch & soffit framing wrapping BOTH side bays!
+        in_x, out_x = side * 12.60, side * 20.40
+        jamb_in = in_x + side * 0.22
+        jamb_out = out_x - side * 0.22
+        # Full-depth vertical jamb linings + overhead terracotta soffit wrap
+        _lbox(bm, cx, cy, ang, jamb_in, 0.0, 4.10, 0.44, 3.36, 8.20, 1)
+        _lbox(bm, cx, cy, ang, jamb_out, 0.0, 4.10, 0.44, 3.36, 8.20, 1)
+        _lbox(bm, cx, cy, ang, bx, 0.0, 7.98, 7.80, 3.36, 0.44, 1)
+        # Proud front & rear perimeter molding frames
+        for fy in (-1.66, 1.66):
+            _lbox(bm, cx, cy, ang, jamb_in, fy, 4.10, 0.56, 0.14, 8.20, 1)
+            _lbox(bm, cx, cy, ang, jamb_out, fy, 4.10, 0.56, 0.14, 8.20, 1)
+            _lbox(bm, cx, cy, ang, bx, fy, 7.96, 8.20, 0.14, 0.52, 1)
+        # 45° chamfered upper corner gussets on both left and right sides of each flanking portal!
+        xl_p, xr_p = min(jamb_in, jamb_out) + 0.20, max(jamb_in, jamb_out) - 0.20
+        _add_local_prism_y(bm, cx, cy, ang, [(xl_p, 7.78), (xl_p + 1.05, 7.78), (xl_p, 6.73)], -1.72, 1.72, 1)
+        _add_local_prism_y(bm, cx, cy, ang, [(xr_p, 7.78), (xr_p, 6.73), (xr_p - 1.05, 7.78)], -1.72, 1.72, 1)
+
+        # Terracotta perforated lattice transom panels (z=5.4..7.8m) inside chamfered portal
+        _lbox(bm, cx, cy, ang, bx, 0.0, 6.62, 7.20, 0.12, 2.38, 6)
+        _lbox(bm, cx, cy, ang, bx, 0.0, 5.38, 7.28, 0.34, 0.22, 1)
+        for gz in (5.92, 6.46, 7.00, 7.50):
             for fy in (-0.14, 0.14):
-                _lbox(bm, cx, cy, ang, bx, fy, gz, 7.72, 0.10, 0.10, 1)
-        for k in range(11):
+                _lbox(bm, cx, cy, ang, bx, fy, gz, 7.12, 0.10, 0.10, 1)
+        for k in range(10):
             for fy in (-0.14, 0.14):
-                _lbox(bm, cx, cy, ang, bx - 3.6 + k * 0.72, fy, 6.70, 0.10, 0.10, 2.52, 1)
-        for rx in (side * 12.64, side * 20.36):
-            _lbox(bm, cx, cy, ang, rx, 0.0, 6.70, 0.12, 3.10, 2.52, 1)
+                _lbox(bm, cx, cy, ang, bx - 3.24 + k * 0.72, fy, 6.62, 0.10, 0.10, 2.38, 1)
         for tx in (-1.8, 0.0, 1.8):
             _lbox(bm, cx, cy, ang, bx + tx, 0.0, 0.62, 0.22, 1.15, 0.96, 7)
 
-    # Horizontal lintel, stepped dark coping, plaque recesses, timber soffit slats & gate rails
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 9.45, 59.2, 9.50, 2.50, 0)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 10.90, 59.8, 9.90, 0.48, 8)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 11.35, 60.2, 10.2, 0.46, 2)
-    for fy in (-4.68, 4.68):
-        _lbox(bm, cx, cy, ang, 0.0, fy, 9.50, 16.4, 0.24, 2.75, 1)
+    # Cool dry-hung granite horizontal lintel + raised parapet framing recessed weathered roof deck
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 9.45, 59.8, 9.50, 2.50, 0)
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 10.84, 60.4, 10.10, 0.28, 2)
+    # Recessed weathered waterproof roof deck (z=10.98..11.08) + subtle rooftop access/vent curbs
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 11.03, 58.6, 8.30, 0.10, 2)
+    for vx_r in (-21.0, 21.0):
+        _lbox(bm, cx, cy, ang, vx_r, 0.0, 11.28, 2.4, 1.6, 0.40, 0)
+        _lbox(bm, cx, cy, ang, vx_r, 0.0, 11.51, 2.56, 1.76, 0.08, 3)
+    # Raised concrete perimeter parapet wall (z=10.98..11.82) + overhanging dark-metal coping cap
+    for fy_p in (-4.42, 4.42):
+        _lbox(bm, cx, cy, ang, 0.0, fy_p, 11.40, 59.8, 0.62, 0.84, 0)
+        _lbox(bm, cx, cy, ang, 0.0, fy_p, 11.88, 60.12, 0.78, 0.12, 3)
+    for fx_p in (-29.59, 29.59):
+        _lbox(bm, cx, cy, ang, fx_p, 0.0, 11.40, 0.62, 8.22, 0.84, 0)
+        _lbox(bm, cx, cy, ang, fx_p, 0.0, 11.88, 0.78, 8.40, 0.12, 3)
+    # Flanking white perimeter fence columns & dark-metal picket fence extending east & west (±30.2 .. ±48.2m)
+    for side in (-1, 1):
+        for b_i in range(6):
+            p_in = side * (30.2 + b_i * 3.0)
+            p_mid = side * (30.2 + (b_i + 0.5) * 3.0)
+            p_out = side * (30.2 + (b_i + 1) * 3.0)
+            # Low continuous masonry dwarf wall + granite cap
+            _lbox(bm, cx, cy, ang, p_mid, 0.0, 0.34, 2.96, 0.42, 0.68, 9)
+            _lbox(bm, cx, cy, ang, p_mid, 0.0, 0.71, 3.00, 0.50, 0.08, 0)
+            # Dark-metal horizontal fence rails + vertical pickets
+            for rz_f in (0.90, 2.18):
+                _lbox(bm, cx, cy, ang, p_mid, 0.0, rz_f, 2.46, 0.06, 0.06, 3)
+            for pk_i in range(9):
+                lx_pk = p_mid - 1.04 + pk_i * 0.26
+                _lbox(bm, cx, cy, ang, lx_pk, 0.0, 1.54, 0.036, 0.036, 1.32, 3)
+            # Tall white perimeter fence column with stepped granite base & overhanging dark-metal cap
+            _lbox(bm, cx, cy, ang, p_out, 0.0, 0.18, 0.78, 0.78, 0.36, 0)
+            _lbox(bm, cx, cy, ang, p_out, 0.0, 1.44, 0.60, 0.60, 2.20, 9)
+            _lbox(bm, cx, cy, ang, p_out, 0.0, 2.60, 0.74, 0.74, 0.12, 0)
+            _lbox(bm, cx, cy, ang, p_out, 0.0, 2.70, 0.80, 0.80, 0.08, 3)
+    # Subtle recessed granite stone fascia framing SouthGate_Plaque_S/N (14.2m x 2.1m aperture, NO bright billboard box!)
+    for fy_s in (-1.0, 1.0):
+        fy_b = fy_s * 4.74
+        _lbox(bm, cx, cy, ang, 0.0, fy_b, 9.50, 14.32, 0.08, 2.18, 2)
+        for fz_t in (8.36, 10.64):
+            _lbox(bm, cx, cy, ang, 0.0, fy_b + fy_s * 0.05, fz_t, 14.84, 0.16, 0.18, 0)
+        for fx_t in (-7.26, 7.26):
+            _lbox(bm, cx, cy, ang, fx_t, fy_b + fy_s * 0.05, 9.50, 0.32, 0.16, 2.46, 0)
     for k in range(25):
         _lbox(bm, cx, cy, ang, 0.0, -4.2 + k * 0.35, 8.15, 20.0, 0.18, 0.08, 5)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.18, 20.0, 0.12, 0.04, 3)
-    for sx in (-8.4, 8.4):
-        _lbox(bm, cx, cy, ang, sx, 0.0, 0.96, 3.0, 0.36, 1.56, 3)
+
+    # Ground track & dark-metal retractable sliding electric gate (scissor rails across central bay!)
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.18, 20.0, 0.14, 0.04, 3)
+    for sx in (-8.9, 8.9):
+        _lbox(bm, cx, cy, ang, sx, 0.0, 0.94, 1.4, 0.42, 1.52, 3)
+        _lbox(bm, cx, cy, ang, sx, -0.22, 1.38, 0.92, 0.04, 0.24, 6)
+    # Top & bottom horizontal scissor rails + vertical pickets + X-crossed diagonal scissor linkage bars
+    for gz in (0.28, 1.48):
+        _lbox(bm, cx, cy, ang, 0.0, 0.0, gz, 16.6, 0.16, 0.07, 3)
+    n_seg = 16
+    g_x0, g_x1 = -8.2, 8.2
+    seg_w = (g_x1 - g_x0) / n_seg
+    for k in range(n_seg + 1):
+        lx_p = g_x0 + k * seg_w
+        _lbox(bm, cx, cy, ang, lx_p, 0.0, 0.88, 0.06, 0.14, 1.24, 3)
+        if k < n_seg:
+            nx_p = lx_p + seg_w
+            _add_local_beam(bm, cx, cy, ang, lx_p, 0.32, nx_p, 1.44, 0.0, 0.05, 0.045, 3)
+            _add_local_beam(bm, cx, cy, ang, lx_p, 1.44, nx_p, 0.32, 0.0, 0.05, 0.045, 3)
     finish_bmesh_object(bm, "SouthGate_Main", mat_list, col)
 
-    for sign_y, r_off, suf in ((-4.82, 0.0, "S"), (4.82, math.pi, "N")):
+    for sign_y, r_off, suf in ((-4.80, 0.0, "S"), (4.80, math.pi, "N")):
         px, py = _l2w(cx, cy, ang, 0.0, sign_y)
-        create_image_quad(f"SouthGate_Plaque_{suf}", px, py, 9.50, 16.0, 2.50, ang + r_off, mats["sign_south_gate_plaque"], col)
+        create_image_quad(f"SouthGate_Plaque_{suf}", px, py, 9.50, 14.20, 2.10, ang + r_off, mats["sign_south_gate_plaque"], col)
     bx, by = _l2w(cx, cy, ang, 0.0, -1.85)
     create_image_quad("SouthGate_Banner_Welcome", bx, by, 6.20, 18.6, 1.95, ang, mats["sign_banner_welcome"], col, double_sided=True)
 
 
 def _build_open_book(ang, mats, col):
+    """Photo-exact 翻开校训石书 (step_16_shot_2.png): square white marble curb (9.4m x 9.4m, 0.38m high),
+    gentle sloped turf berm, sculpted curved open marble book (tilted 18° south), and TWO LOW concentric
+    trimmed square hedge rings (inner purple 红叶石楠 0.48m, outer olive 冬青 0.42m) with 3.6m south gap."""
     cx, cy = 31.74, -179.70
     bm = bmesh.new()
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.19, 14.0, 14.0, 0.08, 0)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.21, 12.6, 12.6, 0.08, 1)
-    _lbox(bm, cx, cy, ang, 0.0, 6.65, 0.58, 13.8, 0.65, 0.75, 2)
-    for sx in (-6.65, 6.65):
-        _lbox(bm, cx, cy, ang, sx, 0.0, 0.58, 0.65, 13.8, 0.75, 2)
-    for hx in (-4.4, 4.4):
-        _lbox(bm, cx, cy, ang, hx, -6.65, 0.58, 5.0, 0.65, 0.75, 2)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.34, 9.2, 7.6, 0.20, 3)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.54, 7.8, 6.2, 0.20, 3)
-    for step in range(5):
-        f = step / 4.0
-        _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.72 + f * 0.62, 6.8 - f * 2.0, 5.2 - f * 1.8, 0.20, 4)
-    _lbox(bm, cx, cy, ang, 0.0, 0.2, 1.56, 3.8, 2.2, 0.42, 5)
-    finish_bmesh_object(bm, "SouthGate_OpenBook_Base", [mats["paver_dark"], mats["paver_plaza"], mats["leaf_shrub"], mats["granite_warm"], mats["lawn_grass"], mats["white_marble"]], col)
+    # Mats: 0=white_marble, 1=granite_grey, 2=hedge_purple, 3=hedge_olive, 4=paver_plaza, 5=dark_metal, 6=lamp_warm
 
+    # South entrance stone threshold paving filling the 3.6m hedge ring gap cleanly up to the marble curb
+    _zbox(bm, cx, cy, ang, 0.0, -5.92, 0.085, 0.145, 3.60, 2.48, 4)
+    _zbox(bm, cx, cy, ang, 0.0, -7.12, 0.085, 0.125, 3.72, 0.18, 0)
+
+    # Continuous square white marble inner curb (9.4m x 9.4m outer, 0.38m high: z=0.085..0.465, wall=0.36m)
+    cw, ch_t = 0.36, 0.465
+    for sy_s in (-4.52, 4.52):
+        _zbox(bm, cx, cy, ang, 0.0, sy_s, 0.085, ch_t, 9.40, cw, 0)
+        _zbox(bm, cx, cy, ang, 0.0, sy_s, ch_t, ch_t + 0.035, 9.48, cw + 0.04, 0)
+    for sx_s in (-4.52, 4.52):
+        _zbox(bm, cx, cy, ang, sx_s, 0.0, 0.085, ch_t, cw, 8.68, 0)
+        _zbox(bm, cx, cy, ang, sx_s, 0.0, ch_t, ch_t + 0.035, cw + 0.04, 8.68, 0)
+
+    # Inner dark-purple Photinia hedge ring (红叶石楠: 0.48m high, 1.15m wide, ±4.70..±5.85m, 3.6m south gap)
+    _add_rect_hedge(bm, cx, cy, ang, 0.0, 5.275, 11.70, 1.15, 0.085, 0.48, 2, seed=11)
+    _add_rect_hedge(bm, cx, cy, ang, -5.275, 0.0, 1.15, 10.10, 0.085, 0.48, 2, seed=12)
+    _add_rect_hedge(bm, cx, cy, ang, 5.275, 0.0, 1.15, 10.10, 0.085, 0.48, 2, seed=13)
+    for side in (-1.0, 1.0):
+        # South arms span from lx=±1.80 out to ±5.85 (width = 4.05m)
+        _add_rect_hedge(bm, cx, cy, ang, side * 3.825, -5.275, 4.05, 1.15, 0.085, 0.48, 2, seed=14 if side < 0 else 15)
+
+    # Thin granite divider curb between purple & olive hedge rings (0.14m wide, z=0.085..0.34, 3.6m south gap)
+    _zbox(bm, cx, cy, ang, 0.0, 5.92, 0.085, 0.34, 11.98, 0.14, 1)
+    for side in (-1.0, 1.0):
+        _zbox(bm, cx, cy, ang, side * 5.92, 0.0, 0.085, 0.34, 0.14, 11.70, 1)
+        _zbox(bm, cx, cy, ang, side * 3.895, -5.92, 0.085, 0.34, 4.19, 0.14, 1)
+
+    # Outer olive-green boxwood hedge ring (冬青: 0.42m high, 1.05m wide, ±5.99..±7.04m, 3.6m south gap)
+    _add_rect_hedge(bm, cx, cy, ang, 0.0, 6.515, 14.08, 1.05, 0.085, 0.42, 3, seed=21)
+    _add_rect_hedge(bm, cx, cy, ang, -6.515, 0.0, 1.05, 12.60, 0.085, 0.42, 3, seed=22)
+    _add_rect_hedge(bm, cx, cy, ang, 6.515, 0.0, 1.05, 12.60, 0.085, 0.42, 3, seed=23)
+    for side in (-1.0, 1.0):
+        # South arms span from lx=±1.80 out to ±7.04 (width = 5.24m)
+        _add_rect_hedge(bm, cx, cy, ang, side * 4.42, -6.515, 5.24, 1.05, 0.085, 0.42, 3, seed=24 if side < 0 else 25)
+
+    # 8 subtle low dark-metal garden bollard spot lamps around outer hedge perimeter (step_16_shot_2.png)
+    for lx_p, ly_p in ((-7.14, -3.4), (-7.14, 3.4), (7.14, -3.4), (7.14, 3.4), (-3.6, 7.14), (3.6, 7.14), (-3.6, -7.14), (3.6, -7.14)):
+        _zbox(bm, cx, cy, ang, lx_p, ly_p, 0.085, 0.24, 0.14, 0.14, 5)
+        _zbox(bm, cx, cy, ang, lx_p, ly_p, 0.24, 0.27, 0.10, 0.10, 6)
+
+    finish_bmesh_object(
+        bm, "SouthGate_OpenBook_Base",
+        [mats["white_marble"], mats["granite_grey"], mats["hedge_purple"], mats["hedge_olive"],
+         mats["paver_plaza"], mats["dark_metal"], mats["lamp_warm"]], col
+    )
+
+    # Gently sloped lawn/turf berm tucked cleanly inside the 9.4m x 9.4m white marble curb & beneath book
+    bm_turf = bmesh.new()
+    gx_n, gy_n = 16, 16
+    t_half = 4.35
+    turf_g = []
+    for j in range(gy_n + 1):
+        vy = (j / gy_n) * 2.0 - 1.0  # -1 south .. +1 north
+        ly = vy * t_half
+        row = []
+        for i in range(gx_n + 1):
+            vx = (i / gx_n) * 2.0 - 1.0
+            lx = vx * t_half
+            ex = max(0.0, 1.0 - max(0.0, (abs(vx) - 0.68) / 0.32) ** 2)
+            ey_s = max(0.0, min(1.0, (vy + 1.0) / 0.30))
+            ey_n = max(0.0, min(1.0, (1.0 - vy) / 0.38))
+            # Gentle slope rising smoothly from south (0.35m) to ~1.06m under north edge of book (never pokes through pages!)
+            ramp = 0.04 + 0.72 * max(0.0, min(1.0, (ly + 3.4) / 5.8))
+            tz = 0.35 + ramp * ex * ey_s * ey_n
+            wx, wy = _l2w(cx, cy, ang, lx, ly)
+            row.append(bm_turf.verts.new((wx, wy, tz)))
+        turf_g.append(row)
+    for j in range(gy_n):
+        for i in range(gx_n):
+            f = bm_turf.faces.new((turf_g[j][i], turf_g[j][i + 1], turf_g[j + 1][i + 1], turf_g[j + 1][i]))
+            f.material_index = 0
+            f.smooth = True
+    finish_bmesh_object(bm_turf, "SouthGate_OpenBook_Turf", [mats["lawn_grass"]], col)
+
+    # Sculpted curved white marble open book (5.8m x 4.0m, tilted 18° south) + solid marble cradle plinth
     bm_bk = bmesh.new()
     uv_layer = bm_bk.loops.layers.uv.new("UVMap")
-    nx, ny = 24, 10
-    tilt = Matrix.Translation((cx, cy, 2.08)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(24.0), 4, "X")
-    top_g, bot_g = [], []
+    nx, ny = 28, 12
+    tilt = Matrix.Translation((cx, cy, 1.32)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(18.0), 4, "X")
+    top_g, bot_g, skirt_g = [], [], []
     for j in range(ny + 1):
-        ly = (j / ny - 0.5) * 3.8
-        row_t, row_b = [], []
+        ly = (j / ny - 0.5) * 4.0
+        row_t, row_b, row_s = [], [], []
         for i in range(nx + 1):
             u = i / nx
             s = abs(u - 0.5) * 2.0
-            cz = -0.16 + 0.42 * math.sin(s * math.pi * 0.78) + 0.08 * s
-            row_t.append(bm_bk.verts.new(tilt @ Vector(((u - 0.5) * 5.8, ly, cz))))
-            row_b.append(bm_bk.verts.new(tilt @ Vector(((u - 0.5) * 5.8, ly, cz - 0.36 * (0.65 + 0.35 * (1.0 - s))))))
+            cz = -0.10 + 0.36 * math.sin(s * math.pi * 0.78) + 0.06 * s
+            pt_t = tilt @ Vector(((u - 0.5) * 5.8, ly, cz))
+            pt_b = tilt @ Vector(((u - 0.5) * 5.8, ly, cz - 0.34 * (0.72 + 0.28 * (1.0 - s))))
+            row_t.append(bm_bk.verts.new(pt_t))
+            row_b.append(bm_bk.verts.new(pt_b))
+            # Vertical pedestal skirt tucked deep into the sloped turf berm (zero air gap from any angle!)
+            row_s.append(bm_bk.verts.new(Vector((pt_b.x * 0.996 + cx * 0.004, pt_b.y * 0.996 + cy * 0.004, 0.22))))
         top_g.append(row_t)
         bot_g.append(row_b)
+        skirt_g.append(row_s)
     for j in range(ny):
         for i in range(nx):
             f_t = bm_bk.faces.new((top_g[j][i], top_g[j][i + 1], top_g[j + 1][i + 1], top_g[j + 1][i]))
             f_t.material_index = 1
+            f_t.smooth = True
             for loop, uv in zip(f_t.loops, [(i / nx, j / ny), ((i + 1) / nx, j / ny), ((i + 1) / nx, (j + 1) / ny), (i / nx, (j + 1) / ny)]):
                 loop[uv_layer].uv = uv
             bm_bk.faces.new((bot_g[j][i], bot_g[j + 1][i], bot_g[j + 1][i + 1], bot_g[j][i + 1])).material_index = 0
@@ -214,31 +676,87 @@ def _build_open_book(ang, mats, col):
         for j, rev in ((0, False), (ny, True)):
             vs = (bot_g[j][i], bot_g[j][i + 1], top_g[j][i + 1], top_g[j][i])
             bm_bk.faces.new(list(reversed(vs)) if rev else vs).material_index = 0
+            vs_s = (skirt_g[j][i], skirt_g[j][i + 1], bot_g[j][i + 1], bot_g[j][i])
+            bm_bk.faces.new(list(reversed(vs_s)) if rev else vs_s).material_index = 0
     for j in range(ny):
         for i, rev in ((0, True), (nx, False)):
             vs = (bot_g[j][i], bot_g[j + 1][i], top_g[j + 1][i], top_g[j][i])
             bm_bk.faces.new(list(reversed(vs)) if rev else vs).material_index = 0
+            vs_s = (skirt_g[j][i], skirt_g[j + 1][i], bot_g[j + 1][i], bot_g[j][i])
+            bm_bk.faces.new(list(reversed(vs_s)) if rev else vs_s).material_index = 0
     finish_bmesh_object(bm_bk, "SouthGate_OpenBook_Sculpture", [mats["white_marble"], mats["sign_open_book_pages"]], col)
 
 
 def _build_crest_flag_westgate(mats, col):
-    # 校徽石 (20.83, -106.08)
-    bm_c = bmesh.new()
-    cx, cy = 20.83, -106.08
-    _cyl(bm_c, cx, cy, 0.27, 4.8, 4.8, 0.22, 32, 0)
-    _cyl(bm_c, cx, cy, 0.49, 3.8, 3.8, 0.22, 32, 0)
-    add_box(bm_c, cx, cy, 2.25, 2.6, 1.05, 3.30, 1, 0.136)
-    add_box(bm_c, cx, cy, 3.98, 2.3, 0.90, 0.24, 1, 0.136)
-    for dy in (-0.54, 0.54):
-        mx, my = _l2w(cx, cy, 0.136, 0.0, dy)
-        m = Matrix.Translation((mx, my, 2.55)) @ Matrix.Rotation(0.136, 4, "Z") @ Matrix.Rotation(math.pi * 0.5, 4, "X")
-        for rad, dep, mi in ((0.78, 0.10, 2), (0.86, 0.05, 3)):
-            ret = bmesh.ops.create_cone(bm_c, cap_ends=True, segments=28, radius1=rad, radius2=rad, depth=dep, matrix=m)
-            vs = set(ret["verts"])
-            for f in bm_c.faces:
-                if all(v in vs for v in f.verts):
-                    f.material_index = mi
-    finish_bmesh_object(bm_c, "School_Crest_Monolith", [mats["granite_warm"], mats["white_marble"], mats["terracotta_red"], mats["gold_metal"]], col)
+    # ── Photo-Exact Circular Horizontal 校徽石 Island at (20.83, -106.08) (step_27_shot_2.png & step_12.png) ──
+    cx, cy, ang = PLAZA_OX, PLAZA_OY, PLAZA_ANG
+    bm_isl = bmesh.new()
+    # Mats: 0=granite_grey, 1=lawn_grass, 2=hedge_olive, 3=hedge_purple, 4=leaf_camphor
+    # Base lawn/soil bed inside 3-tier granite plinth (96 segments, super smooth!)
+    _cyl(bm_isl, cx, cy, 0.16, 12.0, 12.0, 0.16, 96, 1)
+    # Smooth 3-tier concentric stepped granite plinth rings framing the leafy hedge mound
+    _add_flat_ring(bm_isl, cx, cy, 12.48, 12.88, 0.08, 0.19, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 12.16, 12.50, 0.08, 0.30, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 11.84, 12.18, 0.08, 0.41, 96, 0)
+    # Crisp stepped inner reveal curbs
+    _add_flat_ring(bm_isl, cx, cy, 10.58, 10.75, 0.08, 0.34, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 9.28, 9.45, 0.08, 0.44, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 7.46, 7.62, 0.08, 0.54, 96, 0)
+
+    # 4 stepped concentric trimmed hedge rings stepping gracefully from 0.45m up to 0.95m (north rises gently)
+    _add_hedge_ring(bm_isl, cx, cy, 10.75, 11.85, 0.08, 0.45, 96, 2, north_rise=0.04, rot_z=ang, seed=31)
+    _add_hedge_ring(bm_isl, cx, cy, 9.45, 10.58, 0.08, 0.60, 96, 3, north_rise=0.08, rot_z=ang, seed=32)
+    _add_hedge_ring(bm_isl, cx, cy, 7.62, 9.28, 0.08, 0.77, 96, 2, north_rise=0.18, rot_z=ang, seed=33)
+    _add_hedge_ring(bm_isl, cx, cy, 3.74, 7.46, 0.08, 0.87, 96, 2, north_rise=0.52, rot_z=ang, seed=34)
+
+    # (Real leafy 3D Topiary_Sphere bushes on Ring 3 are instanced by build_foliage.py!)
+    finish_bmesh_object(
+        bm_isl, "School_Crest_Island",
+        [mats["granite_grey"], mats["lawn_grass"], mats["hedge_olive"], mats["hedge_purple"], mats["leaf_camphor"]], col
+    )
+
+    # Huge Circular White Marble Carved Emblem Disc (r=3.8m, 0.38m thick, tilted 14° south, UV 0..1)
+    bm_d = bmesh.new()
+    uv_layer = bm_d.loops.layers.uv.new("UVMap")
+    segs = 64
+    R_disc, R_inner, half_t = 3.80, 3.70, 0.19
+    uv_rad = R_inner / 0.965
+    tilt = Matrix.Translation((cx, cy, 1.72)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(14.0), 4, "X")
+
+    bot_r, top_r, lip_r, skirt_r = [], [], [], []
+    for k in range(segs):
+        a = 2.0 * math.pi * k / segs
+        ca, sa = math.cos(a), math.sin(a)
+        pt_b = tilt @ Vector((ca * R_disc, sa * R_disc, -half_t))
+        pt_t = tilt @ Vector((ca * R_disc, sa * R_disc, half_t - 0.04))
+        pt_l = tilt @ Vector((ca * R_inner, sa * R_inner, half_t))
+        bot_r.append(bm_d.verts.new(pt_b))
+        top_r.append(bm_d.verts.new(pt_t))
+        lip_r.append(bm_d.verts.new(pt_l))
+        # White marble cylindrical drum plinth descending cleanly to ground z=0.08
+        skirt_r.append(bm_d.verts.new(Vector((pt_b.x * 0.985 + cx * 0.015, pt_b.y * 0.985 + cy * 0.015, 0.08))))
+
+    vc_top = bm_d.verts.new(tilt @ Vector((0.0, 0.0, half_t)))
+    vc_bot = bm_d.verts.new(tilt @ Vector((0.0, 0.0, -half_t)))
+    for k in range(segs):
+        kn = (k + 1) % segs
+        a1, a2 = 2.0 * math.pi * k / segs, 2.0 * math.pi * kn / segs
+        # Side drum, disc rim & subtle 45° beveled white marble collar
+        bm_d.faces.new((skirt_r[k], skirt_r[kn], bot_r[kn], bot_r[k])).material_index = 0
+        bm_d.faces.new((bot_r[k], bot_r[kn], top_r[kn], top_r[k])).material_index = 0
+        bm_d.faces.new((top_r[k], top_r[kn], lip_r[kn], lip_r[k])).material_index = 0
+        bm_d.faces.new((vc_bot, bot_r[kn], bot_r[k])).material_index = 0
+        # Top circular emblem face UV-mapped 0..1 with sign_crest_disc_1954
+        f_top = bm_d.faces.new((vc_top, lip_r[k], lip_r[kn]))
+        f_top.material_index = 1
+        uvs = [
+            (0.5, 0.5),
+            (0.5 + math.cos(a1) * R_inner / (2.0 * uv_rad), 0.5 + math.sin(a1) * R_inner / (2.0 * uv_rad)),
+            (0.5 + math.cos(a2) * R_inner / (2.0 * uv_rad), 0.5 + math.sin(a2) * R_inner / (2.0 * uv_rad)),
+        ]
+        for loop, uv in zip(f_top.loops, uvs):
+            loop[uv_layer].uv = uv
+    finish_bmesh_object(bm_d, "School_Crest_Disc", [mats["white_marble"], mats["sign_crest_disc_1954"]], col, recalc_normals=False)
 
     # 升旗台 (4.38, 4.5)
     fx, fy, fang = 4.38, 4.50, 0.145
@@ -254,12 +772,25 @@ def _build_crest_flag_westgate(mats, col):
     for f in bm_fl.faces:
         if f.calc_center_median().z > 16.95:
             f.material_index = 3
-    nx, ny = 18, 10
-    grid = [[bm_fl.verts.new((*_l2w(fx, fy, fang, 0.08 + (i / nx) * 2.88, 0.18 * math.sin((i / nx) * 5.2) * (i / nx)), 14.85 + (j / ny) * 1.92)) for i in range(nx + 1)] for j in range(ny + 1)]
+    nx, ny = 24, 12
+    grid = []
+    for j in range(ny + 1):
+        v = j / ny
+        row = []
+        for i in range(nx + 1):
+            u = i / nx
+            # Gentle sinusoidal wind-wave curvature + subtle fly-end droop so the flag reads clearly from aerial distance!
+            wave_y = 0.36 * math.sin(u * 2.25 * math.pi - v * 0.45) * (0.18 + 0.82 * u) + 0.14 * u * u * math.sin(v * math.pi)
+            droop_z = -0.16 * (u ** 1.7) + 0.04 * math.sin(u * 2.25 * math.pi) * u
+            row.append(bm_fl.verts.new((*_l2w(fx, fy, fang, 0.06 + u * 3.60, wave_y), 14.35 + v * 2.40 + droop_z)))
+        grid.append(row)
     for j in range(ny):
         for i in range(nx):
-            bm_fl.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])).material_index = 3 if (i < 4 and j >= 6) else 4
-    finish_bmesh_object(bm_fl, "Flagpole_Podium", [mats["white_marble"], mats["granite_warm"], mats["steel_brushed"], mats["gold_metal"], mats["terracotta_red"]], col)
+            f_fl = bm_fl.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+            f_fl.material_index = 3 if (i < 6 and j >= 7) else 4
+            f_fl.smooth = True
+    flag_red_m = _get_or_make_simple_mat("flag_red_fabric", (0.76, 0.055, 0.045), rough=0.76, metal=0.0, spec=0.18)
+    finish_bmesh_object(bm_fl, "Flagpole_Podium", [mats["white_marble"], mats["granite_warm"], mats["steel_brushed"], mats["gold_metal"], flag_red_m], col)
 
     # 西门 (-227.39, -68.6) & monument wall 1123911267 (-226.44, -81.56)
     wx, wy, wang = -227.39, -68.60, -math.pi * 0.5 + 0.155
@@ -285,13 +816,32 @@ def _build_crest_flag_westgate(mats, col):
     create_3d_text("WestGate_GoldText", "湖北襄阳四中", tx, ty, 2.28, 1.18, mang, mats["gold_metal"], col, extrude=0.06)
 
 
+def _get_or_make_simple_mat(name, color, rough=0.5, metal=0.0, coat=0.0, coat_rough=0.1, spec=0.35):
+    """Creates or reuses a simple Cycles Principled BSDF material without modifying materials.py."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+        bsdf.inputs["Roughness"].default_value = rough
+        bsdf.inputs["Metallic"].default_value = metal
+        bsdf.inputs["Specular IOR Level"].default_value = spec
+        if coat > 0.0 and "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = coat
+            bsdf.inputs["Coat Roughness"].default_value = coat_rough
+    return m
+
+
 def _add_dorm_solar_panels(bm, pts, top_z, ang):
     cx, cy = poly_center(pts)
+    tz = top_z + 0.08
     for row in (-1.2, 1.2):
         for col_i in range(-2, 3):
             wx, wy = _l2w(cx, cy, ang, col_i * 3.8, row * 2.2)
-            _cyl(bm, wx, wy, top_z + 1.15, 0.24, 0.24, 1.9, 12, 0)
-            m = Matrix.Translation((wx, wy, top_z + 0.68)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(32.0), 4, "X") @ Matrix.Diagonal((1.8, 1.25, 0.06, 1.0))
+            _cyl(bm, wx, wy, tz + 1.15, 0.24, 0.24, 1.9, 12, 0)
+            m = Matrix.Translation((wx, wy, tz + 0.68)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(32.0), 4, "X") @ Matrix.Diagonal((1.8, 1.25, 0.06, 1.0))
             ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
             vs = set(ret["verts"])
             for f in bm.faces:
@@ -299,93 +849,403 @@ def _add_dorm_solar_panels(bm, pts, top_z, ang):
                     f.material_index = 1
 
 
-def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
-    # 至善楼 Circular Glazed Rotunda at (78.0, -108.5)
-    cx, cy = 78.0, -108.5
-    bm = bmesh.new()
-    _cyl(bm, cx, cy, 0.55, 11.4, 11.4, 1.10, 36, 0)
-    _cyl(bm, cx, cy, 4.95, 10.6, 10.6, 7.70, 36, 1)
-    _cyl(bm, cx, cy, 5.05, 11.15, 11.15, 0.90, 36, 0)
-    _cyl(bm, cx, cy, 9.15, 11.35, 11.35, 0.70, 36, 0)
-    for i in range(36):
-        a = 2.0 * math.pi * i / 36
-        add_box(bm, cx + math.cos(a) * 10.85, cy + math.sin(a) * 10.85, 5.10, 0.22, 0.34, 7.90, 2, a)
-    ret = bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=10.4, matrix=Matrix.Translation((cx, cy, 9.35)) @ Matrix.Diagonal((1.0, 1.0, 0.36, 1.0)))
-    for v in ret["verts"]:
-        v.co.z = max(v.co.z, 9.30)
-    vs = set(ret["verts"])
-    for f in bm.faces:
-        if all(v in vs for v in f.verts):
-            f.material_index = 1
-    for i in range(12):
-        add_box(bm, cx, cy, 11.2, 20.8, 0.14, 0.14, 2, math.pi * i / 12.0)
-    finish_bmesh_object(bm, "Zhishan_Circular_Rotunda", [mats["granite_warm"], mats["arch_glass"], mats["dark_metal"]], col)
+def _add_faceted_roof_frame(bm, ox, oy, ang, x0, x1, y0, y1, margin, ov, z_eave, z_rim, z_deck,
+                            mat_shell, mat_fascia, mat_deck, mat_rib, mat_glass, add_clerestory=False):
+    """Builds a watertight sloped dark-grey faceted metal overhang shell framing a recessed sky-blue roof bay."""
+    ov_x0, ov_x1, ov_y0, ov_y1 = ov
+    crown_w = 1.25
+    # Four nested rectangles in local (lx, ly)
+    def _rect(ax0, ax1, ay0, ay1, z):
+        return [
+            bm.verts.new((*_l2w(ox, oy, ang, ax0, ay0), z)),
+            bm.verts.new((*_l2w(ox, oy, ang, ax1, ay0), z)),
+            bm.verts.new((*_l2w(ox, oy, ang, ax1, ay1), z)),
+            bm.verts.new((*_l2w(ox, oy, ang, ax0, ay1), z)),
+        ]
+    v_sof = _rect(x0, x1, y0, y1, z_eave - 0.85)
+    v_out = _rect(x0 - ov_x0, x1 + ov_x1, y0 - ov_y0, y1 + ov_y1, z_eave)
+    v_fac = _rect(x0 - ov_x0, x1 + ov_x1, y0 - ov_y0, y1 + ov_y1, z_eave + 0.42)
+    v_top_o = _rect(x0 + margin, x1 - margin, y0 + margin, y1 - margin, z_rim)
+    v_top_i = _rect(x0 + margin + crown_w, x1 - margin - crown_w, y0 + margin + crown_w, y1 - margin - crown_w, z_rim)
+    v_dek = _rect(x0 + margin + crown_w + 0.35, x1 - margin - crown_w - 0.35, y0 + margin + crown_w + 0.35, y1 - margin - crown_w - 0.35, z_deck)
+    for k in range(4):
+        kn = (k + 1) % 4
+        bm.faces.new((v_sof[kn], v_sof[k], v_out[k], v_out[kn])).material_index = mat_fascia
+        bm.faces.new((v_out[k], v_out[kn], v_fac[kn], v_fac[k])).material_index = mat_fascia
+        bm.faces.new((v_fac[k], v_fac[kn], v_top_o[kn], v_top_o[k])).material_index = mat_shell
+        bm.faces.new((v_top_o[k], v_top_o[kn], v_top_i[kn], v_top_i[k])).material_index = mat_fascia
+        bm.faces.new((v_top_i[k], v_top_i[kn], v_dek[kn], v_dek[k])).material_index = mat_fascia
+    bm.faces.new(v_dek).material_index = mat_deck
+    # Standing-seam dark metal ribs across the recessed sky-blue waterproof deck
+    ix0, ix1 = x0 + margin + crown_w + 0.35, x1 - margin - crown_w - 0.35
+    iy0, iy1 = y0 + margin + crown_w + 0.35, y1 - margin - crown_w - 0.35
+    iw, idp = ix1 - ix0, iy1 - iy0
+    icx, icy = (ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5
+    if iw >= idp:
+        n_ribs = max(4, int(iw / 6.0))
+        for r in range(1, n_ribs):
+            rx = ix0 + r * (iw / n_ribs)
+            _lbox(bm, ox, oy, ang, rx, icy, z_deck + 0.08, 0.16, idp - 0.2, 0.16, mat_rib)
+        if add_clerestory:
+            _lbox(bm, ox, oy, ang, icx, icy, z_deck + 0.26, iw * 0.72, 4.2, 0.42, mat_glass)
+            _lbox(bm, ox, oy, ang, icx, icy, z_deck + 0.50, iw * 0.74, 4.5, 0.10, mat_rib)
+    else:
+        n_ribs = max(4, int(idp / 6.0))
+        for r in range(1, n_ribs):
+            ry = iy0 + r * (idp / n_ribs)
+            _lbox(bm, ox, oy, ang, icx, ry, z_deck + 0.08, iw - 0.2, 0.16, 0.16, mat_rib)
 
-    # 体育馆 T1 curved silver-grey roof + inner 游泳馆 blue skylight (strictly aligned to gym footprint!)
+
+def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
+    # 至善楼 Circular Glazed Pavilion at (78.0, -108.5): orthogonal rectilinear sky-blue skylight grid!
+    cx, cy, rot_a = 78.0, -108.5, 0.147
+    bm = bmesh.new()
+    # Mats: 0=granite_grey, 1=arch_glass, 2=dark_metal, 3=roof_blue_waterproof, 4=dark_interior, 5=steel_brushed
+    # Base plinth + ground & second-floor interior slabs + dark interior core for realistic glass depth
+    _cyl(bm, cx, cy, 0.55, 11.45, 11.45, 1.10, 64, 0)
+    _cyl(bm, cx, cy, 4.95, 10.35, 10.35, 0.40, 64, 0)
+    _cyl(bm, cx, cy, 5.10, 2.85, 2.85, 7.90, 32, 4)
+    # Clean hollow curved glass curtain wall (r=10.52..10.60, z=1.10..8.95)
+    _add_flat_ring(bm, cx, cy, 10.52, 10.60, 1.10, 8.95, 64, 1)
+    # Mid-level granite spandrel drum band + horizontal dark transom rings
+    _add_flat_ring(bm, cx, cy, 10.45, 11.15, 4.65, 5.25, 64, 0)
+    _add_flat_ring(bm, cx, cy, 10.55, 10.84, 3.05, 3.16, 64, 2)
+    _add_flat_ring(bm, cx, cy, 10.55, 10.84, 7.10, 7.21, 64, 2)
+    # Crisp vertical dark_metal curtain-wall mullions
+    for i in range(36):
+        a = 2.0 * math.pi * i / 36.0
+        add_box(bm, cx + math.cos(a) * 10.68, cy + math.sin(a) * 10.68, 5.02, 0.24, 0.16, 7.86, 2, a)
+    # Sleek granite_grey circular drum parapet (z=8.90..9.95m) + dark metal coping cap
+    _add_flat_ring(bm, cx, cy, 10.40, 11.30, 8.90, 9.95, 64, 0)
+    _add_flat_ring(bm, cx, cy, 10.35, 11.36, 9.95, 10.08, 64, 2)
+    # Flat recessed sky-blue waterproof deck + arch_glass skylight plane + 5x6 orthogonal steel_brushed grid (NO radial spokes!)
+    _cyl(bm, cx, cy, 9.12, 10.42, 10.42, 0.18, 64, 3)
+    _cyl(bm, cx, cy, 9.25, 10.36, 10.36, 0.04, 64, 1)
+    r_clip = 10.36
+    for ly in (-6.8, -3.4, 0.0, 3.4, 6.8):
+        chord = 2.0 * math.sqrt(max(0.0, r_clip * r_clip - ly * ly)) - 0.06
+        if chord > 0.4:
+            _lbox(bm, cx, cy, rot_a, 0.0, ly, 9.32, chord, 0.20, 0.14, 5)
+    for lx in (-7.5, -4.5, -1.5, 1.5, 4.5, 7.5):
+        chord = 2.0 * math.sqrt(max(0.0, r_clip * r_clip - lx * lx)) - 0.06
+        if chord > 0.4:
+            _lbox(bm, cx, cy, rot_a, lx, 0.0, 9.32, 0.20, chord, 0.14, 5)
+    finish_bmesh_object(
+        bm, "Zhishan_Circular_Rotunda",
+        [mats["granite_grey"], mats["arch_glass"], mats["dark_metal"],
+         mats["roof_blue_waterproof"], mats["dark_interior"], mats["steel_brushed"]], col
+    )
+
+    # Bold angular dark-grey Gymnasium (Campus_Gym_T1) with dual sky-blue recessed roof bays!
     if r_gym:
         o_pts = poly_osm_to_bl(r_gym["outers"][0])
-        build_detailed_building("Campus_Gym_T1", o_pts, 3, 4.5, mats, col, style="campus_teaching", seed=77, add_penthouse=False)
-        gcx, gcy = poly_center(o_pts)
-        gang = _norm_ang(poly_longest_angle(o_pts))
+        build_detailed_building("Campus_Gym_T1", o_pts, 3, 4.5, mats, col, style="campus_gym", seed=77, add_ac=False, add_penthouse=False)
+        gx, gy, gang = -182.0, -16.0, 0.143
         bm_g = bmesh.new()
-        for k in range(10):
-            s = (k - 4.5) / 4.5
-            _lbox(bm_g, gcx, gcy, gang, 0.0, s * 22.0, 13.7 + 2.6 * (1.0 - s * s), 68.0, 5.0, 0.45, 0)
-        finish_bmesh_object(bm_g, "Campus_Gym_T1_Roofs", [mats["steel_brushed"], mats["arch_glass"]], col)
+        # Mats: 0=dark_roof, 1=paver_dark, 2=roof_blue_waterproof, 3=dark_metal, 4=arch_glass
+        # East Main Sports Arena (x ∈ [-13.4, 42.6], y ∈ [-29.5, 16.9])
+        _add_faceted_roof_frame(
+            bm_g, gx, gy, gang, -13.4, 42.6, -29.5, 16.9, margin=2.8, ov=(0.0, 1.8, 1.8, 1.8),
+            z_eave=14.85, z_rim=16.95, z_deck=15.35,
+            mat_shell=0, mat_fascia=1, mat_deck=2, mat_rib=3, mat_glass=4, add_clerestory=True
+        )
+        # West Wing / Aquatic Hall (x ∈ [-43.8, -13.0], y ∈ [-26.0, 35.9])
+        _add_faceted_roof_frame(
+            bm_g, gx, gy, gang, -43.8, -13.0, -26.0, 35.9, margin=2.6, ov=(1.8, 0.0, 1.8, 1.8),
+            z_eave=14.85, z_rim=16.45, z_deck=15.20,
+            mat_shell=0, mat_fascia=1, mat_deck=2, mat_rib=3, mat_glass=4, add_clerestory=False
+        )
+        finish_bmesh_object(
+            bm_g, "Campus_Gym_T1_Roofs",
+            [mats["dark_roof"], mats["paver_dark"], mats["roof_blue_waterproof"], mats["dark_metal"], mats["arch_glass"]], col
+        )
 
 
-def _carve_and_build_classroom(mingde_obj, mats, col):
-    bm_m = bmesh.new()
-    bm_m.from_mesh(mingde_obj.data)
-    # Remove any outer Mingde building shell/core faces intersecting the walk-in classroom volume
-    to_del = [
-        f for f in bm_m.faces
-        if any(-58.0 <= v.co.x <= -39.0 and -39.5 <= v.co.y <= -22.0 and -0.1 <= v.co.z <= 4.35 for v in f.verts)
-    ]
-    if to_del:
-        bmesh.ops.delete(bm_m, geom=to_del, context="FACES")
-    bm_m.to_mesh(mingde_obj.data)
-    bm_m.free()
-
-    cx, cy, cz, ang = -50.0, -32.0, 0.25, 0.155
+def _build_zhimei_facade(mats, col):
+    """Hero Central Admin / Library Hall (至美楼 789741119) South Facade on Edge 7 midpoint (3.12, 15.72, 0.154):
+    - Broad stepped granite podium stairs (clearing Flagpole_Podium cleanly!)
+    - Deeply recessed double-height dark-glazed grand atrium entrance (ZERO white glow!)
+    - Wide 32m cantilevered white vertical-louvered screen facade!"""
+    cx, cy, ang = 3.12, 15.72, 0.154
     bm = bmesh.new()
-    mat_list = [mats["paver_plaza"], mats["interior_plaster_white"], mats["classroom_desk_wood"], mats["dark_metal"], mats["arch_glass"], mats["lamp_warm"], mats["classroom_blackboard"]]
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, cz - 0.04, 10.0, 8.5, 0.08, 0)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, cz + 3.70, 10.0, 8.5, 0.10, 1)
-    _lbox(bm, cx, cy, ang, 0.0, 4.25, cz + 1.85, 10.0, 0.20, 3.70, 1)
-    _lbox(bm, cx, cy, ang, 0.0, -4.25, cz + 1.85, 10.0, 0.20, 3.70, 1)
-    _lbox(bm, cx, cy, ang, -5.0, 0.0, cz + 1.85, 0.20, 8.5, 3.70, 1)
-    _lbox(bm, cx, cy, ang, 5.0, -0.8, cz + 0.50, 0.20, 6.9, 1.00, 1)
-    _lbox(bm, cx, cy, ang, 5.0, 0.0, cz + 3.35, 0.20, 8.5, 0.70, 1)
-    for wy in (-2.5, 0.2):
-        _lbox(bm, cx, cy, ang, 5.0, wy, cz + 2.0, 0.06, 2.2, 2.0, 4)
-        _lbox(bm, cx, cy, ang, 5.0, wy - 1.15, cz + 2.0, 0.16, 0.10, 2.0, 3)
-    _lbox(bm, cx, cy, ang, 0.0, 3.45, cz + 0.11, 3.8, 1.35, 0.22, 2)
-    _lbox(bm, cx, cy, ang, 1.1, 3.35, cz + 0.72, 0.90, 0.65, 1.00, 2)
-    _lbox(bm, cx, cy, ang, 0.0, 4.10, cz + 1.95, 4.40, 0.06, 1.38, 6)
-    _lbox(bm, cx, cy, ang, 0.0, 4.05, cz + 1.24, 4.50, 0.14, 0.06, 3)
-    for ci in range(4):
-        dx = -3.15 + ci * 2.10
-        for ri in range(6):
-            dy = 1.75 - ri * 0.95
-            _lbox(bm, cx, cy, ang, dx, dy, cz + 0.74, 1.25, 0.52, 0.04, 2)
-            for lx_o in (-0.54, 0.54):
-                _lbox(bm, cx, cy, ang, dx + lx_o, dy, cz + 0.37, 0.05, 0.44, 0.72, 3)
-            _lbox(bm, cx, cy, ang, dx, dy - 0.38, cz + 0.44, 0.92, 0.34, 0.04, 2)
-            _lbox(bm, cx, cy, ang, dx, dy - 0.54, cz + 0.66, 0.92, 0.04, 0.42, 2)
-    for lx in (-2.2, 2.2):
-        for ly in (-2.2, 0.0, 2.2):
-            _lbox(bm, cx, cy, ang, lx, ly, cz + 3.63, 1.25, 0.36, 0.05, 5)
-    finish_bmesh_object(bm, "Mingde_Classroom_1to1", mat_list, col)
+    # Mats: 0=white_marble, 1=granite_grey, 2=paver_dark, 3=dark_metal, 4=arch_glass, 5=dark_interior, 6=corridor_led_warm
+    # 1. Broad stepped granite podium terrace & stairs (ly=-0.1..-4.75, clears Flagpole_Podium at y=8.3 by ~2.6m)
+    _zbox(bm, cx, cy, ang, 0.0, -1.35, 0.08, 1.15, 27.6, 2.70, 1)
+    for st in range(6):
+        sz_t = 1.15 - st * (1.06 / 6.0)
+        sy_c = -2.70 - st * 0.34 - 0.17
+        _zbox(bm, cx, cy, ang, 0.0, sy_c, 0.08, sz_t, 25.4, 0.38, 1 if st % 2 == 0 else 2)
+    for side in (-1.0, 1.0):
+        _zbox(bm, cx, cy, ang, side * 13.25, -3.55, 0.08, 1.18, 1.10, 2.15, 1)
+
+    # 2. Deeply recessed double-height dark-glazed grand atrium entrance (22.0m wide, z=1.15..8.45m)
+    _zbox(bm, cx, cy, ang, 0.0, -0.35, 1.15, 8.45, 21.8, 0.18, 5)  # Solid dark_interior backing masking corridor wall
+    _zbox(bm, cx, cy, ang, 0.0, -0.82, 1.15, 8.35, 21.4, 0.08, 4)  # Recessed reflective arch_glass curtain wall
+    for side in (-1.0, 1.0):
+        _zbox(bm, cx, cy, ang, side * 11.15, -0.75, 1.15, 8.55, 0.90, 2.30, 1)
+    for mx_a in (-10.6, -8.4, -6.2, -4.0, -1.8, 0.0, 1.8, 4.0, 6.2, 8.4, 10.6):
+        _zbox(bm, cx, cy, ang, mx_a, -0.86, 1.15, 8.35, 0.14 if abs(mx_a) > 0.1 else 0.18, 0.22, 3)
+    for mz_a in (1.22, 3.85, 6.10, 8.28):
+        _zbox(bm, cx, cy, ang, 0.0, -0.86, mz_a - 0.08, mz_a + 0.08, 21.6, 0.24, 3)
+    # Recessed grand central entrance canopy soffit (cleanly below cantilevered screen & nameplate)
+    _zbox(bm, cx, cy, ang, 0.0, -1.65, 8.14, 8.52, 24.4, 3.16, 3)
+    _zbox(bm, cx, cy, ang, 0.0, -1.68, 8.26, 8.58, 24.6, 3.24, 1)
+    for lx_s in (-7.5, -2.5, 2.5, 7.5):
+        _zbox(bm, cx, cy, ang, lx_s, -2.25, 8.08, 8.14, 0.65, 0.30, 6)
+
+    # 3. Signature 32m wide white vertical-louvered cantilevered screen facade (z=8.60..19.55m)
+    # Dark shadow backing + recessed ribbon glass behind fins
+    _zbox(bm, cx, cy, ang, 0.0, -0.65, 9.05, 18.95, 31.2, 0.22, 5)
+    _zbox(bm, cx, cy, ang, 0.0, -1.05, 9.10, 18.90, 31.0, 0.08, 4)
+    # White marble cantilevered perimeter frame (top brow, bottom soffit, side cheek wings)
+    _zbox(bm, cx, cy, ang, 0.0, -1.55, 18.88, 19.55, 32.2, 3.10, 0)
+    _zbox(bm, cx, cy, ang, 0.0, -1.55, 8.58, 9.18, 32.2, 3.10, 0)
+    for side in (-1.0, 1.0):
+        _zbox(bm, cx, cy, ang, side * 15.80, -1.55, 8.58, 19.55, 0.62, 3.10, 0)
+    # Crisp horizontal dark_metal tie-bars tucked behind the louver fins
+    for tz in (12.40, 15.70):
+        _zbox(bm, cx, cy, ang, 0.0, -1.65, tz - 0.08, tz + 0.08, 31.2, 0.20, 3)
+    # White marble vertical louver fins every 0.90m across the 32m span!
+    fin_x = -15.3
+    while fin_x <= 15.301:
+        _zbox(bm, cx, cy, ang, fin_x, -2.25, 9.14, 18.90, 0.14, 0.96, 0)
+        fin_x += 0.90
+    # Sleek protruding lower white fascia nameplate band for crisp 3D "至美楼" lettering
+    _zbox(bm, cx, cy, ang, 0.0, -3.14, 8.62, 10.22, 10.6, 0.26, 0)
+    finish_bmesh_object(
+        bm, "Zhimei_Louvered_Facade",
+        [mats["white_marble"], mats["granite_grey"], mats["paver_dark"],
+         mats["dark_metal"], mats["arch_glass"], mats["dark_interior"], mats["corridor_led_warm"]], col
+    )
+    tx, ty = _l2w(cx, cy, ang, 0.0, -3.32)
+    create_3d_text("Plaque_Zhimei", "至美楼", tx, ty, 9.42, 1.18, ang, mats["crimson_metal"], col, extrude=0.06)
 
 
-def _build_colonnades_plaques_banners(mats, col):
+def _pt_dist_seg(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    l2 = dx * dx + dy * dy
+    if l2 < 1e-8:
+        return math.hypot(px - x1, py - y1)
+    t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / l2))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+def _pt_in_poly_margin(px, py, pts, margin=3.0):
+    inside = False
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        if (y1 > py) != (y2 > py):
+            xi = x1 + (py - y1) * (x2 - x1) / (y2 - y1 + 1e-12)
+            if px < xi:
+                inside = not inside
+        if _pt_dist_seg(px, py, x1, y1, x2, y2) < margin:
+            return False
+    return inside
+
+
+def _create_wavy_banner_quad(name, cx, cy, cz, width, height, rot_z, banner_mat, trim_mat, col, folds=3.5, amp=0.045, double_sided=True):
+    """Creates a subdivided UV-mapped cloth banner facing local -Y with vertical sinusoidal folds & thin gold border trim."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    nx, ny = 28, 4
+    hw, hh = width * 0.5, height * 0.5
+    m = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(rot_z, 4, "Z")
+
+    def _wave_y(u, v):
+        return amp * math.sin(u * folds * 2.0 * math.pi) * (0.35 + 0.65 * (1.0 - v))
+
+    def _add_cloth_side(sign_y):
+        grid = []
+        for j in range(ny + 1):
+            v = j / ny
+            lz = -hh + v * height
+            row = []
+            for i in range(nx + 1):
+                u = i / nx
+                lx = -hw + u * width
+                ly = sign_y * 0.012 + _wave_y(u, v)
+                row.append(bm.verts.new(m @ Vector((lx, ly, lz))))
+            grid.append(row)
+        for j in range(ny):
+            for i in range(nx):
+                u0, u1 = i / nx, (i + 1) / nx
+                v0, v1 = j / ny, (j + 1) / ny
+                if sign_y < 0:
+                    vs = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+                    uvs = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+                else:
+                    vs = (grid[j][i + 1], grid[j][i], grid[j + 1][i], grid[j + 1][i + 1])
+                    uvs = [(u1, v0), (u0, v0), (u0, v1), (u1, v1)]
+                f = bm.faces.new(vs)
+                f.material_index = 0
+                f.smooth = True
+                for loop, uv in zip(f.loops, uvs):
+                    loop[uv_layer].uv = uv
+
+    _add_cloth_side(-1.0)
+    if double_sided:
+        _add_cloth_side(1.0)
+
+    # Thin gold border trim rails tracking the cloth wave along top/bottom + vertical end hems
+    tb = 0.026
+    td = 0.036
+    for v_edge, z_off in ((0.0, -hh), (1.0, hh)):
+        for i in range(nx):
+            u0, u1 = i / nx, (i + 1) / nx
+            um = 0.5 * (u0 + u1)
+            lx = -hw + um * width
+            ly = _wave_y(um, v_edge)
+            seg_w = width / nx + 0.008
+            wx, wy = _l2w(cx, cy, rot_z, lx, ly)
+            add_box(bm, wx, wy, cz + z_off, seg_w, td, tb, mat_idx=1, rot_z=rot_z)
+    for u_edge, lx in ((0.0, -hw), (1.0, hw)):
+        for j in range(ny):
+            v0, v1 = j / ny, (j + 1) / ny
+            vm = 0.5 * (v0 + v1)
+            ly = _wave_y(u_edge, vm)
+            lz = -hh + vm * height
+            seg_h = height / ny + 0.008
+            wx, wy = _l2w(cx, cy, rot_z, lx, ly)
+            add_box(bm, wx, wy, cz + lz, tb, td, seg_h, mat_idx=1, rot_z=rot_z)
+
+    return finish_bmesh_object(bm, name, [banner_mat, trim_mat], col, recalc_normals=False)
+
+
+def _build_teaching_rooftop_equipment(osm_data, mats, col):
+    """Adds compact stairwell bulkheads, exhaust vents, HVAC condensers, and south-tilted
+    solar PV panel arrays strictly INSIDE 至美楼 (789741119) and main teaching building roofs."""
+    pv_mat = _get_or_make_simple_mat("solar_pv_panel", (0.022, 0.042, 0.095), rough=0.14, metal=0.32, coat=0.88, coat_rough=0.05, spec=0.65)
+    # Mats: 0=granite_grey, 1=dark_metal, 2=dark_roof, 3=steel_brushed, 4=ac_white, 5=solar_pv_panel
+    bm = bmesh.new()
+    target_ids = {789741119, 1123911308, 1124148384, 1124148387, 1124148390, 1124148392}
+    tilt_rad = math.radians(26.0)
+    ang = 0.153
+    placed_pv = 0
+
+    for b in osm_data.get("campusBuildings", []):
+        bid = b["id"]
+        if bid not in target_ids:
+            continue
+        pts = poly_osm_to_bl(b["points"])
+        if len(pts) < 3:
+            continue
+        floors = int(b.get("levels") or 5)
+        rz = floors * 3.8 + 0.08
+        is_zhimei = (bid == 789741119)
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        cx_b, cy_b = 0.5 * (min(xs) + max(xs)), 0.5 * (min(ys) + max(ys))
+
+        # Avoid corner where geom.py places its default corner skylight lantern (longest edge start)
+        best_i, best_len = 0, 0.0
+        n_p = len(pts)
+        for ei in range(n_p):
+            el = math.hypot(pts[(ei + 1) % n_p][0] - pts[ei][0], pts[(ei + 1) % n_p][1] - pts[ei][1])
+            if el > best_len:
+                best_len, best_i = el, ei
+        sk_x, sk_y = pts[best_i]
+
+        occupied = []
+
+        def _spot_clear(wx, wy, rad_margin=3.0, self_r=3.2):
+            if math.hypot(wx - sk_x, wy - sk_y) < 11.5:
+                return False
+            if not _pt_in_poly_margin(wx, wy, pts, rad_margin):
+                return False
+            for ox, oy, orad in occupied:
+                if math.hypot(wx - ox, wy - oy) < (orad + self_r):
+                    return False
+            return True
+
+        # 1. Compact stairwell bulkheads + exhaust vent clusters (2 on 至美楼, 1 on other main wings)
+        want_bh = 2 if is_zhimei else 1
+        got_bh = 0
+        dx_span = max(xs) - min(xs)
+        dy_span = max(ys) - min(ys)
+        for fy_f in (-0.32, 0.28, -0.04, 0.08):
+            for fx_f in (-0.30, 0.26, -0.05, 0.34, -0.34):
+                if got_bh >= want_bh:
+                    break
+                wx = cx_b + fx_f * dx_span
+                wy = cy_b + fy_f * dy_span
+                corners_ok = all(_pt_in_poly_margin(*_l2w(wx, wy, ang, ox, oy), pts, 2.2) for ox, oy in ((-2.4, -2.0), (2.4, -2.0), (2.4, 2.0), (-2.4, 2.0)))
+                if corners_ok and _spot_clear(wx, wy, 3.0, 5.2):
+                    occupied.append((wx, wy, 5.2))
+                    got_bh += 1
+                    # Stairwell bulkhead core + overhanging dark_roof cap + louver door
+                    _lbox(bm, wx, wy, ang, 0.0, 0.0, rz + 1.35, 4.2, 3.4, 2.70, 0)
+                    _lbox(bm, wx, wy, ang, 0.0, 0.0, rz + 2.80, 4.56, 3.76, 0.20, 2)
+                    _lbox(bm, wx, wy, ang, 0.0, -1.73, rz + 1.05, 1.05, 0.08, 2.05, 1)
+                    _lbox(bm, wx, wy, ang, 1.45, -1.73, rz + 1.65, 0.90, 0.08, 0.72, 1)
+                    # Adjacent rooftop exhaust vents & compact HVAC condenser
+                    _lbox(bm, wx, wy, ang, -3.1, 0.4, rz + 0.52, 1.45, 0.95, 1.04, 4)
+                    for vx_o in (-2.9, -3.8):
+                        vx_w, vy_w = _l2w(wx, wy, ang, vx_o, -0.85)
+                        _cyl(bm, vx_w, vy_w, rz + 0.55, 0.22, 0.22, 1.10, 10, 3)
+                        _cyl(bm, vx_w, vy_w, rz + 1.16, 0.36, 0.14, 0.18, 10, 1)
+
+        # 2. South-facing angled solar PV panel arrays (neat 3-module rows, 26° tilt facing South!)
+        max_rows = 8 if is_zhimei else 5
+        rows_placed = 0
+        gx_step, gy_step = 7.6, 5.4
+        wx_scan = min(xs) + 5.0
+        while wx_scan <= max(xs) - 5.0 and rows_placed < max_rows:
+            wy_scan = min(ys) + 4.5
+            while wy_scan <= max(ys) - 4.5 and rows_placed < max_rows:
+                # Verify all corners of the 5.8m x 1.6m PV row lie safely inside the roof polygon!
+                ok_row = _spot_clear(wx_scan, wy_scan, 2.8, 3.2) and all(
+                    _pt_in_poly_margin(*_l2w(wx_scan, wy_scan, ang, ox, oy), pts, 2.4)
+                    for ox, oy in ((-3.0, -1.0), (3.0, -1.0), (3.0, 1.0), (-3.0, 1.0))
+                )
+                if ok_row:
+                    occupied.append((wx_scan, wy_scan, 3.1))
+                    rows_placed += 1
+                    placed_pv += 1
+                    # Rear & front galvanized steel A-frame legs + cross purlin rails
+                    for lx_s in (-2.2, 0.0, 2.2):
+                        _lbox(bm, wx_scan, wy_scan, ang, lx_s, 0.45, rz + 0.48, 0.07, 0.07, 0.96, 1)
+                        _lbox(bm, wx_scan, wy_scan, ang, lx_s, -0.45, rz + 0.24, 0.07, 0.07, 0.48, 1)
+                    _lbox(bm, wx_scan, wy_scan, ang, 0.0, 0.45, rz + 0.94, 5.6, 0.06, 0.06, 1)
+                    _lbox(bm, wx_scan, wy_scan, ang, 0.0, -0.45, rz + 0.46, 5.6, 0.06, 0.06, 1)
+                    # 3 tilted solar PV modules per row (dark_metal frame + glossy blue-black silicon panel!)
+                    for m_i in (-1, 0, 1):
+                        mx_l = m_i * 1.94
+                        px_w, py_w = _l2w(wx_scan, wy_scan, ang, mx_l, 0.0)
+                        base_m = Matrix.Translation((px_w, py_w, rz + 0.72)) @ Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(tilt_rad, 4, "X")
+                        for mat_idx_p, dims in ((1, (1.84, 1.32, 0.055)), (5, (1.74, 1.22, 0.065))):
+                            ret = bmesh.ops.create_cube(bm, size=1.0, matrix=base_m @ Matrix.Diagonal((*dims, 1.0)))
+                            vs = set(ret["verts"])
+                            seen = set()
+                            for v in vs:
+                                for f in v.link_faces:
+                                    if f not in seen:
+                                        seen.add(f)
+                                        if all(fv in vs for fv in f.verts):
+                                            f.material_index = mat_idx_p
+                wy_scan += gy_step
+            wx_scan += gx_step
+
+    if placed_pv > 0 or len(bm.verts) > 0:
+        finish_bmesh_object(
+            bm, "Teaching_Rooftop_Equipment",
+            [mats["granite_grey"], mats["dark_metal"], mats["dark_roof"],
+             mats["steel_brushed"], mats["ac_white"], pv_mat], col
+        )
+    else:
+        bm.free()
+
+
+def _build_colonnades_plaques_banners(osm_data, mats, col):
     bm_col = bmesh.new()
-    # 0=granite_grey, 1=white_marble(columns), 2=paver_dark(plinths), 3=arch_glass, 4=warm_interior_lit, 5=dark_metal, 6=corridor_led_warm, 7=granite_warm
+    # 0=granite_grey, 1=white_marble(columns), 2=paver_dark(plinths), 3=arch_glass, 4=dark_interior(NO white glow!),
+    # 5=dark_metal, 6=corridor_led_warm, 7=granite_warm, 8=steel_brushed, 9=bronze_metal
     col_mats = [
         mats["granite_grey"], mats["white_marble"], mats["paver_dark"],
-        mats["arch_glass"], mats["warm_interior_lit"], mats["dark_metal"],
-        mats["corridor_led_warm"], mats["granite_warm"],
+        mats["arch_glass"], mats["dark_interior"], mats["dark_metal"],
+        mats["corridor_led_warm"], mats["granite_warm"], mats["steel_brushed"],
+        mats["bronze_metal"],
     ]
     landmarks = [
         ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明德楼", True, 5.2, 1.15, "sign_plaque_mingde_red"),
@@ -393,32 +1253,59 @@ def _build_colonnades_plaques_banners(mats, col):
         ("Houde", 78.0, 74.0, 0.130, "厚德楼", True, 5.2, 1.15, "sign_plaque_houde_red"),
         ("Zhishan", 103.5, -104.8, 0.147, "至善楼", True, 5.2, 1.15, "sign_plaque_zhishan_red"),
         ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至真楼", True, 5.2, 1.15, None),
-        ("Zhimei", 2.0, 15.2, 0.156, "至美楼", True, 5.2, 1.15, None),
         ("Baiweixuan", 4.0, 183.5, 0.148, "百味轩", True, 4.8, 1.10, None),
         ("Siweixuan", 76.0, 207.5, 0.148, "思味轩", True, 4.8, 1.10, None),
         ("Gymnasium", -134.8, -15.0, math.pi * 0.5 + 0.150, "襄阳四中体育馆", False, 10.5, 1.35, None),
     ]
     for lname, x, y, r_z, txt, has_c, pz, tsz, red_sign in landmarks:
         if has_c:
-            # Stepped dry-hung grey granite entrance platform & stairs (step_74.png & ai_corridor_sunset_ref!)
+            # Stepped dry-hung grey granite entrance platform & stairs
             _lbox(bm_col, x, y, r_z, 0.0, -2.0, 0.24, 17.6, 5.4, 0.48, 0)
             _lbox(bm_col, x, y, r_z, 0.0, -4.9, 0.12, 15.0, 1.4, 0.24, 0)
-            # Paired tall white cylindrical columns on square dark-grey granite plinth bases (step_109.png!)
+            # Paired tall white cylindrical columns with stepped stone plinth molding + base ring + capital neck ring!
             for px in (-7.2, -5.8, -2.4, 2.4, 5.8, 7.2):
-                _lbox(bm_col, x, y, r_z, px, -3.7, 0.92, 0.88, 0.88, 1.05, 2)
+                _zbox(bm_col, x, y, r_z, px, -3.7, 0.48, 0.62, 1.12, 1.12, 2)
+                _zbox(bm_col, x, y, r_z, px, -3.7, 0.62, 0.72, 1.00, 1.00, 0)
+                _zbox(bm_col, x, y, r_z, px, -3.7, 0.72, 1.34, 0.84, 0.84, 2)
+                _zbox(bm_col, x, y, r_z, px, -3.7, 1.34, 1.44, 0.98, 0.98, 0)
                 cx_p, cy_p = _l2w(x, y, r_z, px, -3.7)
-                _cyl(bm_col, cx_p, cy_p, 3.35, 0.34, 0.32, 3.85, 16, 1)
+                _cyl(bm_col, cx_p, cy_p, 1.50, 0.42, 0.38, 0.12, 18, 1)
+                _cyl(bm_col, cx_p, cy_p, 3.24, 0.34, 0.32, 3.40, 18, 1)
+                _cyl(bm_col, cx_p, cy_p, 4.94, 0.34, 0.40, 0.14, 18, 1)
+                _zbox(bm_col, x, y, r_z, px, -3.7, 5.01, 5.13, 0.86, 0.86, 1)
             # Tall stately dry-hung grey granite portico entablature beam + recessed ceiling LEDs
             _lbox(bm_col, x, y, r_z, 0.0, -2.2, 6.05, 18.2, 4.6, 1.85, 0)
             _lbox(bm_col, x, y, r_z, 0.0, -2.2, 7.05, 18.6, 4.9, 0.20, 2)
             for lx in (-5.0, 0.0, 5.0):
                 _lbox(bm_col, x, y, r_z, lx, -2.3, 5.10, 0.55, 0.35, 0.06, 6)
-            # Warm-lit glazed lobby entrance doors behind the portico
-            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.25, 8.4, 0.14, 3.55, 3)
-            _lbox(bm_col, x, y, r_z, 0.0, -0.12, 2.25, 8.0, 0.10, 3.40, 4)
-            for mx_d in (-4.1, -1.4, 1.4, 4.1):
-                _lbox(bm_col, x, y, r_z, mx_d, -0.38, 2.25, 0.12, 0.20, 3.60, 5)
-            # Red-and-black corridor honor board on inner portico pier (step_93.png)
+            # Crisp wide dark-mullioned glazed lobby entrance (ZERO opaque grey vertical slabs inside!)
+            lobby_w = 13.6
+            _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.75, lobby_w, 0.14, 4.55, 4)
+            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.75, lobby_w, 0.08, 4.55, 3)
+            # Slim dark-anodized vertical mullions (every ~1.7m, zero thick grey walls!)
+            for m_i in range(9):
+                mx_d = -lobby_w * 0.5 + m_i * (lobby_w / 8.0)
+                _lbox(bm_col, x, y, r_z, mx_d, -0.39, 2.75, 0.085, 0.18, 4.58, 5)
+            for mz_d in (0.52, 3.05, 4.02, 5.02):
+                _lbox(bm_col, x, y, r_z, 0.0, -0.39, mz_d, lobby_w + 0.08, 0.18, 0.10, 5)
+            # Brushed stainless steel pull handles on central double doors
+            for hx_d in (-0.28, 0.28):
+                _lbox(bm_col, x, y, r_z, hx_d, -0.50, 1.50, 0.032, 0.032, 0.62, 8)
+                for hz_s in (1.26, 1.74):
+                    _lbox(bm_col, x, y, r_z, hx_d, -0.44, hz_s, 0.024, 0.11, 0.024, 8)
+            # For 明德楼: crisp recessed architectural plaque backing + REAL 3D beveled extruded red calligraphy!
+            if lname == "Mingde":
+                _lbox(bm_col, x, y, r_z, 0.0, -4.53, 6.05, 9.80, 0.08, 1.84, 1)
+                for fz_p in (5.09, 7.01):
+                    _lbox(bm_col, x, y, r_z, 0.0, -4.56, fz_p, 10.12, 0.16, 0.12, 9)
+                for fx_p in (-4.98, 4.98):
+                    _lbox(bm_col, x, y, r_z, fx_p, -4.56, 6.05, 0.16, 0.16, 2.04, 9)
+                tx, ty = _l2w(x, y, r_z, 0.0, -4.60)
+                t_obj = create_3d_text("Plaque_Mingde", "明  德  楼", tx, ty, 6.05, 1.18, r_z, mats["crimson_metal"], col, extrude=0.032)
+                t_obj.data.space_character = 1.18
+                t_obj.data.bevel_depth = 0.008
+                continue
+            # Red-and-black corridor honor board on other colonnades
             if red_sign:
                 px, py = _l2w(x, y, r_z, 0.0, -4.53)
                 create_image_quad(f"PlaqueRed_{lname}", px, py, 6.05, 9.6, 1.80, r_z, mats[red_sign], col)
@@ -426,7 +1313,18 @@ def _build_colonnades_plaques_banners(mats, col):
         tx, ty = _l2w(x, y, r_z, 0.0, -4.60 if has_c else -0.45)
         create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz + (0.85 if has_c else 0.0), tsz, r_z, mats["crimson_metal"] if has_c else mats["gold_metal"], col, extrude=0.06)
 
-    # 3 Multi-Story Elevated Covered Skybridges (二至四层连廊, matching ai_xuehai_corridor_clouds_ref!)
+    # Paved granite entrance apron connecting 明德楼 portico steps straight out to adjacent campus walkway (road 54)!
+    md_x, md_y, md_r = -44.4, -18.5, math.pi * 0.5 + 0.155
+    bm_ap = bmesh.new()
+    # Mats: 0=paver_plaza (crisp light gridded granite), 1=granite_grey (border curbs)
+    # Apron spans bottom step (ly=-5.4) straight across bare grass into road 54 west edge (ly=-13.95, top z=0.062 > lawn 0.02 & path 0.056)
+    _zbox(bm_ap, md_x, md_y, md_r, 0.0, -9.675, 0.015, 0.062, 15.0, 8.55, 0)
+    # Crisp granite border curbs along north & south edges stopping cleanly flush at road 54 west edge (ly=-13.72)
+    for side_x in (-7.64, 7.64):
+        _zbox(bm_ap, md_x, md_y, md_r, side_x, -9.56, 0.015, 0.115, 0.28, 8.32, 1)
+    finish_bmesh_object(bm_ap, "Mingde_Entrance_Apron", [mats["paver_plaza"], mats["granite_grey"]], col)
+
+    # 3 Multi-Story Elevated Covered Skybridges (二至四层连廊)
     skybridges = [
         (-48.0, -68.0, 0.155, 4.4, 24.0),   # 明德楼 ↔ 至真楼
         (76.0,  -58.0, 0.150, 4.4, 26.0),   # 立德楼 ↔ 至善楼
@@ -437,7 +1335,6 @@ def _build_colonnades_plaques_banners(mats, col):
             zf = fl * 3.8
             _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 0.18, sw, sd, 0.36, 7)
             _lbox(bm_col, sx, sy, sang, 0.0, 0.0, zf + 3.65, sw, sd, 0.24, 7)
-            # Clear glass + brushed steel skybridge side guardrails & warm corridor ceiling strip
             if sw > sd:
                 for side_y in (-sd * 0.46, sd * 0.46):
                     _lbox(bm_col, sx, sy, sang, 0.0, side_y, zf + 0.90, sw, 0.05, 1.05, 3)
@@ -451,8 +1348,40 @@ def _build_colonnades_plaques_banners(mats, col):
 
     finish_bmesh_object(bm_col, "Campus_Entrance_Colonnades", col_mats, col)
 
-    create_image_quad("Banner_Mingde", -40.6, -38.0, 4.6, 16.0, 1.65, math.pi * 0.5 + 0.155, mats["sign_banner_mingde"], col, double_sided=True)
-    create_image_quad("Banner_Lide", 55.6, -24.0, 4.6, 16.0, 1.65, -math.pi * 0.5 + 0.153, mats["sign_banner_lide"], col, double_sided=True)
+    # Banner_Mingde ("圆梦四中!"): mounted cleanly inside a SINGLE structural bay (edge 16, bay 2),
+    # ZERO pilaster clipping, matte fabric texture, subtle vertical cloth folds & thin gold border trim!
+    def _bay_mount(bid, edge_idx, bay_idx, norm_out=0.18):
+        for b in osm_data.get("campusBuildings", []):
+            if b["id"] == bid:
+                pts = poly_osm_to_bl(b["points"])
+                area2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+                if area2 < 0:
+                    pts = list(reversed(pts))
+                x1, y1 = pts[edge_idx]
+                x2, y2 = pts[(edge_idx + 1) % len(pts)]
+                el = math.hypot(x2 - x1, y2 - y1)
+                ux, uy = (x2 - x1) / el, (y2 - y1) / el
+                nx, ny = (y2 - y1) / el, -(x2 - x1) / el
+                nb = max(2, int((el - 2.4) / 4.2))
+                st = (el - 2.4) / nb
+                dc = 1.2 + (bay_idx + 0.5) * st
+                return (x1 + ux * dc + nx * norm_out, y1 + uy * dc + ny * norm_out, math.atan2(uy, ux), st - 0.56)
+        return None
+
+    m_info = _bay_mount(1124148387, 16, 2, norm_out=0.18)
+    if m_info:
+        bx_m, by_m, rot_m, clear_w = m_info
+        bw_m = min(4.18, max(3.2, clear_w - 0.16))
+        _create_wavy_banner_quad("Banner_Mingde", bx_m, by_m, 4.72, bw_m, 0.78, rot_m, mats["sign_banner_mingde"], mats["gold_metal"], col, folds=3.5, amp=0.045, double_sided=True)
+    else:
+        _create_wavy_banner_quad("Banner_Mingde", -41.91, -35.70, 4.72, 4.18, 0.78, math.pi * 0.5 + 0.155, mats["sign_banner_mingde"], mats["gold_metal"], col, folds=3.5, amp=0.045, double_sided=True)
+
+    l_info = _bay_mount(1124148384, 7, 2, norm_out=0.18)
+    if l_info:
+        bx_l, by_l, rot_l, _ = l_info
+        _create_wavy_banner_quad("Banner_Lide", bx_l, by_l, 4.65, 16.0, 1.45, rot_l, mats["sign_banner_lide"], mats["gold_metal"], col, folds=4.0, amp=0.055, double_sided=True)
+    else:
+        create_image_quad("Banner_Lide", 55.6, -24.0, 4.6, 16.0, 1.65, -math.pi * 0.5 + 0.153, mats["sign_banner_lide"], col, double_sided=True)
     create_image_quad("Banner_Sports", 158.0, -54.0, 5.2, 18.0, 1.85, -math.pi * 0.5 + 0.140, mats["sign_banner_sports"], col, double_sided=True)
 
 
@@ -465,7 +1394,7 @@ def build_campus_arch(osm_data, mats):
     dorm_kw = ("玉楼", "兰", "宿舍")
     teach_kw = ("明德楼", "立德楼", "厚德楼", "至善楼", "至真楼", "至美楼", "报告厅", "百味轩", "思味轩")
 
-    bm_solar, bldg_count, mingde_obj = bmesh.new(), 0, None
+    bm_solar, bldg_count = bmesh.new(), 0
     for idx, b in enumerate(osm_data.get("campusBuildings", [])):
         bid, name, pts = b["id"], b.get("name") or f"Campus_Bldg_{b['id']}", poly_osm_to_bl(b["points"])
         if bid == 789820714:
@@ -492,8 +1421,6 @@ def build_campus_arch(osm_data, mats):
         obj = build_detailed_building(f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st, seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4)
         if obj:
             bldg_count += 1
-            if "明德楼" in name:
-                mingde_obj = obj
             if is_dorm and floors >= 4:
                 _add_dorm_solar_panels(bm_solar, pts, floors * fh, _norm_ang(poly_longest_angle(pts)))
 
@@ -514,8 +1441,8 @@ def build_campus_arch(osm_data, mats):
 
     finish_bmesh_object(bm_solar, "Dorm_Rooftop_Solar_Heaters", [mats["ac_white"], mats["arch_glass"]], col)
     _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col)
-    _build_colonnades_plaques_banners(mats, col)
-    if mingde_obj:
-        _carve_and_build_classroom(mingde_obj, mats, col)
+    _build_zhimei_facade(mats, col)
+    _build_teaching_rooftop_equipment(osm_data, mats, col)
+    _build_colonnades_plaques_banners(osm_data, mats, col)
 
-    return {"campus_buildings": bldg_count, "hero_landmarks": 6, "classroom_desks": 24}
+    return {"campus_buildings": bldg_count, "hero_landmarks": 6, "culture_pillars": 8, "led_screens": 2, "bollards": 24}

@@ -1,5 +1,8 @@
 renders/
 film/
 export/
+refs/
+assets/pbr_hq/
+*.blend
 *.blend1
 __pycache__/

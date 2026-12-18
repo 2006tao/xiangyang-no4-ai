@@ -1,9 +1,10 @@
 """1:1 Photorealistic Alpha-Cutout Botanical Foliage Builder for Xiangyang No.4 & Shuiyunshu.
 
 Builds 5 reusable UV-mapped alpha-cutout multi-leaf tree prototypes (Camphor, Ginkgo, Sakura,
-Magnolia, Willow), 2 leafy shrub prototypes (Boxwood, Ornamental Bush), plus 3D tufted grass
-clumps, sculpted 3D tulip beds, lakeside reed clumps, and fallen autumn ginkgo/sakura leaves,
-instanced cleanly via bpy.data.objects.new with strict 2D spatial exclusion filtering.
+Magnolia, Willow), 4 leafy shrub/topiary prototypes (Boxwood, Ornamental Bush, Topiary Sphere,
+Purple Photinia Shrub), plus 3D tufted grass clumps, sculpted 3D tulip beds, lakeside reed clumps,
+and fallen autumn ginkgo/sakura leaves, instanced cleanly via bpy.data.objects.new with strict
+2D spatial exclusion filtering.
 """
 import math
 import random
@@ -11,12 +12,12 @@ import bmesh
 import bpy
 from mathutils import Vector, Matrix
 
-from geom import poly_osm_to_bl, ensure_ccw, get_collection
+from geom import poly_osm_to_bl, ensure_ccw, get_collection, finish_bmesh_object
 
 _UV_QUAD = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
 
 
-def _add_tapered_branch(bm, pts, radii, segs=6, mat_idx=0):
+def _add_tapered_branch(bm, pts, radii, segs=6, mat_idx=0, cap_end=True):
     rings = []
     for idx, (pt, r) in enumerate(zip(pts, radii)):
         p = Vector(pt)
@@ -42,10 +43,11 @@ def _add_tapered_branch(bm, pts, radii, segs=6, mat_idx=0):
                 f.material_index = mat_idx
             except ValueError:
                 pass
-    try:
-        bm.faces.new(rings[-1]).material_index = mat_idx
-    except ValueError:
-        pass
+    if cap_end:
+        try:
+            bm.faces.new(rings[-1]).material_index = mat_idx
+        except ValueError:
+            pass
 
 
 def _add_uv_spray_card(bm, uv_layer, center, rot_mat, sx, sy, mat_idx=1, crossed=True, cup=0.07):
@@ -72,73 +74,99 @@ def _add_uv_spray_card(bm, uv_layer, center, rot_mat, sx, sy, mat_idx=1, crossed
             pass
 
 
-def _build_tree_mesh(name, species, bark_mat, spray_mat, seed):
+def _build_tree_mesh(name, species, bark_mat, spray_mat, seed, whitewash_mat=None):
     rng = random.Random(seed)
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
     cfg = {
-        "camphor":  (8.6, 2.8, 0.28, 6, 3.3, 0.72, 180, (1.02, 1.45), (1.18, 1.62)),
-        "ginkgo":   (9.2, 2.6, 0.24, 6, 2.2, 0.36, 165, (0.98, 1.38), (1.16, 1.58)),
-        "sakura":   (6.3, 1.8, 0.21, 5, 3.1, 0.90, 175, (0.98, 1.40), (1.15, 1.55)),
-        "magnolia": (7.3, 2.2, 0.20, 5, 2.4, 0.52, 150, (0.95, 1.32), (1.15, 1.50)),
-        "willow":   (8.1, 2.6, 0.26, 6, 3.2, 0.78, 130, (0.95, 1.30), (1.15, 1.48)),
+        "camphor":  (9.4, 2.65, 0.30, 8, 4.10, 0.80, 260, (1.18, 1.62), (1.28, 1.72)),
+        "ginkgo":   (10.2, 2.55, 0.27, 8, 2.95, 0.48, 245, (1.12, 1.52), (1.24, 1.66)),
+        "sakura":   (6.5, 1.85, 0.22, 6, 3.25, 0.88, 200, (1.02, 1.44), (1.18, 1.58)),
+        "magnolia": (7.6, 2.20, 0.22, 6, 2.65, 0.56, 190, (1.00, 1.38), (1.18, 1.54)),
+        "willow":   (8.1, 2.60, 0.26, 6, 3.20, 0.78, 130, (0.95, 1.30), (1.15, 1.48)),
     }[species]
     h, trunk_h, r_base, n_limbs, spread, pitch0, n_cards, sx_rng, sy_rng = cfg
 
     lean_x, lean_y = rng.uniform(-0.22, 0.22), rng.uniform(-0.22, 0.22)
-    t_pts = [
-        (0.0, 0.0, -0.05),
-        (lean_x * 0.15, lean_y * 0.15, trunk_h * 0.25),
-        (lean_x * 0.55, lean_y * 0.55, trunk_h * 0.65),
-        (lean_x, lean_y, trunk_h),
-    ]
-    _add_tapered_branch(bm, t_pts, [r_base * 1.45, r_base * 0.95, r_base * 0.78, r_base * 0.62], segs=6, mat_idx=0)
+    if whitewash_mat is not None and trunk_h > 1.35:
+        ww_h = 1.20
+        u_mid = 0.55 / trunk_h
+        u_ww = ww_h / trunk_h
+        def _lean_xy(u):
+            return (lean_x * (u ** 1.35), lean_y * (u ** 1.35))
+        p_ww = (*_lean_xy(u_ww), ww_h)
+        t_low = [
+            (0.0, 0.0, -0.05),
+            (*_lean_xy(u_mid), 0.55),
+            p_ww,
+        ]
+        r_ww = r_base * 0.84
+        _add_tapered_branch(bm, t_low, [r_base * 1.52, r_base * 0.96, r_ww], segs=8, mat_idx=2, cap_end=False)
+        t_hi = [
+            p_ww,
+            (*_lean_xy(0.72), trunk_h * 0.72),
+            (lean_x, lean_y, trunk_h),
+        ]
+        _add_tapered_branch(bm, t_hi, [r_ww, r_base * 0.74, r_base * 0.64], segs=8, mat_idx=0, cap_end=True)
+        t_pts = t_low + t_hi[1:]
+    else:
+        t_pts = [
+            (0.0, 0.0, -0.05),
+            (lean_x * 0.15, lean_y * 0.15, trunk_h * 0.25),
+            (lean_x * 0.55, lean_y * 0.55, trunk_h * 0.65),
+            (lean_x, lean_y, trunk_h),
+        ]
+        _add_tapered_branch(bm, t_pts, [r_base * 1.48, r_base * 0.96, r_base * 0.78, r_base * 0.63], segs=7, mat_idx=0)
 
     tip_anchors = []
     for i in range(n_limbs):
-        az = (2.0 * math.pi * i / n_limbs) + rng.uniform(-0.24, 0.24)
+        az = (2.0 * math.pi * i / n_limbs) + rng.uniform(-0.22, 0.22)
         pitch = pitch0 + rng.uniform(-0.14, 0.16)
-        limb_len = (h - trunk_h) * rng.uniform(0.68, 0.92)
+        limb_len = (h - trunk_h) * rng.uniform(0.68, 0.94)
         dx, dy = math.cos(az), math.sin(az)
         p0 = Vector(t_pts[-1])
-        p1 = p0 + Vector((dx * spread * 0.42, dy * spread * 0.42, limb_len * math.cos(pitch) * 0.52))
-        p2 = p0 + Vector((dx * spread * rng.uniform(0.82, 1.08), dy * spread * rng.uniform(0.82, 1.08),
-                           limb_len * math.cos(pitch * 0.85)))
-        _add_tapered_branch(bm, [p0, p1, p2], [r_base * 0.45, r_base * 0.25, 0.055], segs=5, mat_idx=0)
-        tip_anchors.append((p2, 1.35))
+        p1 = p0 + Vector((dx * spread * 0.46, dy * spread * 0.46, limb_len * math.cos(pitch) * 0.50))
+        p2 = p0 + Vector((dx * spread * rng.uniform(0.84, 1.12), dy * spread * rng.uniform(0.84, 1.12),
+                           limb_len * math.cos(pitch * 0.84)))
+        _add_tapered_branch(bm, [p0, p1, p2], [r_base * 0.48, r_base * 0.27, 0.06], segs=5, mat_idx=0)
+        if species in ("camphor", "ginkgo"):
+            tip_anchors.append((p1, 1.35))
+        tip_anchors.append((p2, 1.50 if species in ("camphor", "ginkgo") else 1.35))
 
         for s_i in (-1, 1):
-            az2 = az + s_i * rng.uniform(0.36, 0.68)
-            t_start = p1.lerp(p2, rng.uniform(0.25, 0.65))
+            az2 = az + s_i * rng.uniform(0.38, 0.72)
+            t_start = p1.lerp(p2, rng.uniform(0.22, 0.62))
             t_end = t_start + Vector((
-                math.cos(az2) * spread * rng.uniform(0.36, 0.56),
-                math.sin(az2) * spread * rng.uniform(0.36, 0.56),
-                limb_len * rng.uniform(0.22, 0.44),
+                math.cos(az2) * spread * rng.uniform(0.38, 0.60),
+                math.sin(az2) * spread * rng.uniform(0.38, 0.60),
+                limb_len * rng.uniform(0.20, 0.44),
             ))
             if species == "ginkgo":
-                t_end.z += 0.90
+                t_end.z += 0.95
             _add_tapered_branch(bm, [t_start, (t_start + t_end) * 0.5 + Vector((0, 0, 0.16)), t_end],
-                                [0.085, 0.052, 0.026], segs=4, mat_idx=0)
-            tip_anchors.append((t_end, 1.15))
+                                [0.095, 0.056, 0.028], segs=4, mat_idx=0)
+            tip_anchors.append((t_end, 1.25 if species in ("camphor", "ginkgo") else 1.15))
 
     if species in ("camphor", "ginkgo"):
-        crown_top = Vector((lean_x * 0.8, lean_y * 0.8, h * (0.94 if species == "ginkgo" else 0.88)))
-        _add_tapered_branch(bm, [Vector(t_pts[-1]), crown_top], [r_base * 0.36, 0.04], segs=5, mat_idx=0)
-        tip_anchors.append((crown_top, 1.45))
+        crown_mid = Vector((lean_x * 0.9, lean_y * 0.9, trunk_h + (h - trunk_h) * 0.45))
+        crown_top = Vector((lean_x * 0.8, lean_y * 0.8, h * (0.94 if species == "ginkgo" else 0.89)))
+        _add_tapered_branch(bm, [Vector(t_pts[-1]), crown_mid, crown_top], [r_base * 0.40, r_base * 0.22, 0.045], segs=5, mat_idx=0)
+        tip_anchors.append((crown_mid, 1.55))
+        tip_anchors.append((crown_top, 1.60))
 
-    z_mul = 0.62 if species == "sakura" else (1.15 if species == "ginkgo" else 0.80)
+    z_mul = 0.62 if species == "sakura" else (1.12 if species == "ginkgo" else 0.82)
     for k in range(n_cards):
         anchor, rad = tip_anchors[k % len(tip_anchors)]
         u = rng.random() ** 0.55
         theta = rng.uniform(0.0, 2.0 * math.pi)
-        phi = rng.uniform(-0.45, 0.95)
+        phi = rng.uniform(-0.48, 0.95)
         pos = anchor + Vector((
             math.cos(theta) * math.cos(phi) * rad * u,
             math.sin(theta) * math.cos(phi) * rad * u,
             math.sin(phi) * rad * u * z_mul,
         ))
-        pos.z = max(trunk_h * 0.88, min(h + 0.45, pos.z))
+        pos.z = max(trunk_h * 0.86, min(h + 0.55, pos.z))
         # Orient spray outward/upward from crown center so stems point inward
         out_dir = Vector((pos.x - lean_x, pos.y - lean_y, max(0.35, pos.z - trunk_h * 0.85))).normalized()
         rot_m = (out_dir.to_track_quat("Z", "Y").to_matrix()
@@ -167,6 +195,8 @@ def _build_tree_mesh(name, species, bark_mat, spray_mat, seed):
     bm.free()
     me.materials.append(bark_mat)
     me.materials.append(spray_mat)
+    if whitewash_mat is not None:
+        me.materials.append(whitewash_mat)
     return me
 
 
@@ -201,17 +231,235 @@ def _build_shrub_mesh(name, bark_mat, spray_a, spray_b=None, w=0.65, h=0.80, n_c
     return me
 
 
-def _build_grass_tuft_mesh(name, grass_mat, seed=108):
-    """3 intersecting vertical-tilted UV-mapped quads (w=0.68m, h=0.34m) using grass_tuft_alpha."""
+def _add_rounded_leaf(bm, uv_layer, center, rot_mat, sx, sy, mat_idx=0, cup=0.018):
+    """Single soft rounded-oval 8-vert (3-quad) cupped botanical leaf — zero sharp spikes."""
+    c = Vector(center)
+    hw, hl = sx * 0.5, sy * 0.5
+    # 4 rows from rounded base -> lower belly -> upper belly -> rounded tip (3 smooth convex quads)
+    profile = (
+        (-0.46, -hl * 0.94, -cup * 0.35),
+        (-0.96, -hl * 0.30,  cup * 0.55),
+        (-0.92,  hl * 0.32,  cup * 0.65),
+        (-0.42,  hl * 0.94, -cup * 0.25),
+    )
+    rows = []
+    for wf, ly, cz in profile:
+        xl = hw * wf
+        xr = -xl
+        v_l = bm.verts.new(c + rot_mat @ Vector((xl, cz, ly)))
+        v_r = bm.verts.new(c + rot_mat @ Vector((xr, cz, ly)))
+        rows.append((v_l, v_r))
+    for i in range(3):
+        l0, r0 = rows[i]
+        l1, r1 = rows[i + 1]
+        v0, v1 = i / 3.0, (i + 1) / 3.0
+        try:
+            f = bm.faces.new((l0, l1, r1, r0))
+            f.material_index = mat_idx
+            f.smooth = True
+            for loop, uv in zip(f.loops, ((0.0, v0), (0.0, v1), (1.0, v1), (1.0, v0))):
+                loop[uv_layer].uv = uv
+        except ValueError:
+            pass
+
+
+def _add_uv_leaf_card(bm, uv_layer, center, rot_mat, sx, sy, mat_idx=1, crossed=True, cup=0.09):
+    """Rounded cupped botanical leaf sprig (1 or 2 gently tilted leaves, replacing sharp diamonds)."""
+    angles = (0.0, math.pi * 0.48) if crossed else (0.0,)
+    cup_m = cup * sx * 0.22
+    for yaw in angles:
+        m = rot_mat @ Matrix.Rotation(yaw, 3, "Z")
+        _add_rounded_leaf(bm, uv_layer, center, m, sx * 0.85, sy * 0.85, mat_idx=mat_idx, cup=cup_m)
+
+
+def _build_topiary_sphere_mesh(name, bark_mat, spray_mat, radius=0.95, n_cards=85, seed=88):
+    """Sculpted leafy evergreen topiary sphere: 85 outward-facing UV spray_camphor cards over bark stem."""
     rng = random.Random(seed)
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
-    w, h = 0.68, 0.34
+    cz = radius * 0.80
+    center = Vector((0.0, 0.0, cz))
+
+    # Central woody stem + 3 short interior scaffold twigs
+    _add_tapered_branch(bm, [(0.0, 0.0, -0.04), (0.0, 0.0, cz * 0.82)], [0.075, 0.036], segs=6, mat_idx=0)
+    for s in range(3):
+        az = s * (2.0 * math.pi / 3.0) + rng.uniform(-0.25, 0.25)
+        _add_tapered_branch(
+            bm,
+            [(0.0, 0.0, cz * 0.42), (math.cos(az) * radius * 0.34, math.sin(az) * radius * 0.34, cz * 0.92)],
+            [0.032, 0.015], segs=4, mat_idx=0,
+        )
+
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    n_inner = 19
+    n_outer = n_cards - n_inner
+    for k in range(n_cards):
+        if k < n_inner:
+            t = (k + 0.5) / n_inner
+            zu = -0.65 + 1.55 * t
+            ang = k * golden * 1.7 + rng.uniform(-0.3, 0.3)
+            rad = radius * rng.uniform(0.24, 0.44)
+            sx, sy = rng.uniform(0.46, 0.56), rng.uniform(0.48, 0.58)
+        else:
+            j = k - n_inner
+            t = (j + 0.5) / n_outer
+            zu = -0.80 + 1.78 * t
+            ang = j * golden + rng.uniform(-0.16, 0.16)
+            rad = radius * rng.uniform(0.50, 0.71)
+            sx, sy = rng.uniform(0.48, 0.60), rng.uniform(0.50, 0.64)
+        zu = max(-0.92, min(0.99, zu + rng.uniform(-0.06, 0.06)))
+        xy_r = math.sqrt(max(0.02, 1.0 - zu * zu))
+        normal = Vector((math.cos(ang) * xy_r, math.sin(ang) * xy_r, zu * 0.92)).normalized()
+        pos = center + Vector((normal.x * rad, normal.y * rad, normal.z * rad * 0.90))
+        pos.z = max(0.20, pos.z)
+        rot_m = (normal.to_track_quat("Z", "Y").to_matrix()
+                 @ Matrix.Rotation(rng.uniform(-0.38, 0.38), 3, "X")
+                 @ Matrix.Rotation(rng.uniform(0.0, 2.0 * math.pi), 3, "Z"))
+        _add_uv_spray_card(bm, uv_layer, pos, rot_m, sx, sy, mat_idx=1, crossed=True, cup=0.08)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(bark_mat)
+    me.materials.append(spray_mat)
+    return me
+
+
+def _build_purple_shrub_mesh(name, bark_mat, purple_mat, radius=0.72, n_leaves=190, seed=91):
+    """Lush rounded Photinia (红叶石楠) shrub: dense overlapping small rounded-oval burgundy leaves."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    cz = radius * 0.62
+    center = Vector((0.0, 0.0, cz))
+
+    _add_tapered_branch(bm, [(0.0, 0.0, -0.03), (0.0, 0.0, cz * 0.70)], [0.052, 0.024], segs=5, mat_idx=0)
+    for s in range(4):
+        az = s * math.pi * 0.5 + rng.uniform(-0.28, 0.28)
+        _add_tapered_branch(
+            bm,
+            [(0.0, 0.0, cz * 0.28), (math.cos(az) * radius * 0.34, math.sin(az) * radius * 0.34, cz * 0.80)],
+            [0.026, 0.012], segs=4, mat_idx=0,
+        )
+
+    # Compact dark interior core sphere tucked deep inside leaves so no hollow sky pokes through
+    ret = bmesh.ops.create_icosphere(
+        bm, subdivisions=2, radius=radius * 0.54,
+        matrix=Matrix.Translation(center) @ Matrix.Diagonal((1.0, 1.0, 0.82, 1.0)),
+    )
+    vs_core = set(ret["verts"])
+    for f in bm.faces:
+        if all(v in vs_core for v in f.verts):
+            f.material_index = 1
+            f.smooth = True
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    for k in range(n_leaves):
+        t = (k + 0.5) / n_leaves
+        zu = -0.78 + 1.77 * t
+        ang = k * golden + rng.uniform(-0.18, 0.18)
+        shell = 0.62 if (k % 5 == 0) else (0.72 if (k % 2 == 0) else 0.82)
+        rad = radius * shell * rng.uniform(0.92, 1.06)
+        zu_c = max(-0.88, min(0.99, zu + rng.uniform(-0.05, 0.05)))
+        xy_r = math.sqrt(max(0.02, 1.0 - zu_c * zu_c))
+        normal = Vector((math.cos(ang) * xy_r, math.sin(ang) * xy_r, zu_c * 0.90)).normalized()
+        pos = center + Vector((normal.x * rad, normal.y * rad, normal.z * rad * 0.82))
+        pos.z = max(0.06, pos.z)
+        # Shingle leaves gently tangent to the shrub dome (no wild vertical origami spikes!)
+        rot_m = (normal.to_track_quat("Y", "Z").to_matrix()
+                 @ Matrix.Rotation(rng.uniform(0.0, 2.0 * math.pi), 3, "Y")
+                 @ Matrix.Rotation(rng.uniform(-0.42, 0.42), 3, "X")
+                 @ Matrix.Rotation(rng.uniform(-0.28, 0.28), 3, "Z"))
+        sx = rng.uniform(0.11, 0.16)
+        sy = rng.uniform(0.14, 0.21)
+        _add_rounded_leaf(bm, uv_layer, pos, rot_m, sx, sy, mat_idx=1, cup=0.018)
+
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(bark_mat)
+    me.materials.append(purple_mat)
+    return me
+
+
+def _build_hedge_pillow_mesh(name, mat, w=1.18, h=0.40, n_leaves=230, seed=112):
+    """Velvety Chinese campus trimmed hedge mound: 230 tiny rounded-oval overlapping leaves over a soft dome core."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    rx_max, ry_max = w * 0.50, w * 0.50
+
+    # Soft flattened hemisphere core tucked ~0.04m beneath leaves so zero hollow gaps show in bright sun
+    core_rx = rx_max * 0.84
+    core_rz = h * 0.78
+    ret = bmesh.ops.create_uvsphere(
+        bm, u_segments=14, v_segments=7, radius=1.0,
+        matrix=Matrix.Translation((0.0, 0.0, h * 0.14)) @ Matrix.Diagonal((core_rx, core_rx, core_rz, 1.0)),
+    )
+    vs_core = set(ret["verts"])
+    del_vs = [v for v in vs_core if v.co.z < -0.06]
+    if del_vs:
+        bmesh.ops.delete(bm, geom=del_vs, context="VERTS")
+    for f in bm.faces:
+        f.material_index = 0
+        f.smooth = True
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    for k in range(n_leaves):
+        t = (k + 0.5) / n_leaves
+        # Distribute densely across upper dome & draped outer shoulders (cos-weighted hemisphere)
+        zu = -0.10 + 1.09 * (t ** 0.88)
+        zu = max(-0.12, min(0.995, zu + rng.uniform(-0.04, 0.04)))
+        ang = k * golden + rng.uniform(-0.20, 0.20)
+        xy_r = math.sqrt(max(0.01, 1.0 - zu * zu))
+        shell = 0.90 if (k % 4 == 0) else (0.98 if (k % 2 == 0) else 1.06)
+        px = math.cos(ang) * xy_r * rx_max * shell * rng.uniform(0.94, 1.04)
+        py = math.sin(ang) * xy_r * ry_max * shell * rng.uniform(0.94, 1.04)
+        pz = h * (0.14 + 0.88 * max(0.0, zu)) * rng.uniform(0.93, 1.05) + rng.uniform(-0.015, 0.025)
+        if zu < 0.05:
+            pz = max(-0.04, pz - 0.05)
+        out_dir = Vector((px / max(0.05, rx_max), py / max(0.05, ry_max), max(0.18, zu * 1.15))).normalized()
+        # Orient rounded leaf face mostly along dome normal (gentle organic ruffle, NOT vertical blades!)
+        rot_m = (out_dir.to_track_quat("Y", "Z").to_matrix()
+                 @ Matrix.Rotation(rng.uniform(0.0, 2.0 * math.pi), 3, "Y")
+                 @ Matrix.Rotation(rng.uniform(-0.38, 0.38), 3, "X")
+                 @ Matrix.Rotation(rng.uniform(-0.28, 0.28), 3, "Z"))
+        sx = rng.uniform(0.095, 0.145)
+        sy = rng.uniform(0.125, 0.185)
+        _add_rounded_leaf(bm, uv_layer, (px, py, pz), rot_m, sx, sy, mat_idx=0, cup=0.016)
+
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    return me
+
+
+def _build_hedge_tuft_green_mesh(name, olive_mat, w=1.22, h=0.40, n_leaves=230, seed=112):
+    """Soft dense rounded-leaf olive boxwood (冬青) hedge pillow."""
+    return _build_hedge_pillow_mesh(name, olive_mat, w=w, h=h, n_leaves=n_leaves, seed=seed)
+
+
+def _build_hedge_tuft_purple_mesh(name, purple_mat, w=1.18, h=0.40, n_leaves=230, seed=118):
+    """Soft dense rounded-leaf burgundy Photinia (红叶石楠) hedge pillow."""
+    return _build_hedge_pillow_mesh(name, purple_mat, w=w, h=h, n_leaves=n_leaves, seed=seed)
+
+
+def _build_grass_tuft_mesh(name, grass_mat, seed=108):
+    """3 intersecting vertical-tilted UV-mapped quads (h=0.20..0.26m) blending seamlessly into lawn."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     for i in range(3):
+        w = rng.uniform(0.56, 0.64)
+        h = rng.uniform(0.20, 0.26)
         yaw = i * (math.pi / 3.0) + rng.uniform(-0.14, 0.14)
-        tilt = rng.uniform(0.10, 0.24) * (1 if i % 2 == 0 else -1)
+        tilt = rng.uniform(0.10, 0.22) * (1 if i % 2 == 0 else -1)
         rot_m = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(tilt, 3, "X")
-        pos = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), h * 0.46))
+        pos = Vector((rng.uniform(-0.04, 0.04), rng.uniform(-0.04, 0.04), h * 0.44))
         _add_uv_spray_card(bm, uv_layer, pos, rot_m, w, h, mat_idx=0, crossed=False, cup=0.06)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
@@ -357,6 +605,46 @@ def _dist_seg_sq(x, y, x1, y1, x2, y2):
     return (x - (x1 + t * dx)) ** 2 + (y - (y1 + t * dy)) ** 2
 
 
+_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG = 20.83, -106.08, 0.142
+_GATE_OX, _GATE_OY, _GATE_ANG = 31.0, -176.0, 0.1348
+
+
+def _l2w(cx, cy, rot_z, lx, ly):
+    c, s = math.cos(rot_z), math.sin(rot_z)
+    return (cx + lx * c - ly * s, cy + lx * s + ly * c)
+
+
+def _w2l(cx, cy, rot_z, wx, wy):
+    dx, dy = wx - cx, wy - cy
+    c, s = math.cos(rot_z), math.sin(rot_z)
+    return (dx * c + dy * s, -dx * s + dy * c)
+
+
+def _in_phase1_plaza_exclusion(x, y):
+    """Exact Phase-1 exclusions for Circular 校徽 Ring Plaza, 至善广场, South Gate forecourt & parking."""
+    # Circular 校徽 Ring Plaza & central island (curated Ring 3 topiaries use skip_filter=True)
+    if math.hypot(x - _PLAZA_OX, y - _PLAZA_OY) <= 26.8:
+        return True
+    # Central 至善广场 stone rectangle (+ south throat, north landing apron, and E/W paved promenades)
+    lx, ly = _w2l(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, x, y)
+    if -20.5 <= lx <= 20.5 and 14.0 <= ly <= 114.0:
+        return True
+    if -22.2 <= lx <= 22.2 and 92.0 <= ly <= 117.5:
+        return True
+    if -21.5 <= lx <= 21.5 and -49.5 <= ly <= -18.0:
+        return True
+    if 20.0 <= abs(lx) <= 35.2 and 20.5 <= ly <= 116.5:
+        return True
+    # South Gate stone forecourt (aligned to gate angle; also covers Open Book footprint)
+    gx, gy = _w2l(_GATE_OX, _GATE_OY, _GATE_ANG, x, y)
+    if -54.0 <= gx <= 54.0 and -20.0 <= gy <= 20.0:
+        return True
+    # West-side paved visitor parking lot
+    if -54.0 <= x <= -17.0 and -194.0 <= y <= -162.0:
+        return True
+    return False
+
+
 class _SpatialFilter:
     def __init__(self, osm_data):
         self.polys = []  # (minx, maxx, miny, maxy, pts, tree_m, shrub_m, ground_m)
@@ -388,6 +676,9 @@ class _SpatialFilter:
                     add_poly(outer, 1.8, 0.8, 0.45)
         for p in osm_data.get("pitches", []):
             add_poly(p.get("points", []), 1.8, 0.8, 0.45)
+        for trk in osm_data.get("tracks", []):
+            if len(trk.get("points", [])) >= 6:
+                add_poly(trk.get("points", []), 2.2, 1.0, 0.5)
         for w in osm_data.get("water", []):
             add_poly(w.get("points", []), 1.6, 0.9, 0.55)
 
@@ -403,7 +694,14 @@ class _SpatialFilter:
             gr = 3.55 if any(k in nm for k in ("迎宾", "香樟", "玉兰", "银杏")) else (3.05 if "樱花" in nm else 2.45)
             add_polyline(poly_osm_to_bl(r.get("points", [])), 3.3, 2.3, gr)
         for r in osm_data.get("roads", []):
-            add_polyline(poly_osm_to_bl(r.get("points", [])), 6.2, 4.6, 5.2)
+            hw = r.get("highway", "")
+            if hw == "trunk":
+                tr, sr, gr = 11.0, 9.5, 9.5
+            elif hw in ("secondary", "secondary_link"):
+                tr, sr, gr = 7.0, 6.0, 6.2
+            else:
+                tr, sr, gr = 6.2, 4.6, 5.2
+            add_polyline(poly_osm_to_bl(r.get("points", [])), tr, sr, gr)
         for path in (
             [(-328.0, -118.0), (-348.0, -120.0), (-372.0, -124.0), (-405.0, -126.0), (-436.0, -126.0), (-472.0, -118.0), (-485.8, -110.0)],
             [(-372.0, -124.0), (-405.0, -96.0), (-420.0, -76.0)],
@@ -414,24 +712,26 @@ class _SpatialFilter:
             [(-486.0, -114.0), (-524.0, -148.0), (-518.0, -216.0)],
         ):
             add_polyline(path, 2.2, 1.5, 1.65)
+        # Stage-2 restored campus loops (East Rotunda loop, east gate connector, west parking south/vertical loops)
+        for loop_path in (
+            [(79.5, -156.0), (88.0, -152.0), (95.5, -145.0), (100.5, -136.5), (107.0, -130.5), (116.5, -127.6), (126.47, -126.21)],
+            [(81.5, -169.0), (96.0, -171.2), (114.02, -173.98)],
+            [(-64.42, -196.60), (-56.0, -195.8), (-44.0, -195.7), (-31.0, -195.6), (-17.8, -195.4)],
+            [(-64.42, -196.60), (-59.5, -192.5), (-56.6, -186.0), (-56.4, -176.0), (-56.4, -166.0), (-56.2, -158.0), (-55.5, -152.1)],
+        ):
+            add_polyline(loop_path, 4.4, 3.6, 3.8)
 
     def blocked(self, x, y, is_shrub=False, mode=None):
         m_type = mode or ("shrub" if is_shrub else "tree")
+        if _in_phase1_plaza_exclusion(x, y):
+            return True
         if m_type != "ground":
             if -15.0 <= x <= 75.0 and -205.0 <= y <= -140.0:
-                return True
-            if -15.0 <= x <= 55.0 and -120.0 <= y <= -45.0:
                 return True
             if math.hypot(x + 446.5, y + 109.5) < 5.0:
                 return True
         else:
-            if 18.5 <= x <= 45.5 and -205.0 <= y <= -152.0:
-                return True
             if math.hypot(x - 31.74, y + 179.70) < 7.8:
-                return True
-            # Keep ground tufts off Zhishan Plaza stone pavers (except inside inner flowerbeds)
-            in_outer = any(_point_in_poly(x, y, p) for p in self.zhishan_outers)
-            if in_outer and not any(_point_in_poly(x, y, p) for p in self.zhishan_inners):
                 return True
 
         if -283.0 <= x <= -264.0 and -350.0 <= y <= 300.0:
@@ -464,7 +764,7 @@ class _SpatialFilter:
                     return True
 
         idx_r = 9 if m_type == "shrub" else (10 if m_type == "ground" else 8)
-        r_pad = 2.5 if m_type == "shrub" else (5.4 if m_type == "ground" else 6.5)
+        r_pad = 10.0 if m_type in ("shrub", "ground") else 11.5
         for seg in self.segs:
             minx, maxx, miny, maxy, x1, y1, x2, y2 = seg[:8]
             if x < minx - r_pad or x > maxx + r_pad or y < miny - r_pad or y > maxy + r_pad:
@@ -499,34 +799,73 @@ def _resample(pts, step):
 
 
 def build_foliage(osm_data, mats):
-    """Creates 5 alpha-cutout trees, 2 shrubs, grass tufts, tulip beds, lakeside reeds & fallen leaves."""
+    """Creates 5 alpha-cutout trees, 4 shrubs/topiaries, 2 leafy hedge tufts, grass tufts, tulip beds, reeds & fallen leaves."""
     col = get_collection("Botanical_Foliage")
     bark_mat = mats.get("tree_bark") or mats["bark_dark"]
+    ww_mat = mats.get("white_marble")
     rng = random.Random(2026)
 
+    mulch_mat = mats.get("garden_mulch", mats.get("soil_dark", mats["asphalt_worn"]))
+    olive_mat = mats.get("hedge_olive", mats["leaf_shrub"])
+    bm_mulch = bmesh.new()
+
+    def _add_mulch_mound(cx, cy, rx, ry, z_base=0.022, height=0.044, rot_z=0.0, segs=12, check_flt=True):
+        """Adds a low softly domed organic dark soil/mulch bed, skipped if any rim point is blocked."""
+        ca, sa = math.cos(rot_z), math.sin(rot_z)
+        if check_flt:
+            for k in range(8):
+                a = (2.0 * math.pi * k) / 8.0
+                lx, ly = math.cos(a) * rx, math.sin(a) * ry
+                wx, wy = cx + lx * ca - ly * sa, cy + lx * sa + ly * ca
+                if flt.blocked(wx, wy, mode="ground"):
+                    return False
+        rim = []
+        inner = []
+        for k in range(segs):
+            a = (2.0 * math.pi * k) / segs
+            for arr, sc, zz in ((rim, 1.0, z_base), (inner, 0.62, z_base + height * 0.72)):
+                lx, ly = math.cos(a) * rx * sc, math.sin(a) * ry * sc
+                arr.append(bm_mulch.verts.new((cx + lx * ca - ly * sa, cy + lx * sa + ly * ca, zz)))
+        vc = bm_mulch.verts.new((cx, cy, z_base + height))
+        for k in range(segs):
+            kn = (k + 1) % segs
+            for fv in ((rim[k], rim[kn], inner[kn], inner[k]), (inner[k], inner[kn], vc)):
+                try:
+                    f = bm_mulch.faces.new(fv)
+                    f.material_index = 0
+                    f.smooth = True
+                except ValueError:
+                    pass
+        return True
+
     protos = {
-        "Tree_Camphor":    _build_tree_mesh("Proto_Tree_Camphor", "camphor", bark_mat, mats["spray_camphor"], 11),
-        "Tree_Ginkgo":     _build_tree_mesh("Proto_Tree_Ginkgo", "ginkgo", bark_mat, mats["spray_ginkgo"], 22),
-        "Tree_Sakura":     _build_tree_mesh("Proto_Tree_Sakura", "sakura", bark_mat, mats["spray_sakura"], 33),
-        "Tree_Magnolia":   _build_tree_mesh("Proto_Tree_Magnolia", "magnolia", bark_mat, mats["spray_magnolia"], 44),
-        "Tree_Willow":     _build_tree_mesh("Proto_Tree_Willow", "willow", bark_mat, mats["spray_willow"], 55),
-        "Shrub_Boxwood":   _build_shrub_mesh("Proto_Shrub_Boxwood", bark_mat, mats["spray_camphor"], None, 0.65, 0.80, 35, 66),
-        "Ornamental_Bush": _build_shrub_mesh("Proto_Ornamental_Bush", bark_mat, mats["spray_camphor"], mats["spray_sakura"], 0.70, 0.90, 36, 77),
-        "Grass_Tuft":      _build_grass_tuft_mesh("Proto_Grass_Tuft", mats["grass_tuft_alpha"], 108),
-        "Tulip_Patch":     _build_tulip_patch_mesh("Proto_Tulip_Patch", mats["grass_tuft_alpha"], mats["leaf_camphor"], mats["tulip_red"], mats["tulip_yellow"], 208),
-        "Lakeside_Reed":   _build_reed_clump_mesh("Proto_Lakeside_Reed", mats["leaf_camphor"], mats["leaf_ginkgo"], 308),
-        "Fallen_Ginkgo":   _build_fallen_leaf_mesh("Proto_Fallen_Ginkgo", mats["leaf_ginkgo"], 408),
-        "Fallen_Sakura":   _build_fallen_leaf_mesh("Proto_Fallen_Sakura", mats["leaf_sakura"], 508),
+        "Tree_Camphor":      _build_tree_mesh("Proto_Tree_Camphor", "camphor", bark_mat, mats["spray_camphor"], 11, whitewash_mat=ww_mat),
+        "Tree_Ginkgo":       _build_tree_mesh("Proto_Tree_Ginkgo", "ginkgo", bark_mat, mats["spray_ginkgo"], 22, whitewash_mat=ww_mat),
+        "Tree_Sakura":       _build_tree_mesh("Proto_Tree_Sakura", "sakura", bark_mat, mats["spray_sakura"], 33),
+        "Tree_Magnolia":     _build_tree_mesh("Proto_Tree_Magnolia", "magnolia", bark_mat, mats["spray_magnolia"], 44),
+        "Tree_Willow":       _build_tree_mesh("Proto_Tree_Willow", "willow", bark_mat, mats["spray_willow"], 55),
+        "Shrub_Boxwood":     _build_shrub_mesh("Proto_Shrub_Boxwood", bark_mat, mats["spray_camphor"], None, 0.65, 0.80, 35, 66),
+        "Ornamental_Bush":   _build_shrub_mesh("Proto_Ornamental_Bush", bark_mat, mats["spray_camphor"], mats["spray_sakura"], 0.70, 0.90, 36, 77),
+        "Topiary_Sphere":    _build_topiary_sphere_mesh("Proto_Topiary_Sphere", bark_mat, mats["spray_camphor"], 0.95, 85, 88),
+        "Purple_Shrub":      _build_purple_shrub_mesh("Proto_Purple_Shrub", bark_mat, mats["hedge_purple"], 0.72, 190, 91),
+        "Hedge_Tuft_Green":  _build_hedge_tuft_green_mesh("Proto_Hedge_Tuft_Green", olive_mat, 1.24, 0.40, 230, 112),
+        "Hedge_Tuft_Purple": _build_hedge_tuft_purple_mesh("Proto_Hedge_Tuft_Purple", mats["hedge_purple"], 1.20, 0.40, 230, 118),
+        "Grass_Tuft":        _build_grass_tuft_mesh("Proto_Grass_Tuft", mats["grass_tuft_alpha"], 108),
+        "Tulip_Patch":       _build_tulip_patch_mesh("Proto_Tulip_Patch", mats["grass_tuft_alpha"], mats["leaf_camphor"], mats["tulip_red"], mats["tulip_yellow"], 208),
+        "Lakeside_Reed":     _build_reed_clump_mesh("Proto_Lakeside_Reed", mats["leaf_camphor"], mats["leaf_ginkgo"], 308),
+        "Fallen_Ginkgo":     _build_fallen_leaf_mesh("Proto_Fallen_Ginkgo", mats["leaf_ginkgo"], 408),
+        "Fallen_Sakura":     _build_fallen_leaf_mesh("Proto_Fallen_Sakura", mats["leaf_sakura"], 508),
     }
 
     flt = _SpatialFilter(osm_data)
-    placed = {"tree": [], "shrub": [], "grass": [], "tulip": [], "reed": [], "leaf": []}
+    placed = {"tree": [], "shrub": [], "hedge": [], "grass": [], "tulip": [], "reed": [], "leaf": []}
     counts = {k: 0 for k in protos}
 
-    def place(key, x, y, mode="tree", min_gap=4.4, z=0.0, s_rng=(0.85, 1.18), skip_filter=False):
+    def place(key, x, y, mode="tree", min_gap=4.4, z=0.0, s_rng=(0.85, 1.18), skip_filter=False, z_scale_rng=None):
         if not skip_filter and flt.blocked(x, y, mode=mode):
             return False
-        bucket = ("shrub" if mode == "shrub" else
+        bucket = ("hedge" if key.startswith("Hedge_Tuft_") else
+                  "shrub" if mode == "shrub" or key in ("Topiary_Sphere", "Purple_Shrub") else
                   "grass" if key == "Grass_Tuft" else
                   "tulip" if key == "Tulip_Patch" else
                   "reed" if key == "Lakeside_Reed" else
@@ -539,9 +878,10 @@ def build_foliage(osm_data, mats):
         counts[key] += 1
         obj = bpy.data.objects.new(f"{key}_{counts[key]:04d}", protos[key])
         s = rng.uniform(*s_rng)
+        sz = s * rng.uniform(*(z_scale_rng or (0.95, 1.06)))
         obj.location = (x, y, z)
         obj.rotation_euler = (0.0, 0.0, rng.uniform(0.0, 2.0 * math.pi))
-        obj.scale = (s, s, s * rng.uniform(0.95, 1.06))
+        obj.scale = (s, s, sz)
         col.objects.link(obj)
         pts_list.append((x, y))
         return True
@@ -550,8 +890,8 @@ def build_foliage(osm_data, mats):
     for r in osm_data.get("campusRoads", []):
         nm = r.get("name", "")
         sp, step = next(((s, st) for k, s, st in (
-            ("银杏", "Tree_Ginkgo", 13.5), ("樱花", "Tree_Sakura", 16.0),
-            ("玉兰", "Tree_Magnolia", 24.0), ("香樟", "Tree_Camphor", 16.5), ("迎宾", "Tree_Camphor", 16.5)
+            ("银杏", "Tree_Ginkgo", 11.0), ("樱花", "Tree_Sakura", 12.5),
+            ("玉兰", "Tree_Magnolia", 15.0), ("香樟", "Tree_Camphor", 12.5), ("迎宾", "Tree_Camphor", 12.5)
         ) if k in nm), (None, 0.0))
         if not sp:
             continue
@@ -559,7 +899,7 @@ def build_foliage(osm_data, mats):
             nx, ny = -uy, ux
             for sgn in (-4.8, 4.8):
                 tx, ty = x + nx * sgn, y + ny * sgn
-                if place(sp, tx, ty, min_gap=5.2) and sp in ("Tree_Ginkgo", "Tree_Sakura"):
+                if place(sp, tx, ty, min_gap=5.0) and sp in ("Tree_Ginkgo", "Tree_Sakura"):
                     lk = "Fallen_Ginkgo" if sp == "Tree_Ginkgo" else "Fallen_Sakura"
                     place(lk, tx + rng.uniform(-1.1, 1.1), ty + rng.uniform(-1.1, 1.1),
                           mode="ground", min_gap=1.8, z=0.03, s_rng=(0.85, 1.35))
@@ -595,15 +935,64 @@ def build_foliage(osm_data, mats):
                     place("Lakeside_Reed", rx, ry, mode="ground", min_gap=2.4, z=0.16,
                           s_rng=(0.85, 1.25), skip_filter=True)
 
-    # 3. Street trees: 鱼梁坪大道 & 环城南路
-    for y in range(-246, 128, 16):
+    # 3. Perimeter street trees & lush understory: 鱼梁坪大道 (west), 文冠路 (east), 环城南路 (south), 横一路 (north)
+    perim_sp = ("Tree_Camphor", "Tree_Ginkgo", "Tree_Magnolia")
+    for idx, y in enumerate(range(-248, 224, 11)):
         if not (-142 <= y <= -98 or -85 <= y <= -52):
-            for x in (-258.0, -288.0):
-                place("Tree_Camphor", x, float(y), min_gap=5.5)
-    for x in range(-226, 256, 16):
+            for s_i, x in enumerate((-256.0, -289.0)):
+                sp = perim_sp[(idx + s_i) % 3]
+                if place(sp, x, float(y), min_gap=5.2, s_rng=(0.92, 1.18)):
+                    if idx % 2 == 0:
+                        place("Shrub_Boxwood" if (idx + s_i) % 3 else "Purple_Shrub",
+                              x + (2.4 if s_i == 0 else -2.4), float(y) + rng.uniform(-1.5, 1.5),
+                              mode="shrub", min_gap=2.4, s_rng=(0.86, 1.08))
+    for idx, x in enumerate(range(-232, 286, 11)):
         if not (-16 <= x <= 76):
-            for y in (-214.0, -188.0):
-                place("Tree_Camphor", float(x), y, min_gap=5.5)
+            for s_i, y in enumerate((-214.0, -188.0)):
+                sp = perim_sp[(idx + s_i) % 3]
+                if place(sp, float(x), y, min_gap=5.2, s_rng=(0.92, 1.18)):
+                    if idx % 2 == 0:
+                        place("Topiary_Sphere" if (idx + s_i) % 3 == 0 else "Purple_Shrub",
+                              float(x) + rng.uniform(-1.5, 1.5), y + (2.3 if s_i == 1 else -2.3),
+                              mode="shrub", min_gap=2.4, s_rng=(0.84, 1.06))
+
+    # Resample actual OSM 文冠路 (East perimeter) & 横一路 (North perimeter) double-row treelines
+    for r in osm_data.get("roads", []):
+        rnm = r.get("name", "")
+        if not any(k in rnm for k in ("文冠路", "横一路")):
+            continue
+        rpts = poly_osm_to_bl(r.get("points", []))
+        if len(rpts) < 2:
+            continue
+        for idx, (rx, ry, ux, uy) in enumerate(_resample(rpts, 10.5)):
+            if not (-340.0 <= rx <= 420.0 and -190.0 <= ry <= 395.0):
+                continue
+            nx, ny = -uy, ux
+            for sgn in (-1.0, 1.0):
+                off = rng.uniform(7.2, 10.2)
+                tx, ty = rx + nx * sgn * off, ry + ny * sgn * off
+                sp = perim_sp[(idx + (0 if sgn < 0 else 1)) % 3]
+                if place(sp, tx, ty, min_gap=5.6, s_rng=(0.94, 1.22)):
+                    if idx % 2 == 0:
+                        sh_off = off - rng.uniform(1.8, 2.5)
+                        place("Shrub_Boxwood" if idx % 4 else "Topiary_Sphere",
+                              rx + nx * sgn * sh_off, ry + ny * sgn * sh_off,
+                              mode="shrub", min_gap=2.6, s_rng=(0.82, 1.08))
+
+    # Inside East campus perimeter belt (east of 东足球场/dorms) & North athletic/dorm backdrop treeline (y ≈ 360..405)
+    for idx, y in enumerate(range(-165, 285, 13)):
+        for x in (256.0, 274.0, 288.0):
+            if place(perim_sp[(idx + int(x)) % 3], x + rng.uniform(-2.0, 2.0), float(y) + rng.uniform(-2.5, 2.5),
+                     min_gap=6.2, s_rng=(0.94, 1.22)):
+                if idx % 3 == 0:
+                    place("Shrub_Boxwood" if idx % 2 == 0 else "Purple_Shrub",
+                          x + rng.uniform(-2.2, 2.2), float(y) + rng.uniform(-2.2, 2.2),
+                          mode="shrub", min_gap=2.6, s_rng=(0.86, 1.12))
+    for row_i, ny_base in enumerate((364.0, 382.0, 400.0)):
+        for idx, nx_x in enumerate(range(-280, 332, 12)):
+            jx = float(nx_x) + (6.0 if row_i % 2 else 0.0) + rng.uniform(-2.4, 2.4)
+            jy = ny_base + rng.uniform(-3.0, 3.0)
+            place(perim_sp[(idx + row_i) % 3], jx, jy, min_gap=6.5, s_rng=(0.98, 1.30))
 
     # 4. Shuiyunshu Phase 3 courtyard grove & mirror pool shrubs
     sys_area = poly_osm_to_bl(osm_data.get("areas", {}).get("shuiyunshu3", {}).get("points", []))
@@ -650,24 +1039,246 @@ def build_foliage(osm_data, mats):
                 gy += 15.0
             gx += 15.0
 
-    for idx, inner in enumerate(flt.zhishan_inners):
-        for s_i, (sx, sy, _, _) in enumerate(_resample(inner + [inner[0]], 6.8)):
-            place("Ornamental_Bush" if (idx + s_i) % 2 == 0 else "Shrub_Boxwood", sx, sy, mode="shrub", min_gap=2.6, z=0.16)
-    for fx in (-24.0, -34.0, 82.0, 92.0):
-        for fy in (-182.0, -166.0, -150.0):
-            place("Tree_Ginkgo" if fy > -168 else "Tree_Camphor", fx, fy, min_gap=5.5)
+    # 5a. Signature curated Phase-1 masterplan placements (fuzzy 3D hedge tufts + topiaries!)
+    def _north_fac(ang_rad):
+        return max(0.0, math.sin(ang_rad - _PLAZA_ANG)) ** 1.35
 
-    # 6. ~140 Tulip_Patch instances along Zhishan flowerbeds, South Gate, Mingde/Lide porticos & Shuiyunshu
-    for inner in flt.zhishan_inners:
-        pts_ccw = ensure_ccw(inner)
-        for x, y, ux, uy in _resample(pts_ccw + [pts_ccw[0]], 2.4):
-            nx, ny = uy, -ux
-            tx, ty = x - nx * rng.uniform(0.65, 1.25), y - ny * rng.uniform(0.65, 1.25)
-            if _point_in_poly(tx, ty, pts_ccw):
-                place("Tulip_Patch", tx, ty, mode="ground", min_gap=1.45, z=0.16, s_rng=(0.88, 1.18))
+    def _place_circle_tuft_ring(radius, count, key, z_base, north_rise, s_rng, z_scale_rng, r_jitter=0.06, z_jitter=0.06):
+        for k in range(count):
+            a = 2.0 * math.pi * k / count + rng.uniform(-0.012, 0.012)
+            rr = radius + rng.uniform(-r_jitter, r_jitter)
+            tx = _PLAZA_OX + math.cos(a) * rr
+            ty = _PLAZA_OY + math.sin(a) * rr
+            tz = z_base + north_rise * _north_fac(a) + rng.uniform(-z_jitter, z_jitter)
+            place(key, tx, ty, mode="ground", min_gap=0.32, z=tz,
+                  s_rng=s_rng, skip_filter=True, z_scale_rng=z_scale_rng)
+
+    # Circular 校徽岛 (20.83, -106.08): 1.7x denser velvety overlapping rounded-leaf hedge carpets
+    _place_circle_tuft_ring(11.30, 105, "Hedge_Tuft_Green",  0.37, 0.04, (0.85, 1.18), (0.90, 1.12), r_jitter=0.05, z_jitter=0.06)
+    _place_circle_tuft_ring(10.00, 95,  "Hedge_Tuft_Purple", 0.52, 0.08, (0.85, 1.18), (0.90, 1.14), r_jitter=0.06, z_jitter=0.06)
+    _place_circle_tuft_ring(8.45,  82,  "Hedge_Tuft_Green",  0.68, 0.18, (0.88, 1.18), (0.92, 1.14), r_jitter=0.10, z_jitter=0.06)
+    # Wide inner green mound (r=3.74..7.46m): 1.7x density across inner/mid/outer shoulder bands
+    _place_circle_tuft_ring(5.60,  54,  "Hedge_Tuft_Green",  0.79, 0.52, (0.92, 1.18), (0.92, 1.14), r_jitter=0.12, z_jitter=0.06)
+    _place_circle_tuft_ring(4.60,  48,  "Hedge_Tuft_Green",  0.79, 0.52, (0.85, 1.14), (0.90, 1.12), r_jitter=0.06, z_jitter=0.06)
+    _place_circle_tuft_ring(6.65,  68,  "Hedge_Tuft_Green",  0.79, 0.52, (0.88, 1.18), (0.92, 1.12), r_jitter=0.09, z_jitter=0.06)
+
+    # 6 sculpted evergreen Topiary_Sphere bushes on Ring 3 (varied heights/scales 0.85..1.35, south front open)
+    topiary_specs = (
+        (25.0,  (0.90, 0.96)),
+        (65.0,  (1.16, 1.24)),
+        (115.0, (1.26, 1.35)),
+        (155.0, (1.02, 1.10)),
+        (200.0, (0.85, 0.92)),
+        (340.0, (1.18, 1.28)),
+    )
+    for deg, sr_t in topiary_specs:
+        a = math.radians(deg)
+        sx = _PLAZA_OX + math.cos(a) * 8.2
+        sy = _PLAZA_OY + math.sin(a) * 8.2
+        tz = 0.76 + 0.18 * _north_fac(a)
+        place("Topiary_Sphere", sx, sy, mode="shrub", min_gap=1.2, z=tz, s_rng=sr_t,
+              skip_filter=True, z_scale_rng=(0.90, 1.08))
+
+    # Open Stone Book (31.74, -179.70, rot 0.1348): continuous fuzzy purple inner & green outer square hedge rings
+    _BOOK_OX, _BOOK_OY, _BOOK_ANG = 31.74, -179.70, 0.1348
+
+    def _place_square_tuft_ring(half, key, z_base, step, gap_half_x, s_rng, z_scale_rng):
+        # North edge
+        n_side = max(2, int(round((2.0 * half) / step)))
+        for i in range(n_side + 1):
+            lx = -half + (2.0 * half) * (i / n_side)
+            wx, wy = _l2w(_BOOK_OX, _BOOK_OY, _BOOK_ANG, lx, half + rng.uniform(-0.04, 0.04))
+            place(key, wx, wy, mode="ground", min_gap=0.30, z=z_base + rng.uniform(-0.04, 0.04),
+                  s_rng=s_rng, skip_filter=True, z_scale_rng=z_scale_rng)
+        # South edge split cleanly around the 3.6m south entrance gap
+        for sgn in (-1.0, 1.0):
+            arm_len = half - gap_half_x
+            n_arm = max(2, int(round(arm_len / step)))
+            for i in range(n_arm + 1):
+                lx = sgn * (gap_half_x + arm_len * (i / n_arm))
+                wx, wy = _l2w(_BOOK_OX, _BOOK_OY, _BOOK_ANG, lx, -half + rng.uniform(-0.04, 0.04))
+                place(key, wx, wy, mode="ground", min_gap=0.30, z=z_base + rng.uniform(-0.04, 0.04),
+                      s_rng=s_rng, skip_filter=True, z_scale_rng=z_scale_rng)
+        # West & East edges (interior points skipping corners)
+        for sgn in (-1.0, 1.0):
+            for i in range(1, n_side):
+                ly = -half + (2.0 * half) * (i / n_side)
+                wx, wy = _l2w(_BOOK_OX, _BOOK_OY, _BOOK_ANG, sgn * half + rng.uniform(-0.04, 0.04), ly)
+                place(key, wx, wy, mode="ground", min_gap=0.30, z=z_base + rng.uniform(-0.04, 0.04),
+                      s_rng=s_rng, skip_filter=True, z_scale_rng=z_scale_rng)
+
+    _place_square_tuft_ring(5.28, "Hedge_Tuft_Purple", 0.37, 0.50, 2.34, (0.85, 1.16), (0.88, 1.10))
+    _place_square_tuft_ring(6.51, "Hedge_Tuft_Green",  0.31, 0.52, 2.34, (0.85, 1.16), (0.88, 1.10))
+
+    # 1 signature weeping willow right on the 学海 Circular Tree Island (exempt from water polygon)
+    place("Tree_Willow", 35.0, 62.0, mode="tree", min_gap=1.0, z=0.45, s_rng=(1.08, 1.15), skip_filter=True)
+
+    # Rhythmic Topiary_Sphere + Purple_Shrub + shade trees inside the 6 E/W 至善广场 promenade lawn beds
+    # Actual beds in build_campus_arch.py: lx=±28.0 (inner turf ±[23.8..32.2]), ly∈(34.5, 57.5, 80.5)±9.0, z=0.17
+    prom_trees = ("Tree_Camphor", "Tree_Ginkgo", "Tree_Magnolia")
+    for side in (-1.0, 1.0):
+        for b_idx, bed_cy in enumerate((34.5, 57.5, 80.5)):
+            for j, dy in enumerate((-7.0, -2.3, 2.3, 7.0)):
+                tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 24.8, bed_cy + dy)
+                kind = "Topiary_Sphere" if (b_idx + j) % 2 == 0 else "Purple_Shrub"
+                sr = (0.82, 0.96) if kind == "Topiary_Sphere" else (0.86, 1.02)
+                place(kind, tx, ty, mode="shrub", min_gap=1.5, z=0.17, s_rng=sr, skip_filter=True)
+            for j, dy in enumerate((-4.8, 4.8)):
+                tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 28.5, bed_cy + dy)
+                if place(prom_trees[(b_idx + j) % len(prom_trees)], tx, ty, mode="tree", min_gap=4.0, z=0.17,
+                         s_rng=(0.94, 1.12), skip_filter=True):
+                    # Low dark mulch collar & rounded shrub/hedge skirt hugging whitewashed camphor trunk inside bed curb
+                    _add_mulch_mound(tx, ty, 1.38, 1.38, z_base=0.173, height=0.040, rot_z=_PLAZA_ANG, segs=12, check_flt=False)
+                    for k_sk in range(4):
+                        ang_sk = k_sk * (math.pi * 0.5) + rng.uniform(-0.32, 0.32)
+                        r_sk = rng.uniform(0.76, 1.04)
+                        skx, sky = tx + math.cos(ang_sk) * r_sk, ty + math.sin(ang_sk) * r_sk
+                        sk_key = "Hedge_Tuft_Green" if (k_sk + j) % 2 == 0 else "Hedge_Tuft_Purple"
+                        place(sk_key, skx, sky, mode="ground", min_gap=0.45, z=0.16,
+                              s_rng=(0.66, 0.84), skip_filter=True, z_scale_rng=(0.76, 0.94))
+            for dy in (-8.0, -4.0, 0.0, 4.0, 8.0):
+                tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 26.8, bed_cy + dy)
+                place("Tulip_Patch", tx, ty, mode="ground", min_gap=1.4, z=0.17, s_rng=(0.86, 1.08), skip_filter=True)
+                gx, gy = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 30.6, bed_cy + dy * 0.9)
+                place("Grass_Tuft", gx, gy, mode="ground", min_gap=1.2, z=0.17, s_rng=(0.76, 1.05), skip_filter=True)
+
+        # Compact flanking planter beds east & west of 升旗台 (lx=±15.2, ly=112.5, z=0.19)
+        cx_f, cy_f = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 15.2, 112.5)
+        place("Topiary_Sphere", cx_f, cy_f, mode="shrub", min_gap=1.0, z=0.19, s_rng=(0.80, 0.88), skip_filter=True)
+        for dx_f in (-2.0, 2.0):
+            px_f, py_f = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 15.2 + dx_f, 112.5)
+            place("Purple_Shrub", px_f, py_f, mode="shrub", min_gap=1.0, z=0.19, s_rng=(0.82, 0.92), skip_filter=True)
+
+        # South Gate flanking curbed beds (gx=±44.0, gy∈[-11.7..3.7], z=0.17)
+        for j, gy_off in enumerate((-10.2, -7.2, -4.0, -0.8, 2.2)):
+            sx_g, sy_g = _l2w(_GATE_OX, _GATE_OY, _GATE_ANG, side * 44.0, gy_off)
+            kind = "Topiary_Sphere" if j % 2 == 1 else "Purple_Shrub"
+            sr = (0.82, 0.92) if kind == "Topiary_Sphere" else (0.86, 1.00)
+            place(kind, sx_g, sy_g, mode="shrub", min_gap=1.4, z=0.17, s_rng=sr, skip_filter=True)
+
+    # 5b. South Gate SE & SW lush lawns: camphor/ginkgo groves with grounded mulch collars & tight shrub skirts
+    for (lx0, lx1), (ly0, ly1), step_x, step_y in (
+        ((-214.0, -58.0), (-206.0, -142.0), 13.0, 12.5),  # SW lawn (parking lot & forecourt excluded)
+        ((80.0,   258.0), (-184.0, -124.0), 13.0, 12.5),  # SE lawn (forecourt excluded)
+    ):
+        gx, k = lx0, 0
+        while gx <= lx1:
+            gy = ly0
+            while gy <= ly1:
+                jx, jy = gx + rng.uniform(-2.6, 2.6), gy + rng.uniform(-2.6, 2.6)
+                if place(prom_trees[k % 3], jx, jy, min_gap=6.2, s_rng=(0.94, 1.20)):
+                    _add_mulch_mound(jx, jy, 1.85, 1.85, z_base=0.022, height=0.044, segs=12, check_flt=True)
+                    base_a = rng.uniform(0.0, 2.0 * math.pi)
+                    for m_i in range(4):
+                        off_a = base_a + m_i * (math.pi * 0.5) + rng.uniform(-0.28, 0.28)
+                        rad_s = rng.uniform(0.95, 1.48)
+                        sh_k = "Hedge_Tuft_Green" if (m_i % 2 == 0) else ("Purple_Shrub" if (k + m_i) % 3 else "Shrub_Boxwood")
+                        place(sh_k, jx + math.cos(off_a) * rad_s, jy + math.sin(off_a) * rad_s,
+                              mode="shrub", min_gap=0.72, s_rng=(0.76, 1.00), z_scale_rng=(0.72, 0.94))
+                k += 1
+                gy += step_y
+            gx += step_x
+
+    # Outer South Gate immediate flanking trees with tight groundcover skirts (clear of forecourt & loops)
+    for fx in (-68.0, -80.0, -92.0, 88.0, 100.0, 112.0):
+        for fy in (-184.0, -168.0, -152.0):
+            if place("Tree_Ginkgo" if fy > -168 else "Tree_Camphor", fx, fy, min_gap=5.2, s_rng=(0.95, 1.18)):
+                _add_mulch_mound(fx, fy, 1.75, 1.75, z_base=0.022, height=0.044, segs=12, check_flt=True)
+                for m_i in range(3):
+                    off_a = m_i * (2.0 * math.pi / 3.0) + rng.uniform(-0.30, 0.30)
+                    place("Hedge_Tuft_Green" if m_i % 2 == 0 else "Hedge_Tuft_Purple",
+                          fx + math.cos(off_a) * 1.12, fy + math.sin(off_a) * 1.12,
+                          mode="ground", min_gap=0.58, z=0.02, s_rng=(0.72, 0.92), z_scale_rng=(0.78, 0.98))
+
+    # 5c. Between teaching wings courtyard shade trees + north behind-dorm lawns (clean lawn — NO lone dot shrubs!)
+    wing_zones = (
+        ((60.0, 126.0),  (-80.0, -58.0),  10.0),  # Between 至善楼 (A1) & 立德楼 (A2)
+        ((44.0, 126.0),  (33.0,   54.0),  10.0),  # Between 立德楼 (A2) & 厚德楼 (A3)
+        ((-98.0, -30.0), (-102.0, -83.0), 10.0),  # Between 至真楼 (A6) & 明德楼 (A5)
+        ((-96.0, -26.0), (8.0,    32.0),  10.0),  # Between 明德楼 (A5) & 至美楼/报告厅
+        ((-155.0, 230.0), (236.0, 286.0), 12.5),  # North campus behind-dorm greenbelt
+    )
+    wk = 0
+    for (wx0, wx1), (wy0, wy1), wstep in wing_zones:
+        gx = wx0
+        while gx <= wx1:
+            gy = wy0
+            while gy <= wy1:
+                jx, jy = gx + rng.uniform(-2.0, 2.0), gy + rng.uniform(-2.0, 2.0)
+                if place(prom_trees[wk % 3], jx, jy, min_gap=5.6, s_rng=(0.92, 1.16)):
+                    # Groundcamphor/ginkgo trunks on subtle dark mulch ring + paired low groundcover skirt
+                    _add_mulch_mound(jx, jy, 1.60, 1.60, z_base=0.022, height=0.040, segs=10, check_flt=True)
+                    if -110.0 <= jx <= 130.0 and -110.0 <= jy <= 60.0:
+                        ba = rng.uniform(0.0, 2.0 * math.pi)
+                        for m_i in range(3):
+                            oa = ba + m_i * (2.0 * math.pi / 3.0) + rng.uniform(-0.25, 0.25)
+                            place("Hedge_Tuft_Green" if m_i != 1 else "Hedge_Tuft_Purple",
+                                  jx + math.cos(oa) * 0.98, jy + math.sin(oa) * 0.98,
+                                  mode="ground", min_gap=0.52, z=0.02, s_rng=(0.68, 0.88), z_scale_rng=(0.76, 0.94))
+                wk += 1
+                gy += wstep
+            gx += wstep
+
+    # Multi-shrub foundation clusters + dark mulch beds hugging building plinths (portico stairs kept wide open!)
+    portico_exclusions = (
+        (-44.4, -18.5),   # 明德楼 portico
+        (52.8,   2.5),    # 立德楼 portico
+        (78.0,   74.0),   # 厚德楼 portico
+        (103.5, -104.8),  # 至善楼 portico
+        (-52.0, -105.5),  # 至真楼 portico
+        (3.12,   15.72),  # 至美楼 entrance stairs
+        (4.0,    183.5),  # 百味轩 portico
+        (76.0,   207.5),  # 思味轩 portico
+    )
+    foundation_keys = ("至善", "立德", "厚德", "至美", "明德", "至真", "报告厅", "百味轩", "思味轩", "楚玉", "抱玉", "荆玉", "兰质", "兰蕙", "兰心", "宿舍")
+    for b_idx, b in enumerate(osm_data.get("campusBuildings", [])):
+        bnm = b.get("name", "")
+        if not any(k in bnm for k in foundation_keys):
+            continue
+        bpts = ensure_ccw(poly_osm_to_bl(b.get("points", [])))
+        if len(bpts) < 3:
+            continue
+        for s_idx, (bx, by, ux, uy) in enumerate(_resample(bpts + [bpts[0]], 6.4)):
+            nx, ny = uy, -ux  # outward normal of CCW polygon
+            dist = rng.uniform(1.16, 1.48)
+            cx_f, cy_f = bx + nx * dist, by + ny * dist
+            if any(math.hypot(cx_f - px, cy_f - py) < 11.2 for px, py in portico_exclusions):
+                continue
+            if flt.blocked(cx_f, cy_f, mode="shrub"):
+                continue
+            wall_ang = math.atan2(uy, ux)
+            _add_mulch_mound(cx_f, cy_f, 1.85, 0.72, z_base=0.022, height=0.042, rot_z=wall_ang, segs=12, check_flt=True)
+            cluster_order = (
+                ("Shrub_Boxwood", "Purple_Shrub", "Shrub_Boxwood")
+                if (b_idx + s_idx) % 2 == 0 else
+                ("Purple_Shrub", "Topiary_Sphere", "Purple_Shrub")
+            )
+            for c_i, t_off in enumerate((-0.92, 0.0, 0.92)):
+                sx_c = cx_f + ux * t_off + nx * (0.14 if c_i == 1 else -0.06)
+                sy_c = cy_f + uy * t_off + ny * (0.14 if c_i == 1 else -0.06)
+                place(cluster_order[c_i], sx_c, sy_c, mode="shrub", min_gap=0.68,
+                      s_rng=(0.76, 0.98) if c_i != 1 else (0.86, 1.06), z_scale_rng=(0.82, 1.04))
+
+    # Curved northern dormitory lawn islands with tight grounded trunk skirts & mulch collars
+    dorm_arcs = (
+        ((-108.0, 138.0), (-82.0, 142.0), (-56.0, 147.0), (-30.0, 147.0), (-6.0, 145.0)),   # Male dorms south courtyard
+        ((24.0, 162.0), (50.0, 168.0), (76.0, 173.0), (98.0, 180.0)),                       # Central canteen lawn curve
+        ((122.0, 140.0), (144.0, 145.0), (166.0, 149.0), (176.0, 162.0)),                   # Female dorms inner curve
+        ((148.0, 214.0), (172.0, 221.0), (198.0, 224.0), (222.0, 221.0)),                   # North-east dorm lawn arc
+    )
+    dorm_sp = ("Tree_Camphor", "Tree_Ginkgo", "Tree_Sakura", "Tree_Magnolia")
+    for a_idx, arc in enumerate(dorm_arcs):
+        for p_idx, (dx, dy) in enumerate(arc):
+            if place(dorm_sp[(a_idx + p_idx) % 4], dx, dy, mode="tree", min_gap=6.0, s_rng=(0.90, 1.14)):
+                _add_mulch_mound(dx, dy, 1.75, 1.75, z_base=0.022, height=0.044, segs=12, check_flt=True)
+                for k, ang_off in enumerate((0.4, 2.5, 4.6)):
+                    shx, shy = dx + math.cos(ang_off) * 1.28, dy + math.sin(ang_off) * 1.28
+                    place("Hedge_Tuft_Green" if (p_idx + k) % 2 == 0 else "Purple_Shrub",
+                          shx, shy, mode="shrub", min_gap=0.72, s_rng=(0.74, 0.94), z_scale_rng=(0.78, 0.96))
+
+    # 6. Tulip_Patch instances along Mingde/Lide porticos & Shuiyunshu (South Gate stone forecourt clear)
     for bx, by in (
-        [(x, y) for x in (-10.0, -4.0, 2.0, 8.0, 14.5, 48.0, 54.0, 60.0, 66.0, 72.0) for y in (-188.0, -176.0, -164.0)]
-        + [(-30.0, -56.0 + k * 4.0) for k in range(12)]
+        [(-30.0, -56.0 + k * 4.0) for k in range(12)]
         + [(42.0, -44.0 + k * 4.0) for k in range(12)]
         + [(-452.0 - k * 2.8, -100.5) for k in range(17)]
         + [(-452.0 - k * 2.8, -124.5) for k in range(17)]
@@ -675,50 +1286,66 @@ def build_foliage(osm_data, mats):
         place("Tulip_Patch", bx + rng.uniform(-0.5, 0.5), by + rng.uniform(-0.5, 0.5),
               mode="ground", min_gap=1.55, z=0.03, s_rng=(0.88, 1.20))
 
-    # 7. ~1,100 Grass_Tuft instances concentrated along all foreground lawns & curb edges
-    for inner in flt.zhishan_inners:
-        xs, ys = [p[0] for p in inner], [p[1] for p in inner]
-        for _ in range(45):
-            gx, gy = rng.uniform(min(xs), max(xs)), rng.uniform(min(ys), max(ys))
-            if _point_in_poly(gx, gy, inner):
-                place("Grass_Tuft", gx, gy, mode="ground", min_gap=1.25, z=0.16, s_rng=(0.75, 1.35))
+    # 7. Neat edge-hugging Grass_Tuft clusters (zero confetti specks on bare open lawns!)
+    # 7a. Tree trunk base collars (2-3 low tufts snugly hugging ~1/3 of placed trees)
+    for t_idx, (tx, ty) in enumerate(list(placed["tree"])):
+        if t_idx % 3 != 0:
+            continue
+        n_cl = 2 if (t_idx % 6) else 3
+        for c_i in range(n_cl):
+            ang = c_i * (2.0 * math.pi / n_cl) + rng.uniform(-0.45, 0.45)
+            rad = rng.uniform(0.45, 0.90)
+            place("Grass_Tuft", tx + math.cos(ang) * rad, ty + math.sin(ang) * rad,
+                  mode="ground", min_gap=0.58, z=0.025, s_rng=(0.72, 1.02))
 
-    grass_zones = [
-        ((-15.0, 75.0),   (-195.0, -140.0), 260, 1.35, 0.025),  # South Gate & Open Book lawns
-        ((-45.0, 85.0),   (-125.0, -20.0),  200, 1.55, 0.025),  # Zhishan bordering lawns
-        ((-248.0, -110.0), (-120.0, -40.0), 220, 1.65, 0.025),  # 银杏路 / 西门 roadside verges
-        ((-530.0, -345.0), (-155.0, -70.0), 340, 1.55, 0.032),  # Shuiyunshu courtyard & mirror pool lawn
-    ]
-    for (x0, x1), (y0, y1), target_n, gap, gz in grass_zones:
-        added, tries = 0, 0
-        while added < target_n and tries < target_n * 5:
-            tries += 1
-            gx, gy = rng.uniform(x0, x1), rng.uniform(y0, y1)
-            if gz > 0.03 and sys_area and not _point_in_poly(gx, gy, sys_area):
-                continue
-            if place("Grass_Tuft", gx, gy, mode="ground", min_gap=gap, z=gz, s_rng=(0.75, 1.45)):
-                added += 1
+    # 7b. Granite curb edges along primary named campus avenues
+    for r in osm_data.get("campusRoads", []):
+        nm = r.get("name", "")
+        if not any(k in nm for k in ("迎宾", "香樟", "玉兰", "银杏", "樱花")):
+            continue
+        gr = 3.55 if any(k in nm for k in ("迎宾", "香樟", "玉兰", "银杏")) else 3.05
+        for rx, ry, ux, uy in _resample(poly_osm_to_bl(r.get("points", [])), 4.6):
+            nx, ny = -uy, ux
+            for sgn in (-1.0, 1.0):
+                off = gr + rng.uniform(0.28, 0.56)
+                place("Grass_Tuft", rx + nx * sgn * off, ry + ny * sgn * off,
+                      mode="ground", min_gap=1.25, z=0.025, s_rng=(0.74, 1.06))
 
-    # Lake bank grass tufts around 学海 & southwest lake
+    # 7c. Lakeside bank edges around 学海, southwest lake & Shuiyunshu mirror pool
     for w in osm_data.get("water", []):
         if w.get("id") not in (789820672, 1123911270):
             continue
         pts = ensure_ccw(poly_osm_to_bl(w.get("points", [])))
-        for x, y, ux, uy in _resample(pts + [pts[0]], 1.8):
+        for x, y, ux, uy in _resample(pts + [pts[0]], 1.7):
             nx, ny = uy, -ux
-            for d_out in (1.2, 2.2):
-                place("Grass_Tuft", x + nx * d_out + rng.uniform(-0.3, 0.3),
-                      y + ny * d_out + rng.uniform(-0.3, 0.3), mode="ground", min_gap=1.35, z=0.03, s_rng=(0.80, 1.45))
+            for d_out in (0.95, 1.65):
+                place("Grass_Tuft", x + nx * d_out + rng.uniform(-0.22, 0.22),
+                      y + ny * d_out + rng.uniform(-0.22, 0.22),
+                      mode="ground", min_gap=1.05, z=0.03, s_rng=(0.76, 1.12))
+    for mp_x in range(-494, -450, 3):
+        for mp_y in (-101.5, -123.8):
+            place("Grass_Tuft", float(mp_x) + rng.uniform(-0.4, 0.4), mp_y + rng.uniform(-0.3, 0.3),
+                  mode="ground", min_gap=1.10, z=0.03, s_rng=(0.72, 1.04))
+
+    mulch_faces = len(bm_mulch.faces)
+    if mulch_faces > 0:
+        bmesh.ops.recalc_face_normals(bm_mulch, faces=bm_mulch.faces)
+        finish_bmesh_object(bm_mulch, "Garden_Mulch_Beds", [mulch_mat], col)
+    else:
+        bm_mulch.free()
 
     total_trees = sum(counts[k] for k in ("Tree_Camphor", "Tree_Ginkgo", "Tree_Sakura", "Tree_Magnolia", "Tree_Willow"))
-    total_shrubs = counts["Shrub_Boxwood"] + counts["Ornamental_Bush"]
+    total_shrubs = sum(counts[k] for k in ("Shrub_Boxwood", "Ornamental_Bush", "Topiary_Sphere", "Purple_Shrub"))
+    total_hedge_tufts = counts["Hedge_Tuft_Green"] + counts["Hedge_Tuft_Purple"]
     return {
         "collection": col.name,
         "trees": total_trees,
         "shrubs": total_shrubs,
+        "hedge_tufts": total_hedge_tufts,
         "grass_tufts": counts["Grass_Tuft"],
         "tulips": counts["Tulip_Patch"],
         "reeds": counts["Lakeside_Reed"],
         "fallen_leaves": counts["Fallen_Ginkgo"] + counts["Fallen_Sakura"],
+        "mulch_faces": mulch_faces,
         "counts": counts,
     }
