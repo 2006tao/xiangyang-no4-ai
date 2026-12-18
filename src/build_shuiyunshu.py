@@ -80,6 +80,7 @@ def _build_main_east_gate(mats, col):
         mats["bronze_metal"], mats["granite_warm"], mats["stone_base_tan"],
         mats["red_brick"], mats["gold_metal"], mats["arch_glass"],
         mats["dark_interior"], mats["lamp_warm"], mats["lawn_grass"], mats["paver_dark"],
+        mats["warm_interior_lit"],
     ]
 
     def box(lx, ly, cz, sx, sy, sz, mi, rz_off=0.0):
@@ -106,11 +107,15 @@ def _build_main_east_gate(mats, col):
         box(-0.3, sgn * 1.86, 2.15, 1.72, 0.04, 1.52, 5)
         box(-0.3, sgn * 1.78, 2.15, 1.68, 0.04, 1.48, 6)
     for x_face in (1.20, -2.00):
-        box(x_face, 0.0, 1.55, 0.10, 1.75, 2.25, 0)
-        box(x_face - (0.04 if x_face > 0 else -0.04), 0.0, 1.55, 0.04, 1.55, 2.10, 5)
-        box(x_face - (0.10 if x_face > 0 else -0.10), 0.0, 1.55, 0.04, 1.50, 2.05, 6)
-    # Bronze mounting frame on east face of guardhouse for gate plaque
+        box(x_face, 0.0, 1.55, 0.12, 1.95, 2.25, 0)
+        box(x_face + (0.04 if x_face > 0 else -0.04), 0.0, 1.55, 0.06, 0.07, 2.15, 0)
+        box(x_face + (0.04 if x_face > 0 else -0.04), 0.0, 1.85, 0.06, 1.85, 0.06, 0)
+        box(x_face - (0.04 if x_face > 0 else -0.04), 0.0, 1.55, 0.04, 1.75, 2.10, 5)
+        box(x_face - (0.12 if x_face > 0 else -0.12), 0.0, 1.55, 0.04, 1.65, 2.00, 10)
+    # Bronze mounting frame on east face of guardhouse for gate plaque + low decorative stone planter
     box(1.22, 0.0, 3.85, 0.08, 3.05, 0.72, 0)
+    box(1.75, 0.0, 0.24, 0.72, 2.65, 0.48, 2)
+    box(1.75, 0.0, 0.50, 0.56, 2.45, 0.10, 8)
 
     # Flanking red-brick / terracotta side piers & outer wing walls (matching step_82_shot_3.png)
     for sgn in (-1.0, 1.0):

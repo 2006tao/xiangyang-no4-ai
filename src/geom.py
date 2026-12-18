@@ -169,20 +169,18 @@ def create_image_quad(name, cx, cy, cz, width, height, rot_z, mat, col, double_s
     uv_layer = bm.loops.layers.uv.new("UVMap")
     hw, hh = width * 0.5, height * 0.5
     m = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(rot_z, 4, "Z")
-    def _add_side(sign_y, flip_u):
-        coords = [(-hw, sign_y, -hh), (hw, sign_y, -hh), (hw, sign_y, hh), (-hw, sign_y, hh)]
-        if sign_y > 0:
-            coords = list(reversed(coords))
+    def _add_side(sign_y):
+        if sign_y < 0:
+            coords = [(-hw, sign_y, -hh), (hw, sign_y, -hh), (hw, sign_y, hh), (-hw, sign_y, hh)]
+        else:
+            coords = [(hw, sign_y, -hh), (-hw, sign_y, -hh), (-hw, sign_y, hh), (hw, sign_y, hh)]
         vs = [bm.verts.new(m @ Vector(c)) for c in coords]
         f = bm.faces.new(vs)
-        uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
-        if flip_u:
-            uvs = [(1, 0), (0, 0), (0, 1), (1, 1)]
-        for loop, uv in zip(f.loops, uvs):
+        for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
             loop[uv_layer].uv = uv
-    _add_side(-0.015, False)
+    _add_side(-0.015)
     if double_sided:
-        _add_side(0.015, True)
+        _add_side(0.015)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -396,9 +394,10 @@ def build_detailed_building(
                     add_box(bm, bx - nx * 0.22, by - ny * 0.22, zc, 0.07, 0.10, win_h, mat_idx=3, rot_z=ang)
                     add_box(bm, bx - nx * 0.22, by - ny * 0.22, z0 + win_h * 0.72, win_w, 0.08, 0.06, mat_idx=3, rot_z=ang)
 
-                    # Selective warm lit interior panel behind glass (realistic lived-in glow!)
-                    if rng.random() < 0.26:
-                        add_box(bm, bx - nx * 0.36, by - ny * 0.36, zc, win_w * 0.86, 0.05, win_h * 0.82, mat_idx=7, rot_z=ang)
+                    # Selective warm lit interior panel cleanly behind glass (realistic lived-in glow!)
+                    lit_p = 0.34 if style == "shuiyunshu" else 0.24
+                    if rng.random() < lit_p:
+                        add_box(bm, bx - nx * 0.31, by - ny * 0.31, zc, win_w * 0.88, 0.04, win_h * 0.84, mat_idx=7, rot_z=ang)
 
                     # Real 3D Balcony guardrail on dorms & Shuiyunshu residential towers
                     if balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):

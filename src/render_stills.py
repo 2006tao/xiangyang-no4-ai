@@ -70,13 +70,20 @@ def main():
         if preset != active_preset:
             setup_world_lighting(scene, preset=preset)
             active_preset = preset
-            # Slight interior exposure bump for classroom
+            # Boost glowing warm home windows & streetlamps dramatically at blue hour
+            is_dusk = (preset == "dusk_bluehour")
+            for mname, day_e, dusk_e in (("warm_interior_lit", 3.2, 14.0), ("lamp_warm", 8.5, 20.0)):
+                mat = bpy.data.materials.get(mname)
+                if mat and mat.use_nodes:
+                    for nd in mat.node_tree.nodes:
+                        if nd.type == "BSDF_PRINCIPLED":
+                            nd.inputs["Emission Strength"].default_value = dusk_e if is_dusk else day_e
         if fname == "03_classroom_interior":
-            scene.view_settings.exposure = 0.25
+            scene.view_settings.exposure = 0.45
         elif preset == "dusk_bluehour":
-            scene.view_settings.exposure = -0.05
+            scene.view_settings.exposure = 0.05
         else:
-            scene.view_settings.exposure = -0.45
+            scene.view_settings.exposure = -0.35
 
         scene.camera = cam
         out_path = out_dir / f"{fname}.png"

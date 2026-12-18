@@ -113,11 +113,10 @@ def _ylp_ang():
 
 
 def _build_terrain_river_horizon(mats, col):
-    geom.create_ground_polygon("City_Base_Grass", [(-1800, -1600), (1800, -1600), (1800, 1800), (-1800, 1800)], -0.06, mats["lawn_grass"], col)
-    geom.create_ground_polygon("City_Concrete_Skirt", [(-950, -900), (950, -900), (950, 850), (-950, 850)], -0.03, mats["concrete_sidewalk"], col)
-    geom.create_ground_polygon("Han_River_Water", [(-2200, 780), (2200, 780), (2200, 1550), (-2200, 1550)], -0.40, mats["water_lake"], col)
+    geom.create_ground_polygon("City_Base_Grass", [(-2200, -1600), (2200, -1600), (2200, 1800), (-2200, 1800)], -0.06, mats["lawn_grass"], col)
+    geom.create_ground_polygon("Han_River_Water", [(-2200, 780), (2200, 780), (2200, 1550), (-2200, 1550)], -0.01, mats["water_lake"], col)
     for yb in (776.0, 1554.0):
-        geom.create_road_ribbon(f"Han_River_Bank_{int(yb)}", [(-2200, yb), (2200, yb)], 10.0, -0.25, mats["granite_grey"], col, thickness=0.45)
+        geom.create_road_ribbon(f"Han_River_Bank_{int(yb)}", [(-2200, yb), (2200, yb)], 10.0, 0.02, mats["granite_grey"], col, thickness=0.45)
 
     # 东津大桥 cable-stayed twin A-frame towers & deck at x=-220, y=1100
     bm_br = bmesh.new()
@@ -253,13 +252,8 @@ def _build_yuliangping_streetscape(mats, col):
         slen = math.hypot(_ylp_cx(y1) - _ylp_cx(y0), y1 - y0)
         geom.add_box(bm_mark, xm, ym, 0.14, slen, 1.8, 0.18, mat_idx=2, rot_z=ang)
         geom.add_box(bm_mark, xm, ym, 0.21, slen - 0.4, 1.4, 0.08, mat_idx=3, rot_z=ang)
-        # Median shrubs
-        for sy in range(int(y0) + 4, int(y1) - 3, 6):
-            sx = _ylp_cx(sy)
-            ret = bmesh.ops.create_icosphere(bm_mark, subdivisions=1, radius=0.52, matrix=Matrix.Translation((sx, sy, 0.52)))
-            for f in bm_mark.faces:
-                if all(v in set(ret["verts"]) for v in f.verts):
-                    f.material_index = 4
+        # Clipped architectural boxwood median hedge strip (clean modern boulevard look!)
+        geom.add_box(bm_mark, xm, ym, 0.52, max(1.0, slen - 1.4), 0.78, 0.56, mat_idx=4, rot_z=ang)
 
     # Yellow double centerline + white dashed lane lines
     ux, uy = math.cos(ang), math.sin(ang)

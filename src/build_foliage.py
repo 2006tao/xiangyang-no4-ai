@@ -36,14 +36,14 @@ def _ensure_leaf_magnolia(mats):
     nt.links.new(noise.outputs["Fac"], mix_f.inputs[2])
     cm = nt.nodes.new("ShaderNodeMix")
     cm.data_type = "RGBA"
-    cm.inputs["A"].default_value = (0.22, 0.38, 0.12, 1.0)
-    cm.inputs["B"].default_value = (0.95, 0.92, 0.86, 1.0)
-    nt.links.new(mix_f.outputs["Value"], cm.inputs["Factor"])
-    nt.links.new(cm.outputs["Result"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.46
-    bsdf.inputs["Specular IOR Level"].default_value = 0.42
+    cm.inputs[6].default_value = (0.14, 0.30, 0.08, 1.0)
+    cm.inputs[7].default_value = (0.96, 0.94, 0.89, 1.0)
+    nt.links.new(mix_f.outputs["Value"], cm.inputs[0])
+    nt.links.new(cm.outputs[2], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.48
+    bsdf.inputs["Specular IOR Level"].default_value = 0.30
     tr = nt.nodes.new("ShaderNodeBsdfTranslucent")
-    nt.links.new(cm.outputs["Result"], tr.inputs["Color"])
+    nt.links.new(cm.outputs[2], tr.inputs["Color"])
     mix_sh = nt.nodes.new("ShaderNodeMixShader")
     mix_sh.inputs["Fac"].default_value = 0.42
     nt.links.new(bsdf.outputs["BSDF"], mix_sh.inputs[1])
@@ -112,15 +112,15 @@ def _build_tree_mesh(name, species, bark_mat, leaf_mat, seed):
     bm = bmesh.new()
 
     if species == "camphor":
-        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 8.5, 2.9, 0.28, 5, 3.3, 0.72, 220
+        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 8.5, 2.9, 0.28, 5, 3.3, 0.72, 540
     elif species == "ginkgo":
-        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 9.0, 2.7, 0.24, 6, 2.1, 0.36, 200
+        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 9.0, 2.7, 0.24, 6, 2.2, 0.36, 500
     elif species == "sakura":
-        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 6.2, 1.8, 0.21, 5, 3.1, 0.92, 215
+        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 6.2, 1.8, 0.21, 5, 3.1, 0.92, 520
     elif species == "magnolia":
-        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 7.2, 2.3, 0.20, 5, 2.4, 0.52, 190
+        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 7.2, 2.3, 0.20, 5, 2.4, 0.52, 460
     else:  # willow
-        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 8.0, 2.7, 0.26, 5, 3.2, 0.78, 210
+        h, trunk_h, r_base, n_limbs, spread, pitch0, n_fronds = 8.0, 2.7, 0.26, 5, 3.2, 0.78, 480
 
     # Tapered curving trunk with flared root collar
     lean_x, lean_y = rng.uniform(-0.22, 0.22), rng.uniform(-0.22, 0.22)
@@ -198,8 +198,8 @@ def _build_tree_mesh(name, species, bark_mat, leaf_mat, seed):
             rot_m = (Matrix.Rotation(rng.uniform(0, 2.0 * math.pi), 3, "Z")
                      @ Matrix.Rotation(rng.uniform(-0.68, 0.68), 3, "X")
                      @ Matrix.Rotation(rng.uniform(-0.55, 0.55), 3, "Y"))
-            fscale = rng.uniform(0.62, 0.98) * (0.85 if species == "magnolia" else 1.0)
-            _add_leaf_frond(bm, pos, rot_m, sx=0.68 * fscale, sy=0.88 * fscale, fold=0.14, mat_idx=1, crossed=True)
+            fscale = rng.uniform(0.55, 0.95) * (0.88 if species == "magnolia" else 1.0)
+            _add_leaf_frond(bm, pos, rot_m, sx=0.32 * fscale, sy=0.42 * fscale, fold=0.14, mat_idx=1, crossed=True)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
@@ -210,7 +210,7 @@ def _build_tree_mesh(name, species, bark_mat, leaf_mat, seed):
     return me
 
 
-def _build_shrub_mesh(name, bark_mat, leaf_a, leaf_b=None, w=0.62, h=0.82, n_fronds=46, seed=99):
+def _build_shrub_mesh(name, bark_mat, leaf_a, leaf_b=None, w=0.62, h=0.82, n_fronds=135, seed=99):
     rng = random.Random(seed)
     bm = bmesh.new()
     for s in range(4):
@@ -222,12 +222,12 @@ def _build_shrub_mesh(name, bark_mat, leaf_a, leaf_b=None, w=0.62, h=0.82, n_fro
     for k in range(n_fronds):
         r = w * (rng.random() ** 0.5)
         ang = rng.uniform(0, 2.0 * math.pi)
-        z = rng.uniform(0.14, h)
+        z = rng.uniform(0.12, h)
         pos = Vector((math.cos(ang) * r * (1.0 - 0.35 * (z / h)), math.sin(ang) * r * (1.0 - 0.35 * (z / h)), z))
         rot_m = (Matrix.Rotation(rng.uniform(0, 2.0 * math.pi), 3, "Z")
                  @ Matrix.Rotation(rng.uniform(-0.75, 0.75), 3, "X"))
         mi = 2 if (leaf_b is not None and (z > h * 0.58 or k % 3 == 0)) else 1
-        _add_leaf_frond(bm, pos, rot_m, sx=rng.uniform(0.28, 0.42), sy=rng.uniform(0.36, 0.52), fold=0.14, mat_idx=mi, crossed=True)
+        _add_leaf_frond(bm, pos, rot_m, sx=rng.uniform(0.12, 0.19), sy=rng.uniform(0.16, 0.24), fold=0.14, mat_idx=mi, crossed=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)

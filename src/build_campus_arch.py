@@ -98,7 +98,7 @@ def _build_grounds_and_fence(osm_data, mats, col):
         step, ux, uy = elen / nb, (x2 - x1) / elen, (y2 - y1) / elen
         for b in range(nb):
             mx, my = x1 + ux * ((b + 0.5) * step), y1 + uy * ((b + 0.5) * step)
-            if math.hypot(mx - 26.4, my + 156.7) < 36.0 or math.hypot(mx + 227.4, my + 68.6) < 38.0:
+            if (-25.0 <= mx <= 88.0 and my < -130.0) or math.hypot(mx - 26.4, my + 156.7) < 42.0 or math.hypot(mx + 227.4, my + 68.6) < 42.0:
                 continue
             add_box(bm_f, mx, my, 0.28, step, 0.34, 0.56, 0, ang)
             add_box(bm_f, mx, my, 0.62, step, 0.06, 0.06, 1, ang)
@@ -162,11 +162,9 @@ def _build_south_gate(gate_b, mats, col):
         _lbox(bm, cx, cy, ang, sx, 0.0, 0.96, 3.0, 0.36, 1.56, 3)
     finish_bmesh_object(bm, "SouthGate_Main", mat_list, col)
 
-    for sign_y, r_off, suf in ((-4.81, 0.0, "S"), (4.81, math.pi, "N")):
+    for sign_y, r_off, suf in ((-4.82, 0.0, "S"), (4.82, math.pi, "N")):
         px, py = _l2w(cx, cy, ang, 0.0, sign_y)
         create_image_quad(f"SouthGate_Plaque_{suf}", px, py, 9.50, 16.0, 2.50, ang + r_off, mats["sign_south_gate_plaque"], col)
-        tx, ty = _l2w(cx, cy, ang, 0.0, sign_y + (-0.08 if sign_y < 0 else 0.08))
-        create_3d_text(f"SouthGate_GoldText_{suf}", "湖北襄阳四中", tx, ty, 9.52, 1.72, ang + r_off, mats["gold_metal"], col, extrude=0.08)
     bx, by = _l2w(cx, cy, ang, 0.0, -1.85)
     create_image_quad("SouthGate_Banner_Welcome", bx, by, 6.20, 18.6, 1.95, ang, mats["sign_banner_welcome"], col, double_sided=True)
 
@@ -323,27 +321,27 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
         add_box(bm, cx, cy, 11.2, 20.8, 0.14, 0.14, 2, math.pi * i / 12.0)
     finish_bmesh_object(bm, "Zhishan_Circular_Rotunda", [mats["granite_warm"], mats["arch_glass"], mats["dark_metal"]], col)
 
-    # 体育馆 T1 curved silver-grey roof + inner 游泳馆 blue skylight
+    # 体育馆 T1 curved silver-grey roof + inner 游泳馆 blue skylight (strictly aligned to gym footprint!)
     if r_gym:
         o_pts = poly_osm_to_bl(r_gym["outers"][0])
         build_detailed_building("Campus_Gym_T1", o_pts, 3, 4.5, mats, col, style="campus_teaching", seed=77, add_penthouse=False)
+        gcx, gcy = poly_center(o_pts)
         gang = _norm_ang(poly_longest_angle(o_pts))
         bm_g = bmesh.new()
         for k in range(10):
             s = (k - 4.5) / 4.5
-            add_box(bm_g, -165.0, -15.0 + s * 22.0, 13.7 + 3.2 * (1.0 - s * s), 52.0, 5.2, 0.45, 0, gang)
-        if r_gym.get("inners"):
-            icx, icy = poly_center(poly_osm_to_bl(r_gym["inners"][0]))
-            for k in range(6):
-                s = (k - 2.5) / 2.5
-                add_box(bm_g, icx + s * 11.0, icy, 13.8 + 1.8 * (1.0 - s * s), 4.6, 44.0, 0.35, 1, gang)
+            _lbox(bm_g, gcx, gcy, gang, 0.0, s * 22.0, 13.7 + 2.6 * (1.0 - s * s), 68.0, 5.0, 0.45, 0)
         finish_bmesh_object(bm_g, "Campus_Gym_T1_Roofs", [mats["steel_brushed"], mats["arch_glass"]], col)
 
 
 def _carve_and_build_classroom(mingde_obj, mats, col):
     bm_m = bmesh.new()
     bm_m.from_mesh(mingde_obj.data)
-    to_del = [f for f in bm_m.faces if -55.8 <= f.calc_center_median().x <= -41.0 and -37.2 <= f.calc_center_median().y <= -26.8 and 0.05 <= f.calc_center_median().z <= 3.90]
+    # Remove any outer Mingde building shell/core faces intersecting the walk-in classroom volume
+    to_del = [
+        f for f in bm_m.faces
+        if any(-58.0 <= v.co.x <= -39.0 and -39.5 <= v.co.y <= -22.0 and -0.1 <= v.co.z <= 4.35 for v in f.verts)
+    ]
     if to_del:
         bmesh.ops.delete(bm_m, geom=to_del, context="FACES")
     bm_m.to_mesh(mingde_obj.data)
@@ -351,7 +349,7 @@ def _carve_and_build_classroom(mingde_obj, mats, col):
 
     cx, cy, cz, ang = -50.0, -32.0, 0.25, 0.155
     bm = bmesh.new()
-    mat_list = [mats["paver_plaza"], mats["stucco_cream"], mats["wood_slat"], mats["dark_metal"], mats["arch_glass"], mats["lamp_warm"], mats["soccer_turf"]]
+    mat_list = [mats["paver_plaza"], mats["interior_plaster_white"], mats["classroom_desk_wood"], mats["dark_metal"], mats["arch_glass"], mats["lamp_warm"], mats["classroom_blackboard"]]
     _lbox(bm, cx, cy, ang, 0.0, 0.0, cz - 0.04, 10.0, 8.5, 0.08, 0)
     _lbox(bm, cx, cy, ang, 0.0, 0.0, cz + 3.70, 10.0, 8.5, 0.10, 1)
     _lbox(bm, cx, cy, ang, 0.0, 4.25, cz + 1.85, 10.0, 0.20, 3.70, 1)
