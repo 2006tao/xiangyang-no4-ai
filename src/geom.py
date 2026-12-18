@@ -72,20 +72,35 @@ def link_obj(obj, col):
     return obj
 
 
+_CUBE_COORDS = (
+    (-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, 0.5, -0.5),
+    (-0.5, -0.5,  0.5), (0.5, -0.5,  0.5), (0.5, 0.5,  0.5), (-0.5, 0.5,  0.5),
+)
+_CUBE_FACES = (
+    (0, 3, 2, 1), (4, 5, 6, 7),
+    (0, 1, 5, 4), (2, 3, 7, 6),
+    (1, 2, 6, 5), (3, 0, 4, 7),
+)
+
+
 def add_box(bm, cx, cy, cz, sx, sy, sz, mat_idx=0, rot_z=0.0):
-    m = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(rot_z, 4, "Z") @ Matrix.Diagonal((sx, sy, sz, 1.0))
-    ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m)
-    verts = set(ret["verts"])
-    for f in bm.faces:
-        if all(v in verts for v in f.verts):
-            f.material_index = mat_idx
-    return ret["verts"]
+    ca = math.cos(rot_z)
+    sa = math.sin(rot_z)
+    vs = []
+    for ox, oy, oz in _CUBE_COORDS:
+        lx, ly = ox * sx, oy * sy
+        vs.append(bm.verts.new((cx + lx * ca - ly * sa, cy + lx * sa + ly * ca, cz + oz * sz)))
+    for fidx in _CUBE_FACES:
+        f = bm.faces.new((vs[fidx[0]], vs[fidx[1]], vs[fidx[2]], vs[fidx[3]]))
+        f.material_index = mat_idx
+    return vs
 
 
-def finish_bmesh_object(bm, name, mats, col, bevel=0.0):
+def finish_bmesh_object(bm, name, mats, col, bevel=0.0, recalc_normals=True):
     if bevel > 0.0:
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1, affect="EDGES", clamp_overlap=True)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if recalc_normals and len(bm.faces) < 3000:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
