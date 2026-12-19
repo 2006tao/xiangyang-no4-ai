@@ -1290,8 +1290,6 @@ def _build_colonnades_plaques_banners(osm_data, mats, col):
         ("Houde", 78.0, 74.0, 0.130, "厚德楼", True, 5.2, 1.15, "sign_plaque_houde_red"),
         ("Zhishan", 103.5, -104.8, 0.147, "至善楼", True, 5.2, 1.15, "sign_plaque_zhishan_red"),
         ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至真楼", True, 5.2, 1.15, None),
-        ("Baiweixuan", 4.0, 183.5, 0.148, "百味轩", True, 4.8, 1.10, None),
-        ("Siweixuan", 76.0, 207.5, 0.148, "思味轩", True, 4.8, 1.10, None),
         ("Gymnasium", -134.8, -15.0, math.pi * 0.5 + 0.150, "襄阳四中体育馆", False, 10.5, 1.35, None),
     ]
     for lname, x, y, r_z, txt, has_c, pz, tsz, red_sign in landmarks:
@@ -1752,7 +1750,7 @@ def build_campus_arch(osm_data, mats):
     _build_grounds_and_fence(osm_data, mats, col)
     _build_crest_flag_westgate(mats, col)
 
-    hero_ids = {789820714, 789820715, 789820655, 1123911267, 1124148393}
+    hero_ids = {789820714, 789820715, 789820655, 1123911267, 1124148393, 823115634, 823115635}
     dorm_kw = ("玉楼", "兰", "宿舍")
     teach_kw = ("明德楼", "立德楼", "厚德楼", "至善楼", "至真楼", "至美楼", "报告厅", "百味轩", "思味轩")
 

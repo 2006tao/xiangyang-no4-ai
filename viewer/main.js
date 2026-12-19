@@ -238,16 +238,32 @@ class CampusWalkthrough {
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyDome);
 
-    this.scene.fog = new THREE.FogExp2(0xd7e7f7, 0.00145);
+    this.scene.fog = new THREE.FogExp2(0xd7e7f7, 0.00115);
 
-    this.hemiLight = new THREE.HemisphereLight(0xd9ebff, 0x6b7058, 1.05);
+    this.hemiLight = new THREE.HemisphereLight(0xd9ebff, 0x6b7058, 1.15);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff3dc, 2.65);
+    this.sunLight = new THREE.DirectionalLight(0xfff3dc, 2.75);
     this.sunLight.position.set(140, 195, 110);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(4096, 4096);
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.04;
     this.sunLight.shadow.camera.near = 20;
+
+    // Generate lightweight procedural sky environment map via PMREM for authentic WebGL reflections & bounce!
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+      const envDome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), skyMat);
+      envScene.add(envDome);
+      const envRT = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = envRT.texture;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.78;
+      pmrem.dispose();
+    } catch {
+      // non-fatal on software WebGL
+    }
     this.sunLight.shadow.camera.far = 620;
     const d = 145;
     this.sunLight.shadow.camera.left = -d;
@@ -421,18 +437,29 @@ class CampusWalkthrough {
   }
 
   _prepGltfScene(root) {
+    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const isHuge = obj.geometry?.boundingSphere?.radius > 220;
-      obj.castShadow = !isHuge && !/grass|ground|road|lawn|water|sky|cloud/i.test(obj.name || '');
+      obj.castShadow = !isHuge && !/grass|ground|road|lawn|water|sky|cloud|plaza|sidewalk/i.test(obj.name || '');
       obj.receiveShadow = true;
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
-          if (m.map) m.map.anisotropy = 4;
-          if (/leaf|foliage|branch/i.test(m.name || '') && m.alphaTest === 0 && m.transparent) {
-            m.alphaTest = 0.35;
+          [m.map, m.normalMap, m.roughnessMap].forEach((tx) => {
+            if (tx) {
+              tx.anisotropy = maxAniso;
+              tx.needsUpdate = true;
+            }
+          });
+          if (/spray_|leaf|foliage|branch/i.test(m.name || '')) {
+            if (m.map) {
+              m.alphaTest = 0.36;
+              m.transparent = false;
+            }
             m.side = THREE.DoubleSide;
+            m.roughness = 0.68;
+            m.needsUpdate = true;
           }
         });
       }
@@ -472,7 +499,7 @@ class CampusWalkthrough {
       );
       if (!arr.length) return;
 
-      this.teleports = arr.slice(0, 9).map((pt, i) => {
+      this.teleports = arr.slice(0, 10).map((pt, i) => {
         const rawPos = pt.pos || pt.position || pt.location || [0, 0, 0];
         const rawLook = pt.lookAt || pt.target || null;
         const coordIsBl = pt.zUp === true || String(pt.coordSystem || '').toLowerCase().includes('blender') || isBlender;

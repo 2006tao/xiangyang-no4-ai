@@ -34,6 +34,7 @@ from build_city_roads import build_city_roads
 from build_foliage import build_foliage
 from build_atrium import build_zhimei_atrium
 from build_classroom import build_classroom
+from build_canteens import build_canteens
 from build_winter import apply_winter_season
 
 
@@ -71,13 +72,14 @@ def create_aimed_camera(name, loc, target, lens_mm, col, fstop=5.6):
     return cam_obj
 
 
-def _write_teleport_json(s_cls, s_atr):
+def _write_teleport_json(s_cls, s_atr, s_cnt=None):
     export_dir = ROOT / "export"
     export_dir.mkdir(parents=True, exist_ok=True)
     cls_tp = (s_cls.get("teleports") or {}).get("classroom") or {"name": "明德楼2F·高三(29)班教室", "pos": [-56.0, -71.5, 5.8], "yaw": 0.15}
     off_tp = (s_cls.get("teleports") or {}).get("office") or {"name": "明德楼2F·教师办公室", "pos": [-66.0, -73.0, 5.8], "yaw": 0.15}
     lab_tp = (s_cls.get("teleports") or {}).get("lab") or {"name": "厚德楼2F·理化实验室", "pos": [95.0, 62.0, 5.8], "yaw": 0.15}
     atr_tp = (s_atr or {}).get("teleport") or {"name": "至美楼中庭图书馆", "pos": [2.84, 17.55, 2.84], "yaw": 1.72}
+    cnt_tp = (s_cnt or {}).get("teleport") or {"name": "百味轩(一食堂)", "pos": [27.3, 204.1, 2.18], "yaw": 1.72}
 
     # Shift Mingde corridor spawn just outside hero classroom doorway
     cor_pos = [round(cls_tp["pos"][0] + 1.5, 2), round(cls_tp["pos"][1] - 4.4, 2), cls_tp["pos"][2]]
@@ -90,8 +92,9 @@ def _write_teleport_json(s_cls, s_atr):
         {"key": "5", "name": off_tp["name"], "pos": off_tp["pos"], "yaw": off_tp["yaw"], "zUp": True},
         {"key": "6", "name": lab_tp["name"], "pos": lab_tp["pos"], "yaw": lab_tp["yaw"], "zUp": True},
         {"key": "7", "name": atr_tp["name"], "pos": atr_tp["pos"], "yaw": atr_tp["yaw"], "zUp": True},
-        {"key": "8", "name": "学海·劝学长廊", "pos": [22.0, 52.0, 1.75], "yaw": 1.25, "zUp": True},
-        {"key": "9", "name": "冠通·水云墅三期", "pos": [-305.0, -114.0, 1.75], "yaw": 3.25, "zUp": True},
+        {"key": "8", "name": cnt_tp["name"], "pos": cnt_tp["pos"], "yaw": cnt_tp["yaw"], "zUp": True},
+        {"key": "9", "name": "学海·劝学长廊", "pos": [22.0, 52.0, 1.75], "yaw": 1.25, "zUp": True},
+        {"key": "0", "name": "冠通·水云墅三期", "pos": [-305.0, -114.0, 1.75], "yaw": 3.25, "zUp": True},
     ]
     payload = {
         "coordSystem": "blender_z_up",
@@ -127,7 +130,10 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     s_grounds = build_campus_grounds(osm_data, mats)
     print(f"[Assemble] Campus_Grounds: {s_grounds}", flush=True)
 
-    # Build enterable interiors AFTER Campus_Arch so portals carve cleanly!
+    # Build bespoke landmark canteens & enterable interiors AFTER Campus_Arch so portals carve cleanly!
+    s_cnt = build_canteens(osm_data, mats)
+    print(f"[Assemble] Campus_Canteens: {s_cnt}", flush=True)
+
     s_atr = build_zhimei_atrium(osm_data, mats)
     print(f"[Assemble] Zhimei_Grand_Atrium: {s_atr}", flush=True)
 
@@ -160,7 +166,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
         setup_weather(scene, preset="winter_snow")
         print(f"[Assemble] Winter_Snow_Season: {s_win}", flush=True)
 
-    _write_teleport_json(s_cls, s_atr)
+    _write_teleport_json(s_cls, s_atr, s_cnt)
 
     unique_meshes = set()
     unique_polys = 0

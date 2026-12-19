@@ -1057,8 +1057,9 @@ def _build_roads_and_props(osm_data, mats, col):
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 6.8, 0.06, mats["asphalt_worn"], 3.52, 0.12, "CampusRoad"
             clear_margin = 0.0  # tuck asphalt (z=0.06) cleanly flush to r=25.4m under z=0.085 plaza stone
         elif "樱花路" in name:
-            road_w, road_z, road_mat, curb_hw, curb_z, prefix = 5.4, 0.068, mats["concrete_sidewalk"], 2.82, 0.12, "CampusRoad"
-            clear_margin = curb_hw + 0.20
+            # Official campus map 培英路 (S-curve avenue behind 学海 & 厚德楼): full curbed dark asphalt + lane markings!
+            road_w, road_z, road_mat, curb_hw, curb_z, prefix = 6.6, 0.060, mats["asphalt_worn"], 3.42, 0.12, "CampusRoad"
+            clear_margin, is_major, has_dash, has_edge, add_lamps = curb_hw + 0.20, True, True, True, True
         elif hw == "service":
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 4.6, 0.058, mats["asphalt_worn"], 0.0, 0.0, "CampusRoad"
             clear_margin = 0.0
@@ -1087,7 +1088,8 @@ def _build_roads_and_props(osm_data, mats, col):
                 if "银杏路" in name:
                     yinxing_runs.append(pts)
 
-    # Stage-2 restored continuous loops: East Rotunda Loop, East Gate Link, and West Parking Loop
+    # Official 《襄阳四中校园平面图》 complete continuous campus road ring:
+    # 迎宾路 loops + 聚智路北段 + 沐阳路(北环直通百味轩/思味轩) + 拓末路/东环北段 + 食堂前大道!
     extra_loops = (
         (
             "CampusRoad_EastRotundaLoop",
@@ -1110,6 +1112,42 @@ def _build_roads_and_props(osm_data, mats, col):
             ], iters=2),
             5.0, 0.0590, 2.64, 0.115, True, False, True,
         ),
+        # 聚智路北段 (continuous west ring road past 荆玉楼, 楚玉楼, 悟道楼 up to 沐阳路!)
+        (
+            "CampusRoad_JuzhiNorth",
+            _smooth_polyline([
+                (-125.4, 58.9), (-132.0, 92.0), (-138.8, 134.0),
+                (-145.8, 180.0), (-151.5, 222.0), (-153.5, 236.0),
+            ], iters=1),
+            6.8, 0.060, 3.52, 0.12, True, True, True,
+        ),
+        # 沐阳路 (complete north perimeter avenue past 悟道楼, 百味轩一食堂, 思味轩二食堂, 传道楼, 问道楼!)
+        (
+            "CampusRoad_MuyangNorth",
+            _smooth_polyline([
+                (-153.5, 236.0), (-110.0, 242.5), (-48.0, 251.5),
+                (18.0, 261.2), (76.0, 269.6), (145.0, 279.6),
+                (205.0, 288.0), (246.0, 293.0),
+            ], iters=1),
+            7.2, 0.060, 3.72, 0.12, True, True, True,
+        ),
+        # 拓末路 + 东北环路 (east loop past 兰心楼 / 兰蕙楼 / 排球场 connecting 畅新路 -> 沐阳路!)
+        (
+            "CampusRoad_TuomoEastNorth",
+            _smooth_polyline([
+                (166.9, 70.4), (208.0, 76.5), (252.0, 84.0),
+                (260.0, 102.0), (255.0, 165.0), (250.0, 235.0), (246.0, 293.0),
+            ], iters=2),
+            6.6, 0.060, 3.42, 0.12, True, True, True,
+        ),
+        # 食堂南侧迎宾大道 (connecting 培英路/梦想大道 directly across the front plazas of 百味轩 & 思味轩!)
+        (
+            "CampusRoad_CanteenFrontAve",
+            _smooth_polyline([
+                (-12.0, 168.0), (22.0, 173.5), (62.0, 180.0), (104.0, 187.5),
+            ], iters=1),
+            6.2, 0.0595, 3.22, 0.12, True, True, True,
+        ),
     )
     for l_name, l_pts, l_w, l_z, l_chw, l_cz, l_dash, l_edge, l_lamp in extra_loops:
         create_road_ribbon(l_name, l_pts, l_w, l_z, mats["asphalt_worn"], col)
@@ -1117,6 +1155,43 @@ def _build_roads_and_props(osm_data, mats, col):
         if l_w >= 5.5:
             major_runs.append(l_pts)
         road_count += 1
+
+    # Add crisp 2.2m flanking granite sidewalks along all major curbed campus roads!
+    bm_sw = bmesh.new()
+    for r_idx, (pts, road_w, curb_hw, curb_z, is_major, _, _, _) in enumerate(road_specs):
+        if not is_major or curb_hw <= 0.0:
+            continue
+        sw_off = curb_hw + 1.15
+        for i in range(len(pts) - 1):
+            x1, y1 = pts[i]
+            x2, y2 = pts[i + 1]
+            dx, dy = x2 - x1, y2 - y1
+            elen = math.hypot(dx, dy)
+            if elen < 0.4:
+                continue
+            ang = math.atan2(dy, dx)
+            nx, ny = -dy / elen, dx / elen
+            mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+            for sgn in (-1.0, 1.0):
+                sx_p, sy_p = mx + nx * sw_off * sgn, my + ny * sw_off * sgn
+                if not _in_plaza_stone_foot(sx_p, sy_p, margin=0.8):
+                    add_box(bm_sw, sx_p, sy_p, 0.068, elen + 0.15, 2.05, 0.056, mat_idx=0, rot_z=ang)
+    finish_bmesh_object(bm_sw, "Campus_Road_Sidewalks", [mats["concrete_sidewalk"]], col)
+
+    # Extra official-map intersection zebra crosswalks (西门创举路, 培英路, 食堂前, 沐阳路)
+    for cw_x, cw_y, cw_ang, cw_w in (
+        (-112.0, -52.8, 0.15, 6.4),   # 创举路 × 聚智路
+        (-124.5,  58.5, 0.15, 6.4),   # 培英路 × 聚智路
+        (165.0,   68.5, 1.72, 6.4),   # 畅新路 × 拓末路
+        (25.0,   174.0, 0.16, 6.0),   # 百味轩（一食堂）正门前
+        (64.5,   180.5, 0.16, 6.0),   # 思味轩（二食堂）正门前
+        (42.0,   264.8, 0.15, 6.8),   # 沐阳路食堂北门
+    ):
+        for s_k in range(-4, 5):
+            off_s = s_k * 0.65
+            sx = cw_x - math.sin(cw_ang) * off_s
+            sy = cw_y + math.cos(cw_ang) * off_s
+            add_box(bm_marks, sx, sy, 0.076, 2.8, 0.34, 0.016, mat_idx=0, rot_z=cw_ang)
 
     # Emit crisp dashed white centerlines, edge lines & junction-aware raised granite curbs across all roads
     all_curb_blockers = [(idx, pts, rw * 0.5 - 0.10) for idx, (pts, rw, chw, _, _, _, _, _) in enumerate(road_specs) if chw > 0.0]

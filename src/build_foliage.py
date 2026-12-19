@@ -156,7 +156,8 @@ def _build_tree_mesh(name, species, bark_mat, spray_mat, seed, whitewash_mat=Non
         tip_anchors.append((crown_top, 1.60))
 
     z_mul = 0.62 if species == "sakura" else (1.12 if species == "ginkgo" else 0.82)
-    for k in range(n_cards):
+    n_cards_full = int(n_cards * 1.35)
+    for k in range(n_cards_full):
         anchor, rad = tip_anchors[k % len(tip_anchors)]
         u = rng.random() ** 0.55
         theta = rng.uniform(0.0, 2.0 * math.pi)
@@ -175,8 +176,8 @@ def _build_tree_mesh(name, species, bark_mat, spray_mat, seed, whitewash_mat=Non
         _add_uv_spray_card(bm, uv_layer, pos, rot_m, rng.uniform(*sx_rng), rng.uniform(*sy_rng), mat_idx=1, crossed=True)
 
     if species == "willow":
-        # 45 cascading vertical crossed UV-mapped spray_willow drapes hanging around the arching crown
-        for k in range(45):
+        # 52 cascading vertical crossed UV-mapped spray_willow drapes hanging around the arching crown
+        for k in range(52):
             anchor, rad = tip_anchors[k % len(tip_anchors)]
             ang = rng.uniform(0.0, 2.0 * math.pi)
             r_off = rng.uniform(0.35, rad * 1.15)
@@ -187,7 +188,7 @@ def _build_tree_mesh(name, species, bark_mat, spray_mat, seed, whitewash_mat=Non
             rot_m = (Matrix.Rotation(rng.uniform(0.0, 2.0 * math.pi), 3, "Z")
                      @ Matrix.Rotation(rng.uniform(-0.12, 0.12), 3, "X")
                      @ Matrix.Rotation(rng.uniform(-0.12, 0.12), 3, "Y"))
-            _add_uv_spray_card(bm, uv_layer, center, rot_m, 0.75, sy, mat_idx=1, crossed=True, cup=0.05)
+            _add_uv_spray_card(bm, uv_layer, center, rot_m, 0.78, sy, mat_idx=1, crossed=True, cup=0.05)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name)
@@ -197,6 +198,29 @@ def _build_tree_mesh(name, species, bark_mat, spray_mat, seed, whitewash_mat=Non
     me.materials.append(spray_mat)
     if whitewash_mat is not None:
         me.materials.append(whitewash_mat)
+
+    # Apply spherical-outward custom vertex normals on leaf cards (mat_idx == 1) so sunlight wraps
+    # naturally across the entire crown in BOTH Cycles & WebGL (Tsinghua tree quality — zero black cards!)
+    crown_c = Vector((lean_x * 0.6, lean_y * 0.6, trunk_h + (h - trunk_h) * 0.38))
+    loop_normals = []
+    verts = me.vertices
+    for poly in me.polygons:
+        is_leaf = (poly.material_index == 1)
+        for li in poly.loop_indices:
+            v = verts[me.loops[li].vertex_index]
+            if is_leaf:
+                d = v.co - crown_c
+                d.z += 0.65  # slight upward sky bias for luminous sunlit foliage
+                if d.length > 1e-4:
+                    loop_normals.append(d.normalized())
+                else:
+                    loop_normals.append(Vector((0.0, 0.0, 1.0)))
+            else:
+                loop_normals.append(v.normal)
+    try:
+        me.normals_split_custom_set(loop_normals)
+    except Exception:
+        pass
     return me
 
 
@@ -712,14 +736,18 @@ class _SpatialFilter:
             [(-486.0, -114.0), (-524.0, -148.0), (-518.0, -216.0)],
         ):
             add_polyline(path, 2.2, 1.5, 1.65)
-        # Stage-2 restored campus loops (East Rotunda loop, east gate connector, west parking south/vertical loops)
+        # Stage-2 & Official-Map continuous campus roads (East Rotunda, West Parking, 聚智路北段, 沐阳路, 拓末路, 食堂前大道)
         for loop_path in (
             [(79.5, -156.0), (88.0, -152.0), (95.5, -145.0), (100.5, -136.5), (107.0, -130.5), (116.5, -127.6), (126.47, -126.21)],
             [(81.5, -169.0), (96.0, -171.2), (114.02, -173.98)],
             [(-64.42, -196.60), (-56.0, -195.8), (-44.0, -195.7), (-31.0, -195.6), (-17.8, -195.4)],
             [(-64.42, -196.60), (-59.5, -192.5), (-56.6, -186.0), (-56.4, -176.0), (-56.4, -166.0), (-56.2, -158.0), (-55.5, -152.1)],
+            [(-125.4, 58.9), (-132.0, 92.0), (-138.8, 134.0), (-145.8, 180.0), (-151.5, 222.0), (-153.5, 236.0)],
+            [(-153.5, 236.0), (-110.0, 242.5), (-48.0, 251.5), (18.0, 261.2), (76.0, 269.6), (145.0, 279.6), (205.0, 288.0), (246.0, 293.0)],
+            [(166.9, 70.4), (208.0, 76.5), (252.0, 84.0), (260.0, 102.0), (255.0, 165.0), (250.0, 235.0), (246.0, 293.0)],
+            [(-12.0, 168.0), (22.0, 173.5), (62.0, 180.0), (104.0, 187.5)],
         ):
-            add_polyline(loop_path, 4.4, 3.6, 3.8)
+            add_polyline(loop_path, 5.2, 4.4, 4.6)
 
     def blocked(self, x, y, is_shrub=False, mode=None):
         m_type = mode or ("shrub" if is_shrub else "tree")

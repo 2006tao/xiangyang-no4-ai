@@ -3,6 +3,7 @@ film/
 export/
 refs/
 assets/pbr_hq/
+assets/pbr_baked/
 music-server/node_modules/
 viewer/vendor/
 *.blend
