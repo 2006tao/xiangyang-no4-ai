@@ -428,6 +428,16 @@ def build_detailed_building(
     # 9=granite_grey, 10=steel_brushed, 11=corridor_led_warm, 12=locker_orange, 13=interior_plaster_white,
     # 14=roof_blue_waterproof, 15=white_marble, 16=wood_slat, 17=bronze_metal, 18=crimson_metal, 19=corridor_honor_board,
     # 20=paver_dark (dark charcoal-grey dorm end stair towers!)
+    dorm_charcoal = bpy.data.materials.get("dorm_stair_charcoal")
+    if dorm_charcoal is None:
+        dorm_charcoal = bpy.data.materials.new("dorm_stair_charcoal")
+        dorm_charcoal.use_nodes = True
+        _bsdf = dorm_charcoal.node_tree.nodes.get("Principled BSDF")
+        if _bsdf:
+            _bsdf.inputs["Base Color"].default_value = (0.095, 0.105, 0.120, 1.0)
+            _bsdf.inputs["Roughness"].default_value = 0.62
+            _bsdf.inputs["Metallic"].default_value = 0.06
+
     mat_list = [
         wall_m, base_m, trim_m, mullion_m, roof_m, mats["arch_glass"],
         mats["dark_interior"], mats["warm_interior_lit"], mats["ac_white"],
@@ -441,7 +451,7 @@ def build_detailed_building(
         mats.get("bronze_metal", mullion_m),
         mats.get("crimson_metal", trim_m),
         mats.get("sign_corridor_honor_board", mats.get("white_marble", wall_m)),
-        mats.get("dark_roof", roof_m),
+        dorm_charcoal,
     ]
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")

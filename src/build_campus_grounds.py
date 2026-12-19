@@ -1080,7 +1080,9 @@ def _build_roads_and_props(osm_data, mats, col):
             if rid == 823115609 and len(pts) >= 4:
                 pts = _smooth_polyline(pts, iters=1)
             r_name = f"{prefix}_{rid}" if len(sub_runs) == 1 else f"{prefix}_{rid}_{s_idx}"
-            create_road_ribbon(r_name, pts, road_w, road_z, road_mat, col)
+            # 0.18mm micro-stagger eliminates coplanar Cycles z-fighting at 90° path/road intersections!
+            z_stagger = road_z + ((road_count * 3 + s_idx) % 23) * 0.00018
+            create_road_ribbon(r_name, pts, road_w, z_stagger, road_mat, col)
             if has_dash or is_major or curb_hw > 0.0:
                 road_specs.append((pts, road_w, curb_hw, curb_z, is_major, has_dash, has_edge, add_lamps))
             if is_major and road_w >= 5.5:

@@ -190,21 +190,21 @@ def _build_grounds_and_fence(osm_data, mats, col):
         if pk in areas:
             create_ground_polygon(f"Campus_{pk}", poly_osm_to_bl(areas[pk]["points"]), 0.04, mats["lawn_grass"], col)
 
-    # ── 1. Unified Clean Light-Grey Gridded Stone Plaza (至善广场 + South Gate Forecourt, z=0.085) ──
+    # ── 1. Unified Clean Light-Grey Gridded Stone Plaza (至善广场 + South Gate Forecourt, micro-staggered z to prevent Cycles z-fighting!) ──
     bm_plaza = bmesh.new()
-    # Circular Ring Plaza (r = 25.5m centered behind South Gate at 校徽石 island)
-    _cyl(bm_plaza, PLAZA_OX, PLAZA_OY, 0.0625, 25.5, 25.5, 0.045, 72, 0)
-    # Entrance throat connecting South Gate north exit smoothly into Circular Ring Plaza
-    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, -35.25, 0.04, 0.085, 42.0, 28.5, 0)
-    # Grand Central Rectangular Plaza (40m wide x 76m long, center ≈ (13.19, -52.63))
-    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 54.0, 0.04, 0.085, 40.0, 76.0, 0)
-    # North landing apron linking rectangular plaza flush to 升旗台 & 至美楼 steps
-    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 104.75, 0.04, 0.085, 44.0, 25.5, 0)
-    # Symmetrical East & West tree-promenade stone strips (meet OSM pedestrian walks at lx=±34.9)
+    # Circular Ring Plaza (r = 25.5m centered behind South Gate at 校徽石 island, top z=0.0865)
+    _cyl(bm_plaza, PLAZA_OX, PLAZA_OY, 0.06325, 25.5, 25.5, 0.0465, 72, 0)
+    # Entrance throat connecting South Gate north exit smoothly into Circular Ring Plaza (top z=0.0845)
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, -35.25, 0.04, 0.0845, 42.0, 28.5, 0)
+    # Grand Central Rectangular Plaza (40m wide x 76m long, top z=0.0850, clean under ring top 0.0865!)
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 54.0, 0.04, 0.0850, 40.0, 76.0, 0)
+    # North landing apron linking rectangular plaza flush to 升旗台 & 至美楼 steps (top z=0.0840)
+    _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, 104.75, 0.04, 0.0840, 44.0, 25.5, 0)
+    # Symmetrical East & West tree-promenade stone strips (top z=0.0835)
     for side in (-1.0, 1.0):
-        _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, side * 27.4, 68.5, 0.04, 0.085, 14.8, 95.0, 0)
-    # South Gate Forecourt Plaza (105m x 38m centered at (31.0, -176.0), aligned to gate angle)
-    _zbox(bm_plaza, GATE_OX, GATE_OY, GATE_ANG, 0.0, 0.0, 0.04, 0.085, 105.0, 38.0, 0)
+        _zbox(bm_plaza, PLAZA_OX, PLAZA_OY, PLAZA_ANG, side * 27.4, 68.5, 0.04, 0.0835, 14.8, 95.0, 0)
+    # South Gate Forecourt Plaza (105m x 38m centered at (31.0, -176.0), top z=0.0830)
+    _zbox(bm_plaza, GATE_OX, GATE_OY, GATE_ANG, 0.0, 0.0, 0.04, 0.0830, 105.0, 38.0, 0)
     finish_bmesh_object(bm_plaza, "Zhishan_Plaza_Stone", [mats["paver_plaza"]], col, recalc_normals=False)
 
     # ── 2. Crisp Inlaid Darker-Grey Stone Rings & Rectangular Grid Strips (z=0.092) ──
