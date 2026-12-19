@@ -50,6 +50,36 @@
       max-width: 880px;
       font-size: 15px;
     }
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .hero-launch-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #335eea, #5b8cff);
+      color: #fff;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 12px 32px rgba(51, 94, 234, 0.42);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .hero-launch-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 40px rgba(51, 94, 234, 0.56);
+    }
+    .hero-launch-note {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
     .stats {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -252,6 +282,10 @@
     <p class="subtitle">
       吸收 6 条抖音实景视频（22 帧实拍）+ AI 建筑参考图板，全新接入 <strong>Nishita 物理太阳盘 + 3D 体积积云 + 日落晚霞 / 晴空积云 / 雨后湿润反光 / 蓝调暮色</strong> 四套气象系统，全面重构 1.85m 深度教学楼外廊、红字干挂花岗岩门廊、多层空中连廊、2K Poly Haven 真草坪/树皮/红砖法线材质与 1,132 丛 3D 立体草丛及郁金香花坛。
     </p>
+    <div class="hero-cta-row">
+      <a class="hero-launch-btn" href="viewer/index.html">🎮 进入 1:1 实时第一人称漫游 · 举手机听歌</a>
+      <span class="hero-launch-note">支持 WASD 步行 / Shift 冲刺 / 双击 Space 飞行 / 1–9 传送进教室 / <strong>M 举起手机 YesPlayMusic（离线音乐 + 网易云扫码登录）</strong></span>
+    </div>
     <div class="stats">
       <div class="stat"><strong>4 套物理气象</strong><span>日落晚霞 · 晴空积云 · 雨后反光 · 蓝调暮色</span></div>
       <div class="stat"><strong>2,580 对象</strong><span>78 组 Cycles 物理材质 · 55 张内嵌贴图</span></div>

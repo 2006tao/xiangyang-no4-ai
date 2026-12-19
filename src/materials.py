@@ -778,6 +778,224 @@ def _make_city_facade(name, col_a, col_b, win_col, floor_h=3.2, bay_w=3.6, rough
     return m
 
 
+def _make_winter_snow_materials(mats):
+    """Adds physically-based winter snow, slush, frosted shoreline ice, warm 3000K classroom
+    glow, and snowflake materials without altering any existing normal material."""
+    # 1. Sparkling fresh snow: cool-blue SSS, dual-scale drift roughness & Voronoi crystal glints
+    m_sf, nt, bsdf, _ = _new_mat("snow_fresh")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+
+    n_macro = nt.nodes.new("ShaderNodeTexNoise")
+    n_macro.inputs["Scale"].default_value = 0.42
+    n_macro.inputs["Detail"].default_value = 5.0
+    n_macro.inputs["Roughness"].default_value = 0.56
+    nt.links.new(geo.outputs["Position"], n_macro.inputs["Vector"])
+
+    n_drift = nt.nodes.new("ShaderNodeTexNoise")
+    n_drift.inputs["Scale"].default_value = 3.8
+    n_drift.inputs["Detail"].default_value = 7.0
+    n_drift.inputs["Roughness"].default_value = 0.62
+    nt.links.new(geo.outputs["Position"], n_drift.inputs["Vector"])
+
+    # Subtle cool-white albedo breakup so sunlit snow never reads as flat chalky white
+    col_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    col_ramp.color_ramp.elements[0].position = 0.25
+    col_ramp.color_ramp.elements[0].color = (*_hex("#dce6f4"), 1.0)
+    col_ramp.color_ramp.elements[1].position = 0.78
+    col_ramp.color_ramp.elements[1].color = (*_hex("#eef3fa"), 1.0)
+    nt.links.new(n_macro.outputs["Fac"], col_ramp.inputs["Fac"])
+    nt.links.new(col_ramp.outputs["Color"], bsdf.inputs["Base Color"])
+
+    # Dual-scale roughness (0.44..0.68 centered near 0.56)
+    r_blend = nt.nodes.new("ShaderNodeMath")
+    r_blend.operation = "MULTIPLY_ADD"
+    r_blend.inputs[1].default_value = 0.55
+    nt.links.new(n_macro.outputs["Fac"], r_blend.inputs[0])
+    r_d = nt.nodes.new("ShaderNodeMath")
+    r_d.operation = "MULTIPLY"
+    r_d.inputs[1].default_value = 0.45
+    nt.links.new(n_drift.outputs["Fac"], r_d.inputs[0])
+    nt.links.new(r_d.outputs["Value"], r_blend.inputs[2])
+
+    r_map = nt.nodes.new("ShaderNodeMapRange")
+    r_map.inputs["From Min"].default_value = 0.26
+    r_map.inputs["From Max"].default_value = 0.74
+    r_map.inputs["To Min"].default_value = 0.44
+    r_map.inputs["To Max"].default_value = 0.68
+    nt.links.new(r_blend.outputs["Value"], r_map.inputs["Value"])
+    nt.links.new(r_map.outputs["Result"], bsdf.inputs["Roughness"])
+
+    # Fine crystal micro-sparkle Voronoi glints driving Coat Weight & Specular IOR Level
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.feature = "F1"
+    vor.inputs["Scale"].default_value = 185.0
+    nt.links.new(geo.outputs["Position"], vor.inputs["Vector"])
+
+    sparkle = nt.nodes.new("ShaderNodeMapRange")
+    sparkle.clamp = True
+    sparkle.inputs["From Min"].default_value = 0.0
+    sparkle.inputs["From Max"].default_value = 0.11
+    sparkle.inputs["To Min"].default_value = 0.85
+    sparkle.inputs["To Max"].default_value = 0.0
+    nt.links.new(vor.outputs["Distance"], sparkle.inputs["Value"])
+
+    sp_spec = nt.nodes.new("ShaderNodeMapRange")
+    sp_spec.clamp = True
+    sp_spec.inputs["From Min"].default_value = 0.0
+    sp_spec.inputs["From Max"].default_value = 0.11
+    sp_spec.inputs["To Min"].default_value = 0.85
+    sp_spec.inputs["To Max"].default_value = 0.42
+    nt.links.new(vor.outputs["Distance"], sp_spec.inputs["Value"])
+
+    nt.links.new(sp_spec.outputs["Result"], bsdf.inputs["Specular IOR Level"])
+    if "Coat Weight" in bsdf.inputs:
+        nt.links.new(sparkle.outputs["Result"], bsdf.inputs["Coat Weight"])
+        bsdf.inputs["Coat Roughness"].default_value = 0.04
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.48
+        bsdf.inputs["Subsurface Scale"].default_value = 0.08
+        bsdf.inputs["Subsurface Radius"].default_value = (0.45, 0.72, 1.0)
+
+    # Organic undulating bump (macro drift + micro crystal grain)
+    bp_macro = nt.nodes.new("ShaderNodeBump")
+    bp_macro.inputs["Strength"].default_value = 0.14
+    bp_macro.inputs["Distance"].default_value = 0.06
+    nt.links.new(r_blend.outputs["Value"], bp_macro.inputs["Height"])
+
+    bp_grain = nt.nodes.new("ShaderNodeBump")
+    bp_grain.inputs["Strength"].default_value = 0.08
+    bp_grain.inputs["Distance"].default_value = 0.008
+    nt.links.new(vor.outputs["Distance"], bp_grain.inputs["Height"])
+    nt.links.new(bp_macro.outputs["Normal"], bp_grain.inputs["Normal"])
+    nt.links.new(bp_grain.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["snow_fresh"] = m_sf
+
+    # 2. Damp shoveled snowbank / slushy border snow
+    m_sl, nt, bsdf, _ = _new_mat("snow_packed_slush")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+
+    n_sl1 = nt.nodes.new("ShaderNodeTexNoise")
+    n_sl1.inputs["Scale"].default_value = 1.6
+    n_sl1.inputs["Detail"].default_value = 7.0
+    n_sl1.inputs["Roughness"].default_value = 0.68
+    nt.links.new(geo.outputs["Position"], n_sl1.inputs["Vector"])
+
+    n_sl2 = nt.nodes.new("ShaderNodeTexNoise")
+    n_sl2.inputs["Scale"].default_value = 11.0
+    n_sl2.inputs["Detail"].default_value = 8.0
+    n_sl2.inputs["Roughness"].default_value = 0.72
+    nt.links.new(geo.outputs["Position"], n_sl2.inputs["Vector"])
+
+    _, f_sl, a_sl, b_sl, c_sl = _mix_rgba(nt, "MIX", 0.5)
+    a_sl.default_value = (*_hex("#b2bfcf"), 1.0)
+    b_sl.default_value = (*_hex("#cad4e0"), 1.0)
+    nt.links.new(n_sl1.outputs["Fac"], f_sl)
+    nt.links.new(c_sl, bsdf.inputs["Base Color"])
+
+    r_sl = nt.nodes.new("ShaderNodeMapRange")
+    r_sl.inputs["From Min"].default_value = 0.25
+    r_sl.inputs["From Max"].default_value = 0.75
+    r_sl.inputs["To Min"].default_value = 0.34
+    r_sl.inputs["To Max"].default_value = 0.65
+    nt.links.new(n_sl1.outputs["Fac"], r_sl.inputs["Value"])
+    nt.links.new(r_sl.outputs["Result"], bsdf.inputs["Roughness"])
+
+    bsdf.inputs["Specular IOR Level"].default_value = 0.48
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.22
+        bsdf.inputs["Coat Roughness"].default_value = 0.20
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.25
+        bsdf.inputs["Subsurface Scale"].default_value = 0.06
+        bsdf.inputs["Subsurface Radius"].default_value = (0.42, 0.65, 0.94)
+
+    bp_sl = nt.nodes.new("ShaderNodeBump")
+    bp_sl.inputs["Strength"].default_value = 0.18
+    bp_sl.inputs["Distance"].default_value = 0.04
+    nt.links.new(n_sl2.outputs["Fac"], bp_sl.inputs["Height"])
+    nt.links.new(bp_sl.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["snow_packed_slush"] = m_sl
+
+    # 3. Translucent frosted shoreline ice shelf
+    m_ice, nt, bsdf, _ = _new_mat("ice_lake_rim")
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+
+    n_frost = nt.nodes.new("ShaderNodeTexNoise")
+    n_frost.inputs["Scale"].default_value = 3.2
+    n_frost.inputs["Detail"].default_value = 7.0
+    n_frost.inputs["Roughness"].default_value = 0.62
+    nt.links.new(geo.outputs["Position"], n_frost.inputs["Vector"])
+
+    vor_ice = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_ice.feature = "F1"
+    vor_ice.inputs["Scale"].default_value = 16.0
+    nt.links.new(geo.outputs["Position"], vor_ice.inputs["Vector"])
+
+    _, f_ic, a_ic, b_ic, c_ic = _mix_rgba(nt, "MIX", 0.5)
+    a_ic.default_value = (*_hex("#c2d9ea"), 1.0)
+    b_ic.default_value = (*_hex("#d5e5f2"), 1.0)
+    nt.links.new(n_frost.outputs["Fac"], f_ic)
+    nt.links.new(c_ic, bsdf.inputs["Base Color"])
+
+    r_ice = nt.nodes.new("ShaderNodeMapRange")
+    r_ice.inputs["From Min"].default_value = 0.25
+    r_ice.inputs["From Max"].default_value = 0.78
+    r_ice.inputs["To Min"].default_value = 0.14
+    r_ice.inputs["To Max"].default_value = 0.28
+    nt.links.new(n_frost.outputs["Fac"], r_ice.inputs["Value"])
+    nt.links.new(r_ice.outputs["Result"], bsdf.inputs["Roughness"])
+
+    bsdf.inputs["IOR"].default_value = 1.31
+    if "Transmission Weight" in bsdf.inputs:
+        bsdf.inputs["Transmission Weight"].default_value = 0.55
+    bsdf.inputs["Specular IOR Level"].default_value = 0.58
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.62
+        bsdf.inputs["Coat Roughness"].default_value = 0.08
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.14
+        bsdf.inputs["Subsurface Scale"].default_value = 0.05
+        bsdf.inputs["Subsurface Radius"].default_value = (0.48, 0.76, 1.0)
+
+    bp_i1 = nt.nodes.new("ShaderNodeBump")
+    bp_i1.inputs["Strength"].default_value = 0.10
+    bp_i1.inputs["Distance"].default_value = 0.015
+    nt.links.new(n_frost.outputs["Fac"], bp_i1.inputs["Height"])
+
+    bp_i2 = nt.nodes.new("ShaderNodeBump")
+    bp_i2.inputs["Strength"].default_value = 0.08
+    bp_i2.inputs["Distance"].default_value = 0.01
+    nt.links.new(vor_ice.outputs["Distance"], bp_i2.inputs["Height"])
+    nt.links.new(bp_i1.outputs["Normal"], bp_i2.inputs["Normal"])
+    nt.links.new(bp_i2.outputs["Normal"], bsdf.inputs["Normal"])
+    mats["ice_lake_rim"] = m_ice
+
+    # 4. Cozy 3000K amber classroom window glow (sky-reflecting clearcoat over warm glow)
+    m_wg, _, bsdf, _ = _new_mat("winter_warm_classroom_glow")
+    bsdf.inputs["Base Color"].default_value = (*_hex("#ffb968"), 1.0)
+    bsdf.inputs["Emission Color"].default_value = (*_hex("#ffaa4c"), 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 2.1
+    bsdf.inputs["Roughness"].default_value = 0.08
+    bsdf.inputs["IOR"].default_value = 1.52
+    bsdf.inputs["Specular IOR Level"].default_value = 0.65
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.85
+        bsdf.inputs["Coat Roughness"].default_value = 0.04
+    mats["winter_warm_classroom_glow"] = m_wg
+
+    # 5. Soft luminous drifting snowflake crystal
+    m_flk, _, bsdf, _ = _new_mat("snowflake_mat")
+    bsdf.inputs["Base Color"].default_value = (*_hex("#f4f8ff"), 1.0)
+    bsdf.inputs["Emission Color"].default_value = (*_hex("#f4f8ff"), 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 0.35
+    bsdf.inputs["Roughness"].default_value = 0.4
+    bsdf.inputs["Specular IOR Level"].default_value = 0.55
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.35
+        bsdf.inputs["Subsurface Scale"].default_value = 0.02
+    mats["snowflake_mat"] = m_flk
+
+
 def build_material_library():
     mats = {}
 
@@ -1083,5 +1301,8 @@ def build_material_library():
             sheen=0.35 if is_banner else 0.0,
             sheen_rough=0.72,
         )
+
+    # 9. Winter Snow, Slush, Frosted Ice & Warm Classroom Glow PBR Materials
+    _make_winter_snow_materials(mats)
 
     return mats

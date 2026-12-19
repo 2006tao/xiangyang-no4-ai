@@ -12,6 +12,7 @@ from mathutils import Matrix, Vector
 
 from geom import (
     add_box,
+    add_cyl_along,
     build_detailed_building,
     create_3d_text,
     create_ground_polygon,
@@ -260,7 +261,7 @@ def _build_grounds_and_fence(osm_data, mats, col):
 
     # ── 4. 4 Pairs (8 Total) Tall Square White Stone Culture / Light Pillars (至善广场文化灯柱) ──
     bm_pil = bmesh.new()
-    # Mats: 0=white_marble, 1=granite_grey, 2=paver_dark, 3=dark_metal, 4=lamp_warm, 5=bronze_metal
+    # Mats: 0=white_marble, 1=granite_grey, 2=paver_dark, 3=dark_metal, 4=lamp_warm, 5=bronze_metal, 6=gold_metal
     for side in (-1.0, 1.0):
         px = side * 21.2
         for ly in (29.0, 50.0, 71.0, 92.0):
@@ -277,23 +278,59 @@ def _build_grounds_and_fence(osm_data, mats, col):
                     (flute_off, -0.476, 0.075, 0.024), (flute_off, 0.476, 0.075, 0.024),
                     (-0.476, flute_off, 0.024, 0.075), (0.476, flute_off, 0.024, 0.075),
                 ):
-                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + fx_o, ly + fy_o, 1.10, 6.12, sx_t, sy_t, 2)
-            # Recessed bronze/dark relief plaque frames on all 4 shaft faces (z=1.55..5.65m)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + fx_o, ly + fy_o, 1.10, 4.78, sx_t, sy_t, 2)
+            # Lower recessed bronze/dark relief plaque frames on all 4 shaft faces (z=1.55..4.52m, clear below top gold emblem!)
             for f_nx, f_ny, horiz in ((0.0, -1.0, True), (0.0, 1.0, True), (-1.0, 0.0, False), (1.0, 0.0, False)):
                 ox_p = f_nx * 0.486
                 oy_p = f_ny * 0.486
                 bx_s, by_s = (0.50, 0.026) if horiz else (0.026, 0.50)
-                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_p, ly + oy_p, 1.65, 5.55, bx_s, by_s, 2)
+                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_p, ly + oy_p, 1.55, 4.52, bx_s, by_s, 2)
                 # Proud perimeter bronze molding frame (top, bottom, left, right rails)
                 ox_f, oy_f = f_nx * 0.496, f_ny * 0.496
-                for pz_r in (1.63, 5.57):
+                for pz_r in (1.53, 4.54):
                     rx_s, ry_s = (0.58, 0.044) if horiz else (0.044, 0.58)
                     _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_f, ly + oy_f, pz_r - 0.035, pz_r + 0.035, rx_s, ry_s, 5)
                 for s_r in (-0.26, 0.26):
                     ox_s = ox_f + (s_r if horiz else 0.0)
                     oy_s = oy_f + (0.0 if horiz else s_r)
                     vx_s, vy_s = (0.055, 0.044) if horiz else (0.044, 0.055)
-                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_s, ly + oy_s, 1.60, 5.60, vx_s, vy_s, 5)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_s, ly + oy_s, 1.50, 4.57, vx_s, vy_s, 5)
+
+                # BOLD Beveled Gold Embossed Top Emblem Plates (0.72m wide x 1.35m tall, z=4.92..6.27m) on ALL 4 faces!
+                gz0, gz1 = 4.92, 6.27
+                gz_mid = 0.5 * (gz0 + gz1)
+                # Dark bronze outer backing bezel wrapping tightly around upper shaft
+                ox_bk, oy_bk = f_nx * 0.492, f_ny * 0.492
+                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_bk, ly + oy_bk, gz0 - 0.055, gz1 + 0.055, 0.84 if horiz else 0.038, 0.038 if horiz else 0.84, 5)
+                # Main gold_metal embossed plate (0.72m x 1.35m)
+                ox_g, oy_g = f_nx * 0.506, f_ny * 0.506
+                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_g, ly + oy_g, gz0, gz1, 0.72 if horiz else 0.030, 0.030 if horiz else 0.72, 6)
+                # Proud dark-bronze perimeter molding rails framing the gold emblem plate
+                ox_m, oy_m = f_nx * 0.522, f_ny * 0.522
+                for rz_m in (gz0 - 0.025, gz1 + 0.025):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_m, ly + oy_m, rz_m - 0.028, rz_m + 0.028, 0.82 if horiz else 0.042, 0.042 if horiz else 0.82, 5)
+                for sr_m in (-0.382, 0.382):
+                    mx_s = ox_m + (sr_m if horiz else 0.0)
+                    my_s = oy_m + (0.0 if horiz else sr_m)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + mx_s, ly + my_s, gz0 - 0.04, gz1 + 0.04, 0.056 if horiz else 0.042, 0.042 if horiz else 0.056, 5)
+                # Recessed bronze decorative divider bands + proud gold embossed relief bars & central medallion!
+                ox_r, oy_r = f_nx * 0.522, f_ny * 0.522
+                for rz_b in (gz0 + 0.14, gz0 + 0.24, gz1 - 0.24, gz1 - 0.14):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_r, ly + oy_r, rz_b - 0.018, rz_b + 0.018, 0.62 if horiz else 0.018, 0.018 if horiz else 0.62, 5)
+                # Central embossed gold relief frame + vertical crest bar + corner bosses
+                for rz_c in (gz_mid - 0.26, gz_mid + 0.26):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_r, ly + oy_r, rz_c - 0.022, rz_c + 0.022, 0.46 if horiz else 0.024, 0.024 if horiz else 0.46, 5)
+                for sr_c in (-0.21, 0.21):
+                    cx_c = ox_r + (sr_c if horiz else 0.0)
+                    cy_c = oy_r + (0.0 if horiz else sr_c)
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + cx_c, ly + cy_c, gz_mid - 0.28, gz_mid + 0.28, 0.042 if horiz else 0.024, 0.024 if horiz else 0.042, 5)
+                ox_e, oy_e = f_nx * 0.528, f_ny * 0.528
+                _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + ox_e, ly + oy_e, gz_mid - 0.16, gz_mid + 0.16, 0.28 if horiz else 0.022, 0.022 if horiz else 0.28, 6)
+                for bz_b in (gz0 + 0.075, gz1 - 0.075):
+                    for bs_b in (-0.27, 0.0, 0.27):
+                        bx_b = ox_e + (bs_b if horiz else 0.0)
+                        by_b = oy_e + (0.0 if horiz else bs_b)
+                        _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px + bx_b, ly + by_b, bz_b - 0.022, bz_b + 0.022, 0.044 if horiz else 0.018, 0.018 if horiz else 0.044, 6)
             # Lantern box cap + overhanging multi-tier cornice crown
             _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.465, 6.555, 1.12, 1.12, 1)
             _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 6.555, 6.655, 1.24, 1.24, 3)
@@ -307,7 +344,7 @@ def _build_grounds_and_fence(osm_data, mats, col):
             _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 7.475, 7.565, 0.96, 0.96, 3)
     finish_bmesh_object(
         bm_pil, "Zhishan_Culture_Pillars",
-        [mats["white_marble"], mats["granite_grey"], mats["paver_dark"], mats["dark_metal"], mats["lamp_warm"], mats["bronze_metal"]], col
+        [mats["white_marble"], mats["granite_grey"], mats["paver_dark"], mats["dark_metal"], mats["lamp_warm"], mats["bronze_metal"], mats["gold_metal"]], col
     )
 
     # ── 5. 2 Symmetrical Dark-Frame LED Display Screens flanking 升旗台 ──
@@ -1385,6 +1422,331 @@ def _build_colonnades_plaques_banners(osm_data, mats, col):
     create_image_quad("Banner_Sports", 158.0, -54.0, 5.2, 18.0, 1.85, -math.pi * 0.5 + 0.140, mats["sign_banner_sports"], col, double_sided=True)
 
 
+def _build_corner_stair_crest_plaques(osm_data, mats, col):
+    """Mounts crisp 1.5m x 1.5m square crimson-bordered white-marble school-crest emblem plaques
+    high near the top of flanking corner stair tower gables on 明德楼, 立德楼, 厚德楼, and 至善楼."""
+    bm = bmesh.new()
+    # Mats: 0=crimson_metal, 1=white_marble, 2=gold_metal
+    target_ids = {1124148387, 1124148384, 1123911308, 1124148392}
+
+    def _emit_crest_plaque(px, py, pz, ang, nx, ny, ux, uy, proud_base=0.055):
+        # Solid crimson backing plate sealing flush to wall/parapet/cornice
+        add_box(bm, px + nx * (proud_base - 0.015), py + ny * (proud_base - 0.015), pz, 1.50, 0.11, 1.50, mat_idx=0, rot_z=ang)
+        # Recessed white_marble emblem face (1.28m x 1.28m)
+        add_box(bm, px + nx * (proud_base + 0.042), py + ny * (proud_base + 0.042), pz, 1.28, 0.028, 1.28, mat_idx=1, rot_z=ang)
+        # Proud crimson_metal outer border frame rails (1.50m x 1.50m)
+        bt = 0.11
+        for dz in (-0.75 + bt * 0.5, 0.75 - bt * 0.5):
+            add_box(bm, px + nx * (proud_base + 0.068), py + ny * (proud_base + 0.068), pz + dz, 1.52, 0.055, bt, mat_idx=0, rot_z=ang)
+        for du in (-0.75 + bt * 0.5, 0.75 - bt * 0.5):
+            add_box(bm, px + ux * du + nx * (proud_base + 0.068), py + uy * du + ny * (proud_base + 0.068), pz, bt, 0.055, 1.52, mat_idx=0, rot_z=ang)
+        # Thin gold_metal inner trim pinstripe around marble emblem panel
+        for dz in (-0.61, 0.61):
+            add_box(bm, px + nx * (proud_base + 0.060), py + ny * (proud_base + 0.060), pz + dz, 1.25, 0.022, 0.032, mat_idx=2, rot_z=ang)
+        for du in (-0.61, 0.61):
+            add_box(bm, px + ux * du + nx * (proud_base + 0.060), py + uy * du + ny * (proud_base + 0.060), pz, 0.032, 0.022, 1.25, mat_idx=2, rot_z=ang)
+        # Raised stylized crimson school-crest emblem (outer octagon/circle ring + inner book/flame vertical bars + gold center boss)
+        em_n = proud_base + 0.062
+        segs = 16
+        r_ring = 0.44
+        for k in range(segs):
+            a0 = 2.0 * math.pi * k / segs
+            a1 = 2.0 * math.pi * (k + 1) / segs
+            p0 = (px + ux * (math.cos(a0) * r_ring) + nx * em_n, py + uy * (math.cos(a0) * r_ring) + ny * em_n, pz + math.sin(a0) * r_ring)
+            p1 = (px + ux * (math.cos(a1) * r_ring) + nx * em_n, py + uy * (math.cos(a1) * r_ring) + ny * em_n, pz + math.sin(a1) * r_ring)
+            add_cyl_along(bm, p0, p1, 0.032, segs=6, mat_idx=0, smooth=True)
+        # Crisp open-book / crest bar motif inside ring
+        add_box(bm, px + nx * em_n, py + ny * em_n, pz - 0.11, 0.46, 0.032, 0.12, mat_idx=0, rot_z=ang)
+        add_box(bm, px + nx * em_n, py + ny * em_n, pz + 0.10, 0.11, 0.032, 0.34, mat_idx=0, rot_z=ang)
+        for du_w in (-0.17, 0.17):
+            add_box(bm, px + ux * du_w + nx * em_n, py + uy * du_w + ny * em_n, pz + 0.05, 0.14, 0.028, 0.20, mat_idx=0, rot_z=ang)
+        add_box(bm, px + nx * (em_n + 0.015), py + ny * (em_n + 0.015), pz + 0.24, 0.11, 0.028, 0.11, mat_idx=2, rot_z=ang)
+
+    count = 0
+    for b in osm_data.get("campusBuildings", []):
+        bid = b["id"]
+        if bid not in target_ids:
+            continue
+        pts = poly_osm_to_bl(b["points"])
+        area2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+        if area2 < 0:
+            pts = list(reversed(pts))
+        floors = int(b.get("levels") or 5)
+        total_h = floors * 3.8
+        cx_b, cy_b = poly_center(pts)
+        n = len(pts)
+
+        if bid == 1124148392:
+            # 至善楼: mount on west stairwell end edge 7 + high corner parapet bays on outer south/east/north walls
+            zh_mounts = [(7, 0.5, 0.36, 0.06), (11, 0.12, 0.50, 0.15), (11, 0.88, 0.50, 0.15), (12, 0.14, 0.50, 0.15), (13, 0.09, 0.50, 0.15)]
+            for ei, frac, dz, pbase in zh_mounts:
+                if ei >= n:
+                    continue
+                x1, y1 = pts[ei]
+                x2, y2 = pts[(ei + 1) % n]
+                el = math.hypot(x2 - x1, y2 - y1)
+                ux, uy = (x2 - x1) / el, (y2 - y1) / el
+                nx, ny = (y2 - y1) / el, -(x2 - x1) / el
+                ang = math.atan2(uy, ux)
+                dc = frac * el
+                _emit_crest_plaque(x1 + ux * dc, y1 + uy * dc, total_h + dz, ang, nx, ny, ux, uy, proud_base=pbase)
+                count += 1
+        else:
+            for ei in range(n):
+                x1, y1 = pts[ei]
+                x2, y2 = pts[(ei + 1) % n]
+                el = math.hypot(x2 - x1, y2 - y1)
+                if not (10.5 <= el < 18.0):
+                    continue
+                ux, uy = (x2 - x1) / el, (y2 - y1) / el
+                nx, ny = (y2 - y1) / el, -(x2 - x1) / el
+                mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+                if (mx - cx_b) * nx + (my - cy_b) * ny < 22.0:
+                    continue
+                ang = math.atan2(uy, ux)
+                _emit_crest_plaque(mx, my, total_h + 0.36, ang, nx, ny, ux, uy, proud_base=0.06)
+                count += 1
+
+    finish_bmesh_object(bm, "Campus_StairTower_Crest_Plaques", [mats["crimson_metal"], mats["white_marble"], mats["gold_metal"]], col)
+    return count
+
+
+def _add_detailed_bicycle(bm, cx, cy, z_ground, yaw, frame_mat_idx):
+    """Low-poly shared campus bicycle (hollow spoked-rim wheels, diamond frame, handlebars, basket, saddle, rear rack).
+    Mat indices: 0=steel_brushed, 1=tire_rubber, 2=saddle_dark, 3=blue, 4=yellow, 5=silver."""
+    xf = Matrix.Translation((cx, cy, z_ground)) @ Matrix.Rotation(yaw, 4, "Z")
+
+    def _p(lx, ly, lz):
+        return xf @ Vector((lx, ly, lz))
+
+    r_w = 0.32
+    x_r, x_f = -0.52, 0.52
+    # Hollow 12-segment spoked-rim wheels (rubber tire ring + 6 crossed radial brushed-steel spokes + hub axle)
+    segs = 12
+    for xw in (x_r, x_f):
+        for k in range(segs):
+            a0 = 2.0 * math.pi * k / segs
+            a1 = 2.0 * math.pi * (k + 1) / segs
+            p0 = _p(xw + math.cos(a0) * r_w, 0.0, r_w + math.sin(a0) * r_w)
+            p1 = _p(xw + math.cos(a1) * r_w, 0.0, r_w + math.sin(a1) * r_w)
+            add_cyl_along(bm, p0, p1, 0.022, segs=6, mat_idx=1, smooth=True)
+            if k % 2 == 0:
+                sp_end = _p(xw + math.cos(a0) * (r_w - 0.022), 0.0, r_w + math.sin(a0) * (r_w - 0.022))
+                add_cyl_along(bm, _p(xw, 0.0, r_w), sp_end, 0.005, segs=4, mat_idx=0, smooth=False)
+        add_cyl_along(bm, _p(xw, -0.055, r_w), _p(xw, 0.055, r_w), 0.018, segs=6, mat_idx=0, smooth=True)
+
+    # Diamond tubular frame (rear stays, seat tube, down tube, top tube, head tube, front fork legs)
+    bb = _p(-0.10, 0.0, 0.28)
+    seat_top = _p(-0.24, 0.0, 0.72)
+    head_bot = _p(0.36, 0.0, 0.63)
+    head_top = _p(0.31, 0.0, 0.78)
+    stem_top = _p(0.28, 0.0, 0.96)
+    for a, b, rad in (
+        (bb, seat_top, 0.017), (bb, head_bot, 0.019), (seat_top, head_top, 0.016),
+        (head_bot, head_top, 0.020), (head_top, stem_top, 0.014),
+    ):
+        add_cyl_along(bm, a, b, rad, segs=6, mat_idx=frame_mat_idx, smooth=True)
+    for sy in (-0.048, 0.048):
+        add_cyl_along(bm, bb, _p(x_r, sy, r_w), 0.011, segs=5, mat_idx=frame_mat_idx, smooth=True)
+        add_cyl_along(bm, seat_top, _p(x_r, sy, r_w), 0.010, segs=5, mat_idx=frame_mat_idx, smooth=True)
+        add_cyl_along(bm, head_bot, _p(x_f, sy, r_w), 0.012, segs=5, mat_idx=frame_mat_idx, smooth=True)
+
+    # Seatpost + dark saddle
+    add_cyl_along(bm, seat_top, _p(-0.28, 0.0, 0.87), 0.012, segs=6, mat_idx=0, smooth=True)
+    ret_s = bmesh.ops.create_cube(bm, size=1.0, matrix=xf @ Matrix.Translation((-0.30, 0.0, 0.89)) @ Matrix.Diagonal((0.24, 0.14, 0.05, 1.0)))
+    svs = set(ret_s["verts"])
+    for f in bm.faces:
+        if all(v in svs for v in f.verts):
+            f.material_index = 2
+
+    # Swept handlebars + dark rubber grips
+    add_cyl_along(bm, _p(0.28, -0.26, 0.96), _p(0.28, 0.26, 0.96), 0.012, segs=6, mat_idx=0, smooth=True)
+    for sgn in (-1.0, 1.0):
+        add_cyl_along(bm, _p(0.28, sgn * 0.26, 0.96), _p(0.22, sgn * 0.30, 0.95), 0.016, segs=6, mat_idx=2, smooth=True)
+
+    # Front shared-bike basket frame (wireframe rim + bottom tray)
+    b_c = (0.45, 0.0, 0.82)
+    b_bot = (0.45, 0.0, 0.68)
+    for dx_b, dy_b in ((-0.11, -0.14), (0.11, -0.14), (0.11, 0.14), (-0.11, 0.14)):
+        add_cyl_along(bm, _p(b_bot[0] + dx_b * 0.85, b_bot[1] + dy_b * 0.85, b_bot[2]),
+                      _p(b_c[0] + dx_b, b_c[1] + dy_b, b_c[2]), 0.006, segs=4, mat_idx=0, smooth=False)
+    for (x0, y0), (x1, y1) in (((-0.11, -0.14), (0.11, -0.14)), ((0.11, -0.14), (0.11, 0.14)), ((0.11, 0.14), (-0.11, 0.14)), ((-0.11, 0.14), (-0.11, -0.14))):
+        add_cyl_along(bm, _p(b_c[0] + x0, b_c[1] + y0, b_c[2]), _p(b_c[0] + x1, b_c[1] + y1, b_c[2]), 0.008, segs=4, mat_idx=0, smooth=False)
+    ret_b = bmesh.ops.create_cube(bm, size=1.0, matrix=xf @ Matrix.Translation(b_bot) @ Matrix.Diagonal((0.19, 0.24, 0.018, 1.0)))
+    bvs = set(ret_b["verts"])
+    for f in bm.faces:
+        if all(v in bvs for v in f.verts):
+            f.material_index = 2
+
+    # Rear luggage rack
+    for sy in (-0.065, 0.065):
+        add_cyl_along(bm, _p(-0.62, sy, 0.68), _p(-0.30, sy, 0.68), 0.008, segs=4, mat_idx=0, smooth=False)
+        add_cyl_along(bm, _p(-0.56, sy, 0.68), _p(x_r, sy, r_w), 0.007, segs=4, mat_idx=0, smooth=False)
+    add_cyl_along(bm, _p(-0.62, -0.065, 0.68), _p(-0.62, 0.065, 0.68), 0.008, segs=4, mat_idx=0, smooth=False)
+
+
+def _build_campus_bike_racks(mats, col):
+    """Builds 5 hardscape bicycle rack aprons with galvanized steel wheel-slot racks & 28 realistic campus bicycles."""
+    bm_pad = bmesh.new()   # 0=paver_dark, 1=granite_grey
+    bm_bk = bmesh.new()    # 0=steel_brushed, 1=tire_rubber, 2=saddle_dark, 3=blue, 4=yellow, 5=silver
+    m_tire = _get_or_make_simple_mat("bike_tire_rubber", (0.04, 0.04, 0.045), rough=0.88, metal=0.02, spec=0.18)
+    m_sad = _get_or_make_simple_mat("bike_saddle_dark", (0.07, 0.06, 0.06), rough=0.72, metal=0.05, spec=0.22)
+    m_blue = _get_or_make_simple_mat("bike_blue_shared", (0.14, 0.40, 0.72), rough=0.26, metal=0.38, coat=0.65, coat_rough=0.12)
+    m_yel = _get_or_make_simple_mat("bike_yellow_shared", (0.80, 0.58, 0.14), rough=0.28, metal=0.28, coat=0.58, coat_rough=0.14)
+    m_sil = _get_or_make_simple_mat("bike_silver_frame", (0.64, 0.67, 0.71), rough=0.24, metal=0.78, coat=0.45, coat_rough=0.12)
+
+    rng = random.Random(2026)
+    # (cx, cy, ang, n_bikes) -> 7 + 7 + 6 + 4 + 4 = 28 exact campus bicycles!
+    rows = (
+        (-35.8, -42.5, math.pi * 0.5 + 0.155, 7),   # 明德楼 courtyard edge
+        ( 50.2, -16.5, math.pi * 0.5 + 0.153, 7),   # 立德楼 west side walkway
+        ( 26.5,  22.0, math.pi * 0.5 + 0.154, 6),   # 至美楼 east side court
+        (-96.0,  84.5, 0.145,                 4),   # 荆玉楼 boys dorm entry court
+        (142.0, 155.0, 0.145,                 4),   # 兰质楼 girls dorm entry court
+    )
+    pitch = 0.96
+    pad_z = 0.082
+    total_bikes = 0
+
+    for cx, cy, ang, nb in rows:
+        row_len = nb * pitch + 0.85
+        # Flush dark granite hardscape apron + subtle border curb along back and sides
+        _zbox(bm_pad, cx, cy, ang, 0.0, 0.0, 0.0, pad_z, row_len, 2.50, 0)
+        _zbox(bm_pad, cx, cy, ang, 0.0, -1.28, 0.0, pad_z + 0.045, row_len + 0.24, 0.16, 1)
+        for sx in (-row_len * 0.5 - 0.06, row_len * 0.5 + 0.06):
+            _zbox(bm_pad, cx, cy, ang, sx, -0.02, 0.0, pad_z + 0.035, 0.14, 2.56, 1)
+
+        # Galvanized steel wheel-slot rack (twin horizontal base rails + upright wheel-slot loops)
+        r_ly = -0.62
+        for dy_r in (-0.18, 0.18):
+            p0 = (*_l2w(cx, cy, ang, -row_len * 0.5 + 0.25, r_ly + dy_r), pad_z + 0.045)
+            p1 = (*_l2w(cx, cy, ang,  row_len * 0.5 - 0.25, r_ly + dy_r), pad_z + 0.045)
+            add_cyl_along(bm_bk, p0, p1, 0.020, segs=6, mat_idx=0, smooth=True)
+        for i in range(nb):
+            lx_i = (i - (nb - 1) * 0.5) * pitch
+            for dx_s in (-0.055, 0.055):
+                b0 = (*_l2w(cx, cy, ang, lx_i + dx_s, r_ly - 0.18), pad_z + 0.04)
+                t0 = (*_l2w(cx, cy, ang, lx_i + dx_s, r_ly - 0.14), pad_z + 0.42)
+                t1 = (*_l2w(cx, cy, ang, lx_i + dx_s, r_ly + 0.14), pad_z + 0.42)
+                b1 = (*_l2w(cx, cy, ang, lx_i + dx_s, r_ly + 0.18), pad_z + 0.04)
+                add_cyl_along(bm_bk, b0, t0, 0.013, segs=5, mat_idx=0, smooth=True)
+                add_cyl_along(bm_bk, t0, t1, 0.013, segs=5, mat_idx=0, smooth=True)
+                add_cyl_along(bm_bk, t1, b1, 0.013, segs=5, mat_idx=0, smooth=True)
+
+            # Bike parked perpendicular to rack rail, slight natural yaw jitter & varied shared color
+            bx, by = _l2w(cx, cy, ang, lx_i, -0.04 + rng.uniform(-0.08, 0.08))
+            b_yaw = ang + math.pi * 0.5 + rng.uniform(-0.065, 0.065)
+            c_idx = (3, 3, 4, 5, 3, 4, 5)[(total_bikes + i) % 7]
+            _add_detailed_bicycle(bm_bk, bx, by, pad_z, b_yaw, c_idx)
+            total_bikes += 1
+
+    finish_bmesh_object(bm_pad, "Campus_Bike_Rack_Pads", [mats["paver_dark"], mats["granite_grey"]], col)
+    finish_bmesh_object(bm_bk, "Campus_Bicycles_And_Racks", [mats["steel_brushed"], m_tire, m_sad, m_blue, m_yel, m_sil], col)
+    return total_bikes
+
+
+def _build_campus_wayfinding_kiosks(mats, col):
+    """Builds 4 sleek dark-metal vertical campus wayfinding map kiosks with recessed stylized campus map & warm header bar."""
+    bm = bmesh.new()
+    # Mats: 0=dark_metal, 1=granite_grey, 2=paver_dark, 3=arch_glass, 4=corridor_led_warm,
+    #       5=white_marble(map plate), 6=lawn_grass, 7=court_blue(lake), 8=terracotta_red(buildings), 9=crimson_metal(pin)
+    kiosks = (
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG, -15.5, 23.0), PLAZA_ANG, 0.085, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG,  17.5, 96.5), PLAZA_ANG, 0.085, False),
+        (-33.5, -13.5, -math.pi * 0.5 + 0.155, 0.082, True),
+        ( 46.5,  22.0,  math.pi * 0.5 + 0.153, 0.082, True),
+    )
+    for kx, ky, ang, zg, add_pad in kiosks:
+        if add_pad:
+            _zbox(bm, kx, ky, ang, 0.0, 0.0, 0.0, zg, 1.85, 1.35, 2)
+        # Stepped granite plinth base + dark reveal collar
+        _zbox(bm, kx, ky, ang, 0.0, 0.0, zg, zg + 0.14, 1.08, 0.34, 1)
+        _zbox(bm, kx, ky, ang, 0.0, 0.0, zg + 0.14, zg + 0.20, 0.98, 0.26, 2)
+        # Main vertical monolith housing (0.96m wide x 0.22m deep x 2.18m tall) + overhanging cap brow
+        _zbox(bm, kx, ky, ang, 0.0, 0.0, zg + 0.20, zg + 2.38, 0.96, 0.22, 0)
+        _zbox(bm, kx, ky, ang, 0.0, 0.0, zg + 2.38, zg + 2.46, 1.04, 0.30, 0)
+        # Recessed double-sided campus map graphic + subtle warm-lit header bar + reflective arch_glass cover
+        for sy_s in (-1.0, 1.0):
+            # Warm header light bar
+            _zbox(bm, kx, ky, ang, 0.0, sy_s * 0.114, zg + 2.04, zg + 2.24, 0.80, 0.016, 4)
+            # Cream map backing plate (0.80m x 1.24m)
+            _zbox(bm, kx, ky, ang, 0.0, sy_s * 0.112, zg + 0.72, zg + 1.96, 0.80, 0.014, 5)
+            # Stylized campus map blocks (muted lawn border, central plaza strip, lake blue pond, teaching blocks, red pin!)
+            my_d = sy_s * 0.121
+            _zbox(bm, kx, ky, ang, 0.0, my_d, zg + 0.80, zg + 1.88, 0.70, 0.008, 6)
+            _zbox(bm, kx, ky, ang, 0.0, my_d + sy_s * 0.004, zg + 0.82, zg + 1.56, 0.14, 0.006, 1)
+            _zbox(bm, kx, ky, ang, -0.02, my_d + sy_s * 0.005, zg + 1.48, zg + 1.70, 0.18, 0.006, 7)
+            for bx_m, bz_m, bw_m, bh_m in (
+                (-0.20, 1.12, 0.16, 0.24), (0.20, 1.12, 0.16, 0.24),
+                (-0.20, 1.56, 0.20, 0.14), (0.22, 1.62, 0.16, 0.20),
+                (0.0, 0.94, 0.12, 0.10),
+            ):
+                _zbox(bm, kx, ky, ang, bx_m * (-sy_s), my_d + sy_s * 0.006, zg + bz_m, zg + bz_m + bh_m, bw_m, 0.007, 8)
+            _zbox(bm, kx, ky, ang, 0.0, my_d + sy_s * 0.009, zg + 1.18, zg + 1.24, 0.06, 0.008, 9)
+            # Lower legend strip
+            _zbox(bm, kx, ky, ang, 0.0, sy_s * 0.114, zg + 0.42, zg + 0.64, 0.80, 0.012, 1)
+            # Crisp reflective glass protective front panel (cleanly proud of map relief layers!)
+            _zbox(bm, kx, ky, ang, 0.0, sy_s * 0.142, zg + 0.70, zg + 2.26, 0.84, 0.010, 3)
+
+    finish_bmesh_object(
+        bm, "Campus_Wayfinding_Kiosks",
+        [mats["dark_metal"], mats["granite_grey"], mats["paver_dark"], mats["arch_glass"],
+         mats["corridor_led_warm"], mats["white_marble"], mats["lawn_grass"],
+         mats["court_blue"], mats["terracotta_red"], mats["crimson_metal"]], col
+    )
+    return len(kiosks)
+
+
+def _build_campus_trash_stations(mats, col):
+    """Places 12 neat 2-bin / 4-bin classified campus trash sorting stations beside walkways & plaza edges."""
+    bm = bmesh.new()
+    m_blue = _get_or_make_simple_mat("bin_lid_blue", (0.14, 0.34, 0.56), rough=0.42, metal=0.22)
+    m_green = _get_or_make_simple_mat("bin_lid_green", (0.16, 0.42, 0.24), rough=0.44, metal=0.18)
+    m_red = _get_or_make_simple_mat("bin_lid_red", (0.56, 0.18, 0.16), rough=0.42, metal=0.22)
+    m_grey = _get_or_make_simple_mat("bin_lid_grey", (0.28, 0.31, 0.34), rough=0.46, metal=0.28)
+    # Mats: 0=dark_metal, 1=steel_brushed, 2=granite_grey, 3=paver_dark, 4=dark_interior, 5=blue, 6=green, 7=red, 8=grey
+    stations = (
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG, -18.6, 40.0), PLAZA_ANG + math.pi * 0.5, 0.085, 4, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG,  18.6, 40.0), PLAZA_ANG - math.pi * 0.5, 0.085, 4, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG, -18.6, 64.0), PLAZA_ANG + math.pi * 0.5, 0.085, 2, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG,  18.6, 64.0), PLAZA_ANG - math.pi * 0.5, 0.085, 2, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG, -18.6, 84.0), PLAZA_ANG + math.pi * 0.5, 0.085, 4, False),
+        (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG,  18.6, 84.0), PLAZA_ANG - math.pi * 0.5, 0.085, 4, False),
+        (-34.8, -28.0, math.pi * 0.5 + 0.155, 0.082, 2, True),
+        ( 51.2, -23.0, -math.pi * 0.5 + 0.153, 0.082, 2, True),
+        ( 23.8,  17.5, 0.154,                  0.082, 2, True),
+        ( 16.2,  49.7, 0.14 + math.pi,         0.420, 2, False),
+        (*_l2w(GATE_OX, GATE_OY, GATE_ANG, -38.0, -10.0), GATE_ANG, 0.085, 4, False),
+        (*_l2w(GATE_OX, GATE_OY, GATE_ANG,  38.0, -10.0), GATE_ANG, 0.085, 4, False),
+    )
+    for sx, sy, ang, zg, n_bins, add_pad in stations:
+        tot_w = 0.90 if n_bins == 2 else 1.56
+        if add_pad:
+            _zbox(bm, sx, sy, ang, 0.0, 0.0, 0.0, zg, tot_w + 0.45, 0.85, 3)
+        # Stepped dark granite plinth skirt + brushed-steel body cabinet
+        _zbox(bm, sx, sy, ang, 0.0, 0.0, zg, zg + 0.09, tot_w + 0.04, 0.46, 2)
+        _zbox(bm, sx, sy, ang, 0.0, 0.0, zg + 0.09, zg + 0.78, tot_w, 0.42, 0)
+        _zbox(bm, sx, sy, ang, 0.0, 0.0, zg + 0.78, zg + 0.96, tot_w + 0.06, 0.48, 1)
+        # Individual color-coded sorting compartments, throw-in slots, and vertical divider ribs
+        lid_mats = (5, 8) if n_bins == 2 else (5, 6, 7, 8)
+        bw = (tot_w - 0.08) / n_bins
+        for bi in range(n_bins):
+            bx_l = -tot_w * 0.5 + 0.04 + (bi + 0.5) * bw
+            lmat = lid_mats[bi]
+            # Colored front badge plate & angled lid cap
+            _zbox(bm, sx, sy, ang, bx_l, -0.214, zg + 0.50, zg + 0.72, bw - 0.05, 0.018, lmat)
+            _zbox(bm, sx, sy, ang, bx_l, 0.0, zg + 0.96, zg + 1.01, bw - 0.03, 0.45, lmat)
+            # Dark recessed throw-in slot opening on front top fascia
+            _zbox(bm, sx, sy, ang, bx_l, -0.218, zg + 0.81, zg + 0.91, bw - 0.09, 0.024, 4)
+
+    finish_bmesh_object(
+        bm, "Campus_Trash_Sorting_Stations",
+        [mats["dark_metal"], mats["steel_brushed"], mats["granite_grey"], mats["paver_dark"],
+         mats["dark_interior"], m_blue, m_green, m_red, m_grey], col
+    )
+    return len(stations)
+
+
 def build_campus_arch(osm_data, mats):
     col = get_collection("Campus_Arch")
     _build_grounds_and_fence(osm_data, mats, col)
@@ -1444,5 +1806,19 @@ def build_campus_arch(osm_data, mats):
     _build_zhimei_facade(mats, col)
     _build_teaching_rooftop_equipment(osm_data, mats, col)
     _build_colonnades_plaques_banners(osm_data, mats, col)
+    crest_plaques = _build_corner_stair_crest_plaques(osm_data, mats, col)
+    campus_bikes = _build_campus_bike_racks(mats, col)
+    kiosks = _build_campus_wayfinding_kiosks(mats, col)
+    trash_stations = _build_campus_trash_stations(mats, col)
 
-    return {"campus_buildings": bldg_count, "hero_landmarks": 6, "culture_pillars": 8, "led_screens": 2, "bollards": 24}
+    return {
+        "campus_buildings": bldg_count,
+        "hero_landmarks": 6,
+        "culture_pillars": 8,
+        "led_screens": 2,
+        "bollards": 24,
+        "crest_plaques": crest_plaques,
+        "campus_bicycles": campus_bikes,
+        "wayfinding_kiosks": kiosks,
+        "trash_stations": trash_stations,
+    }

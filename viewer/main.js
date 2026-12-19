@@ -1,0 +1,945 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { PhoneViewmodel } from './phone-viewmodel.js';
+import { YesPlayMusicApp } from './yesplaymusic-ui.js';
+
+const EYE_HEIGHT = 1.68;
+const WALK_SPEED = 4.8;
+const SPRINT_SPEED = 9.5;
+const FLY_SPEED = 11.5;
+const FLY_SPRINT_SPEED = 24.0;
+const JUMP_VELOCITY = 6.2;
+const GRAVITY = -18.0;
+const STEP_UP_MAX = 0.58;
+const WALL_CLEARANCE = 0.42;
+
+const GLB_NORMAL_URL = '../export/campus_normal.glb';
+const GLB_WINTER_URL = '../export/campus_winter.glb';
+const GLB_INTERIORS_URL = '../export/campus_interiors.glb';
+const TELEPORT_JSON_URL = '../export/teleport_points.json';
+
+// Default landmarks converted from Blender Z-up (x, y, z) -> Three.js Y-up (x, z, -y)
+const DEFAULT_TELEPORTS = [
+  { key: '1', name: '南大门广场', pos: [33.5, 0.0, 196.0], lookAt: [28.5, 4.5, 162.0], season: 'sunny' },
+  { key: '2', name: '至善广场·校徽岛', pos: [22.0, 0.0, 124.0], lookAt: [4.0, 7.5, 30.0] },
+  { key: '3', name: '明德楼 2F 走廊', pos: [-26.0, 4.2, 24.0], lookAt: [-45.5, 5.8, 18.0] },
+  { key: '4', name: '明德楼高三(29)班教室', pos: [-44.5, 4.2, 20.0], lookAt: [-44.5, 5.5, 12.0] },
+  { key: '5', name: '教师办公室', pos: [-38.0, 4.2, 16.0], lookAt: [-42.0, 5.4, 10.0] },
+  { key: '6', name: '理化实验室', pos: [-49.0, 4.2, 18.0], lookAt: [-49.0, 5.4, 10.0] },
+  { key: '7', name: '至美楼中庭图书馆', pos: [4.0, 0.2, 34.0], lookAt: [4.0, 8.0, 18.0] },
+  { key: '8', name: '学海·劝学长廊', pos: [20.5, 0.0, -51.2], lookAt: [38.5, 3.8, -99.0] },
+  { key: '9', name: '冠通·水云墅三期', pos: [-298.0, 0.0, 113.0], lookAt: [-332.0, 4.6, 119.0] },
+];
+
+const SEASON_PRESETS = {
+  sunny: {
+    label: '晴日校园',
+    skyTop: 0x3b82d6,
+    skyMid: 0x8cc0f2,
+    skyBottom: 0xeaf4ff,
+    sunColor: 0xfff3dc,
+    sunIntensity: 2.65,
+    sunPos: [140, 195, 110],
+    hemiSky: 0xd9ebff,
+    hemiGround: 0x6b7058,
+    hemiIntensity: 1.05,
+    fogColor: 0xd7e7f7,
+    fogDensity: 0.00145,
+    exposure: 1.05,
+    snow: false,
+  },
+  sunset: {
+    label: '日落晚霞',
+    skyTop: 0x2c325a,
+    skyMid: 0xde7a54,
+    skyBottom: 0xf9cf8d,
+    sunColor: 0xffa65e,
+    sunIntensity: 2.85,
+    sunPos: [-220, 48, 95],
+    hemiSky: 0xf5b18c,
+    hemiGround: 0x3b303a,
+    hemiIntensity: 0.85,
+    fogColor: 0xe8a47c,
+    fogDensity: 0.0019,
+    exposure: 1.12,
+    snow: false,
+  },
+  winter: {
+    label: '冬日初雪',
+    skyTop: 0x5c738f,
+    skyMid: 0xaabbd0,
+    skyBottom: 0xe6edf5,
+    sunColor: 0xe8f1ff,
+    sunIntensity: 1.85,
+    sunPos: [95, 145, 120],
+    hemiSky: 0xdde9f8,
+    hemiGround: 0x9aa5b5,
+    hemiIntensity: 1.25,
+    fogColor: 0xdce5f0,
+    fogDensity: 0.0031,
+    exposure: 1.02,
+    snow: true,
+  },
+};
+
+function blToThree(arr) {
+  return [Number(arr[0]) || 0, Number(arr[2]) || 0, -(Number(arr[1]) || 0)];
+}
+
+async function fileExists(url) {
+  try {
+    const r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+class CampusWalkthrough {
+  constructor() {
+    this.canvas = document.getElementById('scene-canvas');
+    this.loadingOverlay = document.getElementById('loading-overlay');
+    this.loadingText = document.getElementById('loading-text');
+    this.loadingBar = document.getElementById('loading-bar');
+    this.statusBanner = document.getElementById('status-banner');
+    this.statusBannerText = document.getElementById('status-banner-text');
+    this.telemetry = document.getElementById('telemetry');
+    this.modePill = document.getElementById('hud-mode-pill');
+    this.crosshair = document.getElementById('crosshair');
+    this.pointerPrompt = document.getElementById('pointer-prompt');
+    this.teleportBar = document.getElementById('teleport-bar');
+    this.teleportList = document.getElementById('teleport-list');
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.autoClear = false;
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 2800);
+    this.camera.rotation.order = 'YXZ';
+
+    // Loaders (100% offline local Draco decoder!)
+    this.dracoLoader = new DRACOLoader();
+    this.dracoLoader.setDecoderPath('./vendor/draco/');
+    this.gltfLoader = new GLTFLoader();
+    this.gltfLoader.setDRACOLoader(this.dracoLoader);
+
+    // Lighting & Sky
+    this._setupSkyAndLights();
+    this._setupSnowSystem();
+
+    // Model cache
+    this.loadedModels = { normal: null, winter: null, interiors: null, placeholder: null };
+    this.activeMainGroup = null;
+    this.colliders = [];
+    this.groundColliders = [];
+    this.currentSeason = 'sunny';
+
+    // First-person player state
+    this.playerPos = new THREE.Vector3(33.5, 0.0, 196.0);
+    this.velY = 0;
+    this.yaw = 0.14;
+    this.pitch = -0.02;
+    this.isGrounded = true;
+    this.flyMode = false;
+    this.keys = new Set();
+    this.lastSpaceTap = 0;
+    this.pointerLocked = false;
+    this.dragging = false;
+    this.lastMouse = { x: 0, y: 0 };
+    this.bobPhase = 0;
+
+    // Raycasters
+    this.downRay = new THREE.Raycaster();
+    this.downRay.far = 48;
+    this.wallRay = new THREE.Raycaster();
+    this.wallRay.far = WALL_CLEARANCE + 0.35;
+    this._tmpVec = new THREE.Vector3();
+    this._tmpFwd = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+
+    // Music App + 3D Hand/Phone Viewmodel
+    this.musicApp = new YesPlayMusicApp({
+      onRequestClose: () => this.closePhone(),
+    });
+    this.phoneVM = new PhoneViewmodel(window.innerWidth / window.innerHeight, 68, {
+      onZoomStart: () => {
+        this.musicApp.openUI();
+      },
+      onLowerStart: () => {
+        this.musicApp.closeUI();
+      },
+    });
+
+    this.teleports = [...DEFAULT_TELEPORTS];
+
+    this._bindEvents();
+    this._renderTeleportButtons();
+    this.applySeason('sunny', false);
+    this.teleportTo(0, true);
+
+    this.clock = new THREE.Clock();
+    this.elapsed = 0;
+    this._animate = this._animate.bind(this);
+    requestAnimationFrame(this._animate);
+
+    this._bootstrapScene();
+  }
+
+  _setupSkyAndLights() {
+    this.skyUniforms = {
+      topColor: { value: new THREE.Color(0x3b82d6) },
+      midColor: { value: new THREE.Color(0x8cc0f2) },
+      bottomColor: { value: new THREE.Color(0xeaf4ff) },
+      sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+      sunColor: { value: new THREE.Color(0xfff3dc) },
+    };
+    const skyGeo = new THREE.SphereGeometry(2200, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: this.skyUniforms,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 bottomColor;
+        uniform vec3 sunDir;
+        uniform vec3 sunColor;
+        varying vec3 vWorldDir;
+        void main() {
+          float h = clamp(vWorldDir.y, -0.2, 1.0);
+          vec3 col = mix(bottomColor, midColor, smoothstep(-0.05, 0.24, h));
+          col = mix(col, topColor, smoothstep(0.18, 0.85, h));
+          float sunAmt = max(dot(normalize(vWorldDir), normalize(sunDir)), 0.0);
+          col += sunColor * (pow(sunAmt, 380.0) * 1.4 + pow(sunAmt, 14.0) * 0.18);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyDome);
+
+    this.scene.fog = new THREE.FogExp2(0xd7e7f7, 0.00145);
+
+    this.hemiLight = new THREE.HemisphereLight(0xd9ebff, 0x6b7058, 1.05);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff3dc, 2.65);
+    this.sunLight.position.set(140, 195, 110);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 20;
+    this.sunLight.shadow.camera.far = 620;
+    const d = 145;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    // Subtle cool bounce fill light opposite sun
+    this.fillLight = new THREE.DirectionalLight(0xb8d4ff, 0.45);
+    this.fillLight.position.set(-120, 75, -100);
+    this.scene.add(this.fillLight);
+  }
+
+  _setupSnowSystem() {
+    const count = 3000;
+    const positions = new Float32Array(count * 3);
+    this.snowSpeeds = new Float32Array(count);
+    this.snowDrifts = new Float32Array(count);
+    const span = 120;
+    const height = 56;
+    for (let i = 0; i < count; i++) {
+      positions[i * 3 + 0] = (Math.random() - 0.5) * span;
+      positions[i * 3 + 1] = Math.random() * height;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * span;
+      this.snowSpeeds[i] = 1.6 + Math.random() * 1.9;
+      this.snowDrifts[i] = Math.random() * Math.PI * 2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    // Soft round snowflake sprite
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.5, 'rgba(240,248,255,0.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 32, 32);
+
+    const mat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.28,
+      map: new THREE.CanvasTexture(c),
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+    });
+    this.snowPoints = new THREE.Points(geo, mat);
+    this.snowPoints.frustumCulled = false;
+    this.snowPoints.visible = false;
+    this.scene.add(this.snowPoints);
+    this.snowSpan = span;
+    this.snowHeight = height;
+  }
+
+  _buildFallbackPlaza() {
+    if (this.loadedModels.placeholder) return this.loadedModels.placeholder;
+    const g = new THREE.Group();
+    g.name = 'FallbackPlaza';
+
+    // Expansive grass ground
+    const lawn = new THREE.Mesh(
+      new THREE.PlaneGeometry(1600, 1600),
+      new THREE.MeshStandardMaterial({ color: 0x4f7a44, roughness: 0.94 })
+    );
+    lawn.rotation.x = -Math.PI * 0.5;
+    lawn.position.y = -0.04;
+    lawn.receiveShadow = true;
+    g.add(lawn);
+
+    // Granite South Gate plaza centered around default spawn (33.5, 0, 196)
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(92, 0.12, 165),
+      new THREE.MeshStandardMaterial({ color: 0xc2c6cc, roughness: 0.72 })
+    );
+    plaza.position.set(22, -0.06, 128);
+    plaza.receiveShadow = true;
+    g.add(plaza);
+
+    // Stylized 南大门 horizontal stone lintel & terracotta piers
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe3dfd5, roughness: 0.68 });
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0x9b4d3e, roughness: 0.78 });
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(36, 2.2, 6.2), stoneMat);
+    lintel.position.set(28.5, 7.6, 164);
+    lintel.castShadow = true;
+    g.add(lintel);
+    [13, 22, 35, 44].forEach((px) => {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 6.8, 3.2), brickMat);
+      pier.position.set(px, 3.4, 164);
+      pier.castShadow = true;
+      g.add(pier);
+    });
+
+    // Stylized distant 明德楼 / 至美楼 silhouettes
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(76, 21, 18), stoneMat);
+    hall.position.set(4, 10.5, 22);
+    hall.castShadow = true;
+    hall.receiveShadow = true;
+    g.add(hall);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(20, 18, 56), stoneMat);
+    wing.position.set(-45, 9, 20);
+    wing.castShadow = true;
+    g.add(wing);
+
+    // Stylized campus trees lining the avenue
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.92 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3c, roughness: 0.85 });
+    const ginkgoMat = new THREE.MeshStandardMaterial({ color: 0xd4a644, roughness: 0.82 });
+    for (let i = 0; i < 10; i++) {
+      const z = 148 - i * 11.5;
+      [-4, 58].forEach((x, side) => {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 4.2, 8), trunkMat);
+        trunk.position.set(x, 2.1, z);
+        trunk.castShadow = true;
+        g.add(trunk);
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(2.8 + (i % 3) * 0.4, 10, 8), (i + side) % 3 === 0 ? ginkgoMat : leafMat);
+        crown.position.set(x, 5.6, z);
+        crown.castShadow = true;
+        g.add(crown);
+      });
+    }
+
+    // Flagpole in 至善广场
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 16, 10), new THREE.MeshStandardMaterial({ color: 0xe5e7eb, metalness: 0.8, roughness: 0.25 }));
+    pole.position.set(22, 8, 92);
+    g.add(pole);
+
+    this.loadedModels.placeholder = g;
+    return g;
+  }
+
+  _collectColliders(root) {
+    const colliders = [];
+    const groundColliders = [];
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      const n = (obj.name || '').toLowerCase();
+      const mn = (obj.material?.name || '').toLowerCase();
+      // Skip foliage/glass/water/snowflakes/lights from blocking walking
+      const isTransparent = obj.material?.transparent && (obj.material?.opacity ?? 1) < 0.65;
+      const isNonSolid = /leaf|leaves|foliage|grass|flower|bush|shrub|glass|window_glass|water|lake|pond|snow|cloud|sky|sign|banner|decal/.test(n) ||
+                         /leaf|foliage|glass|water|alpha|cutout|emissive/.test(mn);
+      if (!isNonSolid && !isTransparent) {
+        colliders.push(obj);
+      }
+      if (!/leaf|leaves|foliage|cloud|sky|snow/.test(n)) {
+        groundColliders.push(obj);
+      }
+    });
+    return { colliders, groundColliders };
+  }
+
+  _setMainModel(group) {
+    if (this.activeMainGroup) this.scene.remove(this.activeMainGroup);
+    this.activeMainGroup = group;
+    this.scene.add(group);
+    const roots = [group];
+    if (this.loadedModels.interiors) roots.push(this.loadedModels.interiors);
+    this.colliders = [];
+    this.groundColliders = [];
+    roots.forEach((r) => {
+      const res = this._collectColliders(r);
+      this.colliders.push(...res.colliders);
+      this.groundColliders.push(...res.groundColliders);
+    });
+  }
+
+  _prepGltfScene(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const isHuge = obj.geometry?.boundingSphere?.radius > 220;
+      obj.castShadow = !isHuge && !/grass|ground|road|lawn|water|sky|cloud/i.test(obj.name || '');
+      obj.receiveShadow = true;
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (m.map) m.map.anisotropy = 4;
+          if (/leaf|foliage|branch/i.test(m.name || '') && m.alphaTest === 0 && m.transparent) {
+            m.alphaTest = 0.35;
+            m.side = THREE.DoubleSide;
+          }
+        });
+      }
+    });
+    return root;
+  }
+
+  async _loadGlb(url, label) {
+    return new Promise((resolve, reject) => {
+      this.gltfLoader.load(
+        url,
+        (gltf) => resolve(this._prepGltfScene(gltf.scene)),
+        (ev) => {
+          if (ev.total > 0) {
+            const pct = Math.min(96, Math.round((ev.loaded / ev.total) * 100));
+            this.loadingBar.style.width = `${Math.max(15, pct)}%`;
+            this.loadingText.textContent = `正在加载 ${label}… ${pct}% (${(ev.loaded / 1048576).toFixed(1)} MB)`;
+          } else {
+            this.loadingText.textContent = `正在加载 ${label}… ${(ev.loaded / 1048576).toFixed(1)} MB`;
+          }
+        },
+        (err) => reject(err)
+      );
+    });
+  }
+
+  async _loadTeleports() {
+    if (!(await fileExists(TELEPORT_JSON_URL))) return;
+    try {
+      const r = await fetch(TELEPORT_JSON_URL, { cache: 'no-store' });
+      const raw = await r.json();
+      const arr = Array.isArray(raw) ? raw : (raw.points || raw.teleports || []);
+      const isBlender = !Array.isArray(raw) && (
+        String(raw.coordSystem || '').toLowerCase().includes('blender') ||
+        String(raw.coordSystem || '').toLowerCase().includes('z_up') ||
+        raw.up === 'z' || raw.format === 'blender'
+      );
+      if (!arr.length) return;
+
+      this.teleports = arr.slice(0, 9).map((pt, i) => {
+        const rawPos = pt.pos || pt.position || pt.location || [0, 0, 0];
+        const rawLook = pt.lookAt || pt.target || null;
+        const coordIsBl = pt.zUp === true || String(pt.coordSystem || '').toLowerCase().includes('blender') || isBlender;
+        const pos = coordIsBl ? blToThree(rawPos) : [Number(rawPos[0]) || 0, Number(rawPos[1]) || 0, Number(rawPos[2]) || 0];
+        if (coordIsBl && pos[1] >= 1.5) {
+          pos[1] = Math.max(0, pos[1] - EYE_HEIGHT);
+        }
+        const lookAt = rawLook
+          ? (coordIsBl ? blToThree(rawLook) : [Number(rawLook[0]) || 0, Number(rawLook[1]) || 0, Number(rawLook[2]) || 0])
+          : null;
+        const convertedYaw = (coordIsBl && Number.isFinite(pt.yaw)) ? (pt.yaw - Math.PI * 0.5) : pt.yaw;
+        return {
+          key: String(pt.key || i + 1),
+          name: pt.name || pt.label || `点位 ${i + 1}`,
+          pos,
+          lookAt,
+          yaw: convertedYaw,
+          pitch: Number.isFinite(pt.pitch) ? pt.pitch : 0.0,
+          season: pt.season || '',
+        };
+      });
+      this._renderTeleportButtons();
+    } catch {
+      // keep defaults
+    }
+  }
+
+  async _bootstrapScene() {
+    this.loadingBar.style.width = '18%';
+    await this._loadTeleports();
+
+    // Load primary campus GLB (already embeds all 138 enterable interiors + Zhimei Atrium!)
+    const hasNormal = await fileExists(GLB_NORMAL_URL);
+    if (hasNormal) {
+      try {
+        const normal = await this._loadGlb(GLB_NORMAL_URL, '襄阳四中校园主场景');
+        this.loadedModels.normal = normal;
+        this._setMainModel(normal);
+        this.teleportTo(0, true);
+        this.statusBanner.classList.add('hidden');
+        this._dismissLoading();
+        return;
+      } catch (err) {
+        console.warn('[viewer] Failed loading campus_normal.glb:', err);
+      }
+    }
+
+    // Graceful fallback plaza when GLB is still exporting
+    const fallback = this._buildFallbackPlaza();
+    this._setMainModel(fallback);
+    this.teleportTo(0, true);
+    this.showBanner('等待 export/campus_normal.glb 导出中 · 已启用预览广场，可先体验第一人称漫游与举手机听歌');
+    this._dismissLoading();
+  }
+
+  _dismissLoading() {
+    this.loadingBar.style.width = '100%';
+    setTimeout(() => {
+      this.loadingOverlay.classList.add('fade-out');
+      setTimeout(() => {
+        this.loadingOverlay.style.display = 'none';
+      }, 460);
+    }, 180);
+  }
+
+  showBanner(msg) {
+    this.statusBannerText.textContent = msg;
+    this.statusBanner.classList.remove('hidden');
+  }
+
+  async applySeason(seasonKey, trySwapGlb = true) {
+    const p = SEASON_PRESETS[seasonKey] || SEASON_PRESETS.sunny;
+    this.currentSeason = seasonKey;
+
+    document.querySelectorAll('.season-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.season === seasonKey);
+    });
+
+    this.skyUniforms.topColor.value.setHex(p.skyTop);
+    this.skyUniforms.midColor.value.setHex(p.skyMid);
+    this.skyUniforms.bottomColor.value.setHex(p.skyBottom);
+    this.skyUniforms.sunColor.value.setHex(p.sunColor);
+    this.skyUniforms.sunDir.value.set(...p.sunPos).normalize();
+
+    this.sunLight.color.setHex(p.sunColor);
+    this.sunLight.intensity = p.sunIntensity;
+    this.sunLight.position.set(...p.sunPos);
+    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.groundColor.setHex(p.hemiGround);
+    this.hemiLight.intensity = p.hemiIntensity;
+
+    this.scene.fog.color.setHex(p.fogColor);
+    this.scene.fog.density = p.fogDensity;
+    this.renderer.toneMappingExposure = p.exposure;
+    this.snowPoints.visible = p.snow;
+
+    if (!trySwapGlb) return;
+    if (seasonKey === 'winter') {
+      if (this.loadedModels.winter) {
+        this._setMainModel(this.loadedModels.winter);
+      } else if (await fileExists(GLB_WINTER_URL)) {
+        try {
+          this.showBanner('正在加载冬日初雪场景 campus_winter.glb …');
+          const winter = await this._loadGlb(GLB_WINTER_URL, '冬日初雪校园');
+          this.loadedModels.winter = winter;
+          if (this.currentSeason === 'winter') this._setMainModel(winter);
+          this.statusBanner.classList.add('hidden');
+        } catch {
+          this.showBanner('冬日雪景 GLB 暂未就绪，已切换至实时冬日光照与 3D 飘雪');
+        }
+      }
+    } else if (this.loadedModels.normal && this.activeMainGroup !== this.loadedModels.normal) {
+      this._setMainModel(this.loadedModels.normal);
+    }
+  }
+
+  _renderTeleportButtons() {
+    this.teleportList.innerHTML = '';
+    this.teleports.forEach((tp, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tp-btn';
+      btn.innerHTML = `<span class="tp-key">${tp.key}</span><span>${tp.name}</span>`;
+      btn.addEventListener('click', () => this.teleportTo(idx));
+      this.teleportList.appendChild(btn);
+    });
+  }
+
+  teleportTo(index, silent = false) {
+    const tp = this.teleports[index];
+    if (!tp) return;
+    this.playerPos.set(tp.pos[0], tp.pos[1], tp.pos[2]);
+    this.velY = 0;
+
+    if (tp.lookAt) {
+      const dx = tp.lookAt[0] - tp.pos[0];
+      const dy = tp.lookAt[1] - (tp.pos[1] + EYE_HEIGHT);
+      const dz = tp.lookAt[2] - tp.pos[2];
+      const distXZ = Math.hypot(dx, dz) || 1;
+      this.yaw = Math.atan2(-dx, -dz);
+      this.pitch = THREE.MathUtils.clamp(Math.atan2(dy, distXZ), -1.35, 1.35);
+    } else {
+      if (Number.isFinite(tp.yaw)) this.yaw = tp.yaw;
+      if (Number.isFinite(tp.pitch)) this.pitch = tp.pitch;
+    }
+
+    // Snap down onto actual floor if standing slightly above/below GLB geometry
+    const groundY = this._sampleGroundY(this.playerPos.x, this.playerPos.y + 3.2, this.playerPos.z);
+    if (groundY !== null && Math.abs(groundY - this.playerPos.y) < 3.5) {
+      this.playerPos.y = groundY;
+    }
+
+    if (tp.season && !silent) this.applySeason(tp.season, true);
+    this.teleportList.querySelectorAll('.tp-btn').forEach((b, i) => b.classList.toggle('active', i === index));
+  }
+
+  togglePhone() {
+    if (this.phoneVM.isOpenOrOpening()) this.closePhone();
+    else this.openPhone();
+  }
+
+  openPhone() {
+    if (this.pointerLocked) document.exitPointerLock?.();
+    this.keys.clear();
+    this.phoneVM.raise();
+  }
+
+  closePhone() {
+    this.phoneVM.lower();
+  }
+
+  toggleFlyMode(forceState) {
+    this.flyMode = typeof forceState === 'boolean' ? forceState : !this.flyMode;
+    this.velY = 0;
+    this.modePill.textContent = this.flyMode ? '飞行模式' : '步行模式';
+    this.modePill.classList.toggle('fly', this.flyMode);
+  }
+
+  _bindEvents() {
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h);
+      this.phoneVM.resize(w / h, 68);
+    });
+
+    // Pointer lock & click-drag fallback
+    this.canvas.addEventListener('click', () => {
+      if (this.phoneVM.isOpenOrOpening()) return;
+      if (this.canvas.requestPointerLock) {
+        try {
+          this.canvas.requestPointerLock();
+        } catch {
+          // ignore
+        }
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === this.canvas;
+      document.body.classList.toggle('pointer-locked', this.pointerLocked);
+      this.crosshair.classList.toggle('hidden', !this.pointerLocked);
+      this.pointerPrompt.classList.toggle('hidden-soft', this.pointerLocked || this.phoneVM.isOpenOrOpening());
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (this.phoneVM.isOpenOrOpening()) return;
+      const sens = 0.0022;
+      if (this.pointerLocked) {
+        this.yaw -= e.movementX * sens;
+        this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * sens, -1.48, 1.48);
+      } else if (this.dragging) {
+        const dx = e.clientX - this.lastMouse.x;
+        const dy = e.clientY - this.lastMouse.y;
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+        this.yaw -= dx * sens * 1.15;
+        this.pitch = THREE.MathUtils.clamp(this.pitch - dy * sens * 1.15, -1.48, 1.48);
+      }
+    });
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && !this.phoneVM.isOpenOrOpening()) {
+        this.dragging = true;
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+      }
+    });
+    window.addEventListener('mouseup', () => {
+      this.dragging = false;
+    });
+
+    // Keyboard controls
+    window.addEventListener('keydown', (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      const code = e.code;
+      if (code === 'KeyM') {
+        e.preventDefault();
+        this.togglePhone();
+        return;
+      }
+      if (code === 'Escape' && this.phoneVM.isOpenOrOpening()) {
+        e.preventDefault();
+        this.closePhone();
+        return;
+      }
+      if (code === 'KeyT') {
+        this.teleportBar.classList.toggle('collapsed');
+        return;
+      }
+      if (code === 'KeyK') {
+        this.musicApp.togglePlay();
+        return;
+      }
+      if (code === 'KeyB') {
+        this.musicApp.prev();
+        return;
+      }
+      if (code === 'KeyN') {
+        this.musicApp.next();
+        return;
+      }
+      if (code === 'KeyF') {
+        this.toggleFlyMode();
+        return;
+      }
+      if (code.startsWith('Digit')) {
+        const idx = Number(code.slice(5)) - 1;
+        if (idx >= 0 && idx < this.teleports.length) {
+          this.teleportTo(idx);
+          return;
+        }
+      }
+
+      if (this.phoneVM.isOpenOrOpening()) return;
+
+      if (code === 'Space' && !e.repeat) {
+        const now = performance.now();
+        if (now - this.lastSpaceTap < 320) {
+          this.toggleFlyMode();
+          this.lastSpaceTap = 0;
+        } else {
+          this.lastSpaceTap = now;
+          if (!this.flyMode && this.isGrounded) {
+            this.velY = JUMP_VELOCITY;
+            this.isGrounded = false;
+          }
+        }
+      }
+      this.keys.add(code);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    // HUD buttons
+    document.querySelectorAll('.season-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.applySeason(btn.dataset.season, true));
+    });
+    document.getElementById('btn-teleport-toggle').addEventListener('click', () => {
+      this.teleportBar.classList.toggle('collapsed');
+    });
+    document.getElementById('btn-raise-phone').addEventListener('click', () => this.togglePhone());
+    document.getElementById('mini-phone').addEventListener('click', () => this.togglePhone());
+    document.getElementById('mini-open-trigger').addEventListener('click', () => this.togglePhone());
+    document.getElementById('status-retry-btn').addEventListener('click', () => this._bootstrapScene());
+    document.getElementById('status-close-btn').addEventListener('click', () => this.statusBanner.classList.add('hidden'));
+  }
+
+  _sampleGroundY(x, fromY, z) {
+    if (!this.groundColliders.length) return 0;
+    this.downRay.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0));
+    const hits = this.downRay.intersectObjects(this.groundColliders, false);
+    if (!hits.length) return null;
+    // Choose highest surface below fromY that isn't unreasonably thin ceiling far above feet
+    for (const h of hits) {
+      if (h.point.y <= fromY - 0.1) return h.point.y;
+    }
+    return hits[0].point.y;
+  }
+
+  _canMoveHoriz(fromPos, dirNorm, dist) {
+    if (!this.colliders.length || this.flyMode) return true;
+    this.wallRay.far = dist + WALL_CLEARANCE;
+    for (const h of [0.68, 1.32]) {
+      this.wallRay.set(new THREE.Vector3(fromPos.x, fromPos.y + h, fromPos.z), dirNorm);
+      const hits = this.wallRay.intersectObjects(this.colliders, false);
+      if (hits.length > 0 && hits[0].distance < dist + WALL_CLEARANCE) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  _updateMovement(dt) {
+    if (this.phoneVM.isOpenOrOpening()) return;
+
+    const fwdInput = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+                     (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const sideInput = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+                      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+
+    this._tmpFwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    this._tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+
+    this._tmpVec.set(0, 0, 0)
+      .addScaledVector(this._tmpFwd, fwdInput)
+      .addScaledVector(this._tmpRight, sideInput);
+
+    const moving = this._tmpVec.lengthSq() > 0.001;
+    if (moving) {
+      this._tmpVec.normalize();
+      const speed = this.flyMode
+        ? (sprint ? FLY_SPRINT_SPEED : FLY_SPEED)
+        : (sprint ? SPRINT_SPEED : WALK_SPEED);
+      const stepDist = speed * dt;
+
+      // Axis-separated sliding so player glides along walls & straight through doorways!
+      const dxDir = new THREE.Vector3(Math.sign(this._tmpVec.x), 0, 0);
+      const dxAmt = Math.abs(this._tmpVec.x * stepDist);
+      if (dxAmt > 0.0001 && this._canMoveHoriz(this.playerPos, dxDir, dxAmt)) {
+        this.playerPos.x += this._tmpVec.x * stepDist;
+      }
+      const dzDir = new THREE.Vector3(0, 0, Math.sign(this._tmpVec.z));
+      const dzAmt = Math.abs(this._tmpVec.z * stepDist);
+      if (dzAmt > 0.0001 && this._canMoveHoriz(this.playerPos, dzDir, dzAmt)) {
+        this.playerPos.z += this._tmpVec.z * stepDist;
+      }
+    }
+
+    if (this.flyMode) {
+      const up = (this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyC') || this.keys.has('ControlLeft') ? 1 : 0);
+      this.playerPos.y += up * (sprint ? 16 : 9) * dt;
+      this.playerPos.y = Math.max(-2, this.playerPos.y);
+      this.isGrounded = false;
+    } else if (moving || !this.isGrounded || Math.abs(this.velY) > 0.001) {
+      this.velY += GRAVITY * dt;
+      this.playerPos.y += this.velY * dt;
+
+      const groundY = this._sampleGroundY(this.playerPos.x, this.playerPos.y + STEP_UP_MAX + 0.35, this.playerPos.z);
+      if (groundY !== null) {
+        if (this.playerPos.y <= groundY && this.velY <= 0) {
+          this.playerPos.y = groundY;
+          this.velY = 0;
+          this.isGrounded = true;
+        } else if (this.isGrounded && groundY > this.playerPos.y && groundY - this.playerPos.y <= STEP_UP_MAX) {
+          this.playerPos.y = groundY;
+        } else if (this.playerPos.y > groundY + 0.14) {
+          this.isGrounded = false;
+        }
+      } else if (this.playerPos.y < 0) {
+        this.playerPos.y = 0;
+        this.velY = 0;
+        this.isGrounded = true;
+      }
+    }
+
+    // Subtle natural walking head-bob
+    let bobY = 0;
+    if (moving && !this.flyMode && this.isGrounded) {
+      this.bobPhase += dt * (sprint ? 12.5 : 8.8);
+      bobY = Math.sin(this.bobPhase) * (sprint ? 0.048 : 0.028);
+    }
+
+    this.camera.position.set(this.playerPos.x, this.playerPos.y + EYE_HEIGHT + bobY, this.playerPos.z);
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+
+    // Keep sky dome & shadow frustum centered around player for crisp shadows everywhere
+    this.skyDome.position.copy(this.camera.position);
+    const preset = SEASON_PRESETS[this.currentSeason] || SEASON_PRESETS.sunny;
+    this.sunLight.target.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
+    this.sunLight.position.set(
+      this.playerPos.x + preset.sunPos[0] * 0.75,
+      this.playerPos.y + preset.sunPos[1] * 0.75,
+      this.playerPos.z + preset.sunPos[2] * 0.75
+    );
+  }
+
+  _updateSnow(dt) {
+    if (!this.snowPoints.visible) return;
+    const pos = this.snowPoints.geometry.attributes.position.array;
+    const cx = this.camera.position.x;
+    const cy = this.camera.position.y;
+    const cz = this.camera.position.z;
+    const halfSpan = this.snowSpan * 0.5;
+    const halfH = this.snowHeight * 0.5;
+    const t = this.elapsed;
+
+    for (let i = 0; i < this.snowSpeeds.length; i++) {
+      const i3 = i * 3;
+      pos[i3 + 1] -= this.snowSpeeds[i] * dt;
+      pos[i3 + 0] += Math.sin(t * 0.7 + this.snowDrifts[i]) * 0.65 * dt;
+      pos[i3 + 2] += Math.cos(t * 0.55 + this.snowDrifts[i]) * 0.45 * dt;
+
+      // Wrap smoothly inside camera-centered box
+      if (pos[i3 + 1] < cy - 8) pos[i3 + 1] = cy + halfH + 14;
+      if (pos[i3 + 0] < cx - halfSpan) pos[i3 + 0] += this.snowSpan;
+      else if (pos[i3 + 0] > cx + halfSpan) pos[i3 + 0] -= this.snowSpan;
+      if (pos[i3 + 2] < cz - halfSpan) pos[i3 + 2] += this.snowSpan;
+      else if (pos[i3 + 2] > cz + halfSpan) pos[i3 + 2] -= this.snowSpan;
+    }
+    this.snowPoints.geometry.attributes.position.needsUpdate = true;
+  }
+
+  _animate() {
+    requestAnimationFrame(this._animate);
+    const dt = Math.min(this.clock.getDelta(), 0.05);
+    this.elapsed += dt;
+
+    this._updateMovement(dt);
+    this._updateSnow(dt);
+
+    const trackState = this.musicApp.getState();
+    this.phoneVM.update(dt, this.elapsed, trackState);
+
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.phoneVM.render(this.renderer);
+
+    // Lightweight telemetry update
+    this.telemetry.textContent = `X: ${this.playerPos.x.toFixed(1)} · Y: ${this.playerPos.y.toFixed(1)} · Z: ${this.playerPos.z.toFixed(1)} · ${this.flyMode ? '飞行' : '步行'}`;
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__campusViewer = new CampusWalkthrough();
+});

@@ -9,6 +9,8 @@ Presets:
                     lit corridors, and cozy apartment windows across Shuiyunshu Phase 3
   - after_rain    : Dramatic post-rain silver-gold storm clouds breaking to sunlight + wet puddles
                     reflecting buildings, trees, and warm lights across roads & plazas
+  - winter_snow   : Crisp low-angle winter afternoon Nishita sky, pale silver-gold sun casting
+                    vivid cool-blue shadows on fresh snow, broken winter clouds & warm campus glow
 """
 import math
 import bmesh
@@ -365,6 +367,34 @@ def setup_weather(scene, preset="sunset_glow"):
         set_ground_wetness(0.88)
         set_night_lights(0.45, is_evening=False)
 
+    elif preset == "winter_snow":
+        # Crisp low-angle winter afternoon: pale silver-gold sun + rich cool-blue snow shadows (zero clipped white!)
+        sky.sun_size = math.radians(1.3)
+        sky.sun_intensity = 1.02
+        sky.sun_elevation = math.radians(14.8)
+        sky.sun_rotation = math.radians(136.0)
+        sky.air_density = 1.05
+        sky.dust_density = 0.35
+        sky.ozone_density = 5.40
+        bg.inputs["Strength"].default_value = 0.72
+        _configure_cloud_shader(
+            cloud_mat, density=0.068, coverage=0.42,
+            top_col=(0.90, 0.93, 0.98), base_col=(0.52, 0.62, 0.76),
+            anisotropy=0.66,
+            emission_base=(0.58, 0.68, 0.84), emission_top=(0.88, 0.92, 0.98),
+            emission_str=0.0010, warp_strength=0.16,
+        )
+        scene.view_settings.view_transform = "AgX"
+        try:
+            scene.view_settings.look = "AgX - Medium High Contrast"
+        except Exception:
+            pass
+        scene.view_settings.exposure = -3.82
+        mist_col = (0.52, 0.66, 0.84, 1.0)
+        mist_fac = 0.10
+        set_ground_wetness(0.32)
+        set_night_lights(0.48, is_evening=True)
+
     else:  # golden_clouds — clean deep sapphire-cerulean zenith + crisp soft wispy afternoon cumulus
         sky.sun_size = math.radians(1.2)
         sky.sun_intensity = 1.18
@@ -414,10 +444,11 @@ def setup_weather(scene, preset="sunset_glow"):
     glare = cnt.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
     glare.quality = "HIGH"
-    thresh = 1.45 if preset in ("sunset_glow", "dusk_bluehour") else 1.9
+    thresh = 1.45 if preset in ("sunset_glow", "dusk_bluehour") else (3.4 if preset == "winter_snow" else 1.9)
+    glare_str = 0.06 if preset == "winter_snow" else 0.22
     if "Threshold" in glare.inputs:
         glare.inputs["Threshold"].default_value = thresh
-        glare.inputs["Strength"].default_value = 0.22
+        glare.inputs["Strength"].default_value = glare_str
         glare.inputs["Size"].default_value = 0.78
     else:
         glare.threshold = thresh

@@ -1024,7 +1024,8 @@ def _build_roads_and_props(osm_data, mats, col):
     """Builds campus roads (plaza-clipped), markings, crosswalks, signs, 6 noticeboards, 12 benches, sheds & 60 lamps."""
     bm_curbs = bmesh.new()
     bm_marks = bmesh.new()  # 0=road_white
-    bm_props = bmesh.new()  # 0=dark_metal, 1=steel_brushed, 2=wood_slat, 3=arch_glass, 4=lamp_warm, 5=granite_grey, 6=terracotta_red, 7=paver_dark
+    bm_grates = bmesh.new() # 0=dark_metal, 1=dark_interior
+    bm_props = bmesh.new()  # 0=dark_metal, 1=steel_brushed, 2=wood_slat, 3=arch_glass, 4=lamp_warm, 5=granite_grey, 6=terracotta_red, 7=paver_dark, 8=corridor_led_warm, 9=crimson_metal
     lamp_pts = []
     major_runs = []
     yinxing_runs = []
@@ -1186,8 +1187,31 @@ def _build_roads_and_props(osm_data, mats, col):
                     lx_p, ly_p = sx - uy * (curb_hw + 0.45), sy + ux * (curb_hw + 0.45)
                     if not _in_plaza_stone_foot(lx_p, ly_p, margin=0.6) and not _in_other_road(r_idx, lx_p, ly_p):
                         lamp_pts.append((lx_p, ly_p, math.atan2(uy, ux)))
+            # Cast-iron rectangular storm-drain catch-basin grates (雨水篦子: 0.45m x 0.75m) flush at asphalt road gutters every ~28m!
+            if is_major or curb_z == 0.115:
+                grate_off = max(0.5, road_w * 0.5 - 0.28)
+                for g_i, (sx, sy, ux, uy) in enumerate(_resample_polyline(pts, 28.0)):
+                    if g_i == 0:
+                        continue
+                    g_ang = math.atan2(uy, ux)
+                    gnx, gny = -uy, ux
+                    for sgn in (1.0, -1.0):
+                        gx_d, gy_d = sx + gnx * grate_off * sgn, sy + gny * grate_off * sgn
+                        if _in_plaza_stone_foot(gx_d, gy_d, margin=0.25) or _in_other_road(r_idx, gx_d, gy_d):
+                            continue
+                        # Recessed dark sump pit + cast-iron outer frame (0.75m along road x 0.45m wide)
+                        add_box(bm_grates, gx_d, gy_d, 0.063, 0.71, 0.41, 0.008, mat_idx=1, rot_z=g_ang)
+                        for dy_f in (-0.205, 0.205):
+                            add_box(bm_grates, gx_d + gnx * dy_f, gy_d + gny * dy_f, 0.068, 0.75, 0.04, 0.016, mat_idx=0, rot_z=g_ang)
+                        for dx_f in (-0.355, 0.355):
+                            add_box(bm_grates, gx_d + ux * dx_f, gy_d + uy * dx_f, 0.068, 0.04, 0.45, 0.016, mat_idx=0, rot_z=g_ang)
+                        # 7 crisp parallel transverse cast-iron drainage slats
+                        for sl_i in range(-3, 4):
+                            off_s = sl_i * 0.092
+                            add_box(bm_grates, gx_d + ux * off_s, gy_d + uy * off_s, 0.070, 0.036, 0.38, 0.014, mat_idx=0, rot_z=g_ang)
 
     # Crisp white zebra crosswalks at 4 key junctions, snapped cleanly onto asphalt carriageways
+    # PLUS flush granite curb-ramp transition slabs & flanking stone bollard blocks!
     for jx, jy in (
         (56.0, -128.0),    # SE circular pavilion bend
         (-98.0, -112.0),   # SW rainbow-bridge corner
@@ -1200,6 +1224,18 @@ def _build_roads_and_props(osm_data, mats, col):
             nx, ny = -uy, ux
             for off in (-2.55, -1.70, -0.85, 0.0, 0.85, 1.70, 2.55):
                 add_box(bm_marks, px + nx * off, py + ny * off, 0.075, 3.40, 0.42, 0.016, mat_idx=0, rot_z=ang)
+            for sgn in (-1.0, 1.0):
+                # Subtle granite curb-ramp apron slab bridging gutter to sidewalk curb
+                rx_a, ry_a = px + nx * (sgn * 3.72), py + ny * (sgn * 3.72)
+                add_box(bm_curbs, rx_a, ry_a, 0.082, 3.60, 0.88, 0.056, mat_idx=0, rot_z=ang)
+                # Flanking chamfered stone bollard transition blocks (0.22m x 0.22m x 0.62m)
+                for du_b in (-2.15, 2.15):
+                    bx_c = px + ux * du_b + nx * (sgn * 3.92)
+                    by_c = py + uy * du_b + ny * (sgn * 3.92)
+                    if not _in_plaza_stone_foot(bx_c, by_c, margin=0.25):
+                        add_box(bm_props, bx_c, by_c, 0.28, 0.22, 0.22, 0.56, mat_idx=5, rot_z=ang)
+                        add_box(bm_props, bx_c, by_c, 0.53, 0.235, 0.235, 0.045, mat_idx=7, rot_z=ang)
+                        add_box(bm_props, bx_c, by_c, 0.59, 0.19, 0.19, 0.075, mat_idx=5, rot_z=ang)
 
     # North 至善广场 pedestrian zebra crosswalk (lx in [-10..10], ly=100.0) leading to 升旗台 & 至美楼 steps
     cos_p, sin_p = math.cos(_PLAZA_ROT), math.sin(_PLAZA_ROT)
@@ -1210,6 +1246,7 @@ def _build_roads_and_props(osm_data, mats, col):
 
     finish_bmesh_object(bm_curbs, "Campus_Road_Curbs", [mats["granite_grey"]], col)
     finish_bmesh_object(bm_marks, "Campus_Road_Markings", [mats["road_white"]], col)
+    finish_bmesh_object(bm_grates, "Campus_Storm_Drain_Grates", [mats["dark_metal"], mats["dark_interior"]], col)
 
     # Street Signposts (sign_yinxing & sign_yinghua)
     for idx, (sx, sy, ang, mkey) in enumerate([
@@ -1221,7 +1258,7 @@ def _build_roads_and_props(osm_data, mats, col):
         if mkey in mats:
             create_image_quad(f"Campus_StreetSign_{idx}", sx, sy, 2.55, 1.35, 0.45, ang, mats[mkey], col, double_sided=True)
 
-    # 6 Red-Framed Glass Campus Noticeboards along teaching-building front walkways (clear of 至善广场!)
+    # 6 Upgraded Glass-Fronted Campus Bulletin Boards (pitched dark-metal canopy hood, steel posts, 3-panel poster grid!)
     noticeboards = [
         (-36.0, -34.0, math.pi * 0.5 + _PLAZA_ROT),
         (-36.0, -52.0, math.pi * 0.5 + _PLAZA_ROT),
@@ -1232,13 +1269,49 @@ def _build_roads_and_props(osm_data, mats, col):
     ]
     for idx, (nx, ny, ang) in enumerate(noticeboards):
         ux, uy = math.cos(ang), math.sin(ang)
-        for s in (-1.45, 1.45):
-            _add_cyl(bm_props, (nx + ux * s, ny + uy * s, 0.0), (nx + ux * s, ny + uy * s, 2.35), 0.06, segs=8, mat_idx=6)
-        add_box(bm_props, nx, ny, 2.42, 3.30, 0.65, 0.14, mat_idx=6, rot_z=ang)
-        add_box(bm_props, nx, ny, 1.45, 2.88, 0.12, 1.40, mat_idx=6, rot_z=ang)
-        add_box(bm_props, nx, ny, 1.45, 2.72, 0.18, 1.26, mat_idx=3, rot_z=ang)
-        if "sign_notice_honor" in mats:
-            create_image_quad(f"Campus_Noticeboard_{idx}", nx, ny, 1.45, 2.66, 1.20, ang, mats["sign_notice_honor"], col, double_sided=True)
+        pnx, pny = -uy, ux
+        # Stepped granite pedestal shoes + sturdy dark-steel square posts with base flange collars
+        for s in (-1.52, 1.52):
+            px_p, py_p = nx + ux * s, ny + uy * s
+            add_box(bm_props, px_p, py_p, 0.11, 0.28, 0.28, 0.22, mat_idx=5, rot_z=ang)
+            add_box(bm_props, px_p, py_p, 0.235, 0.18, 0.18, 0.03, mat_idx=0, rot_z=ang)
+            add_box(bm_props, px_p, py_p, 1.35, 0.11, 0.11, 2.24, mat_idx=0, rot_z=ang)
+        # Pitched dark-metal canopy hood (angled front & back rain eaves + ridge cap + crimson fascia trim + warm under-LED)
+        for sgn_r in (-1.0, 1.0):
+            p0 = (nx + pnx * (sgn_r * 0.52), ny + pny * (sgn_r * 0.52), 2.38)
+            p1 = (nx + pnx * (sgn_r * 0.02), ny + pny * (sgn_r * 0.02), 2.66)
+            _add_thick_quad(
+                bm_props,
+                (p0[0] - ux * 1.82, p0[1] - uy * 1.82, p0[2]),
+                (p0[0] + ux * 1.82, p0[1] + uy * 1.82, p0[2]),
+                (p1[0] + ux * 1.82, p1[1] + uy * 1.82, p1[2]),
+                (p1[0] - ux * 1.82, p1[1] - uy * 1.82, p1[2]),
+                0.055, mat_idx=0,
+            )
+            add_box(bm_props, nx + pnx * (sgn_r * 0.52), ny + pny * (sgn_r * 0.52), 2.34, 3.68, 0.06, 0.09, mat_idx=9, rot_z=ang)
+            # Subtle recessed under-hood warm LED strip illuminating poster glass
+            add_box(bm_props, nx + pnx * (sgn_r * 0.18), ny + pny * (sgn_r * 0.18), 2.34, 2.92, 0.045, 0.028, mat_idx=8, rot_z=ang)
+        add_box(bm_props, nx, ny, 2.68, 3.68, 0.12, 0.06, mat_idx=0, rot_z=ang)
+        # Multi-panel cabinet frame (3.12m x 0.16m x 1.44m) + crimson inner trim + 2 vertical mullion dividers
+        add_box(bm_props, nx, ny, 1.48, 3.12, 0.15, 1.44, mat_idx=0, rot_z=ang)
+        add_box(bm_props, nx, ny, 1.48, 3.00, 0.17, 1.32, mat_idx=9, rot_z=ang)
+        for dv_x in (-0.52, 0.52):
+            add_box(bm_props, nx + ux * dv_x, ny + uy * dv_x, 1.48, 0.055, 0.215, 1.34, mat_idx=0, rot_z=ang)
+        # Front & rear reflective arch_glass protective glazing panels (strictly proud of poster quads!)
+        for sgn_g in (-1.0, 1.0):
+            add_box(bm_props, nx + pnx * (sgn_g * 0.105), ny + pny * (sgn_g * 0.105), 1.48, 2.94, 0.012, 1.26, mat_idx=3, rot_z=ang)
+        # Crisp 3-panel UV-mapped poster grid tucked cleanly behind glass
+        for sgn_q, r_off in ((-1.0, 0.0), (1.0, math.pi)):
+            for p_du, p_w, mkey in (
+                (-1.02, 0.88, "sign_corridor_honor_board"),
+                ( 0.00, 0.96, "sign_notice_honor"),
+                ( 1.02, 0.88, "sign_corridor_honor_board"),
+            ):
+                m_use = mats.get(mkey, mats.get("sign_notice_honor"))
+                if m_use is not None:
+                    qx = nx + ux * p_du + pnx * (sgn_q * 0.072)
+                    qy = ny + uy * p_du + pny * (sgn_q * 0.072)
+                    create_image_quad(f"Campus_Noticeboard_{idx}_{'S' if sgn_q < 0 else 'N'}_{int(round(p_du))}", qx, qy, 1.48, p_w, 1.20, ang + r_off, m_use, col, double_sided=False)
 
     # 12 Sleek Modern Stone-and-Timber Benches along paved promenade curbs ONLY (never inside lawn beds!)
     bench_coords = []
@@ -1326,6 +1399,7 @@ def _build_roads_and_props(osm_data, mats, col):
             mats["dark_metal"], mats["steel_brushed"], mats["wood_slat"],
             mats["arch_glass"], mats["lamp_warm"], mats["granite_grey"],
             mats["terracotta_red"], mats["paver_dark"],
+            mats["corridor_led_warm"], mats["crimson_metal"],
         ], col
     )
     return {"roads": road_count, "streetlamps": len(lamp_pts)}

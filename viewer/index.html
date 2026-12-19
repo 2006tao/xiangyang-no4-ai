@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>襄阳四中 1:1 实时第一人称漫游 · 举起手机听歌 (YesPlayMusic)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap">
+    <canvas id="scene-canvas"></canvas>
+  </div>
+
+  <!-- Loading / GLB status banner -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-badge">XIANGYANG NO.4 HIGH SCHOOL · 3D INTERACTIVE WALKTHROUGH</div>
+      <h1>襄阳四中 ↔ 冠通·水云墅三期</h1>
+      <p id="loading-text">正在初始化 3D 第一人称引擎与离线音乐系统…</p>
+      <div class="loading-bar-wrap">
+        <div id="loading-bar" class="loading-bar"></div>
+      </div>
+      <div class="loading-hints">
+        <span><kbd>WASD</kbd> 步行</span>
+        <span><kbd>Shift</kbd> 冲刺</span>
+        <span><kbd>Space</kbd> 跳跃 / 双击飞行</span>
+        <span><kbd>M</kbd> 举起手机听歌</span>
+        <span><kbd>1–9</kbd> 快速传送</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-blocking status toast (e.g., missing GLB fallback notice) -->
+  <div id="status-banner" class="status-banner hidden">
+    <span id="status-banner-text"></span>
+    <button id="status-retry-btn" class="mini-btn" type="button">重试加载 GLB</button>
+    <button id="status-close-btn" class="mini-btn ghost" type="button" aria-label="关闭">×</button>
+  </div>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="hud-left">
+      <a href="../index.html" class="hud-back" title="返回渲染画廊">← 返回画廊</a>
+      <div class="hud-brand">
+        <span class="dot"></span>
+        <span>襄阳四中 1:1 实景漫游</span>
+      </div>
+      <div id="hud-mode-pill" class="hud-pill">步行模式</div>
+    </div>
+
+    <div class="hud-right">
+      <div class="season-group" role="group" aria-label="气象与季节">
+        <button class="season-btn active" data-season="sunny" type="button">☀ 晴日校园</button>
+        <button class="season-btn" data-season="sunset" type="button">🌇 日落晚霞</button>
+        <button class="season-btn" data-season="winter" type="button">❄ 冬日初雪</button>
+      </div>
+      <button id="btn-teleport-toggle" class="hud-btn" type="button" title="展开/收起传送点 [T]">传送 [T]</button>
+      <button id="btn-raise-phone" class="hud-btn primary" type="button" title="举起手机播放音乐 [M]">📱 举起手机 [M]</button>
+    </div>
+  </header>
+
+  <!-- Quick Teleport Bar (Hotkeys 1-9) -->
+  <nav id="teleport-bar" class="teleport-bar">
+    <div id="teleport-list" class="teleport-list"></div>
+  </nav>
+
+  <!-- Center crosshair (visible during PointerLock) -->
+  <div id="crosshair" class="crosshair hidden"></div>
+
+  <!-- Click-to-roam hint -->
+  <div id="pointer-prompt" class="pointer-prompt">
+    <span>点击画面进入第一人称视角</span>
+    <small>WASD 移动 · Shift 冲刺 · 双击 Space 飞行 · M 举起手机听歌</small>
+  </div>
+
+  <!-- Bottom Left Compact Telemetry & Key Legend -->
+  <div class="hud-bottom-left">
+    <div id="telemetry" class="telemetry">X: 0.0 · Y: 1.7 · Z: 0.0</div>
+    <div class="key-legend">
+      <span><kbd>WASD</kbd> 移动</span>
+      <span><kbd>Shift</kbd> 加速</span>
+      <span><kbd>Space×2</kbd> 飞行</span>
+      <span><kbd>1–9</kbd> 传送</span>
+      <span><kbd>K</kbd> 播放/暂停</span>
+      <span><kbd>B/N</kbd> 切歌</span>
+    </div>
+  </div>
+
+  <!-- Bottom Right Mini Now-Playing Pill -->
+  <div id="mini-player" class="mini-player">
+    <div id="mini-cover" class="mini-cover">♪</div>
+    <div class="mini-info" id="mini-open-trigger" title="点击举起手机 [M]">
+      <div id="mini-title" class="mini-title">晴日课间钢琴曲</div>
+      <div id="mini-artist" class="mini-artist">襄阳四中校园原声</div>
+    </div>
+    <div class="mini-eq" id="mini-eq"><span></span><span></span><span></span></div>
+    <div class="mini-controls">
+      <button id="mini-prev" type="button" title="上一首 [B]">⏮</button>
+      <button id="mini-play" type="button" title="播放/暂停 [K]">▶</button>
+      <button id="mini-next" type="button" title="下一首 [N]">⏭</button>
+      <button id="mini-phone" type="button" class="raise" title="举起手机 [M]">手机</button>
+    </div>
+  </div>
+
+  <!-- YesPlayMusic Interactive Smartphone/Tablet UI Overlay -->
+  <div id="ypm-overlay" class="ypm-overlay hidden" aria-hidden="true">
+    <div id="ypm-backdrop" class="ypm-backdrop"></div>
+    <div id="ypm-window" class="ypm-window theme-dark">
+      <div id="ypm-art-bg" class="ypm-art-bg"></div>
+      <div id="ypm-drop-overlay" class="ypm-drop-overlay hidden">
+        <div class="ypm-drop-box">
+          <div class="drop-icon">🎵</div>
+          <div>松开即可导入本地音乐文件</div>
+          <small>支持 .mp3 / .flac / .wav / .ogg / .m4a（纯本地离线播放）</small>
+        </div>
+      </div>
+
+      <!-- Top Bar -->
+      <div class="ypm-topbar">
+        <div class="ypm-brand-row">
+          <div class="ypm-logo-mark">▶</div>
+          <div class="ypm-brand-text">
+            <strong>YesPlayMusic</strong>
+            <span>襄阳四中随身播放器</span>
+          </div>
+        </div>
+        <div class="ypm-top-actions">
+          <button id="ypm-theme-toggle" class="ypm-icon-btn" type="button" title="切换浅色/深色主题">🌙</button>
+          <button id="ypm-close-btn" class="ypm-close-btn" type="button">收起手机继续漫游 <kbd>M</kbd></button>
+        </div>
+      </div>
+
+      <!-- Main Body -->
+      <div class="ypm-body">
+        <!-- Sidebar -->
+        <aside class="ypm-sidebar">
+          <nav class="ypm-nav">
+            <button class="ypm-nav-btn active" data-tab="local" type="button">
+              <span>🎧</span> 本地离线音乐
+            </button>
+            <button class="ypm-nav-btn" data-tab="netease" type="button">
+              <span>☁</span> 网易云扫码登录
+            </button>
+            <button class="ypm-nav-btn" data-tab="search" type="button">
+              <span>🔍</span> 在线搜歌
+            </button>
+            <button class="ypm-nav-btn" data-tab="lyrics" type="button">
+              <span>♪</span> 正在播放 &amp; 歌词
+            </button>
+          </nav>
+
+          <div class="ypm-sidebar-divider"></div>
+          <div class="ypm-sidebar-label">我的歌单</div>
+          <div id="ypm-playlists" class="ypm-playlists">
+            <button class="ypm-playlist-item active" data-pl="offline" type="button">
+              <span class="pl-dot"></span>
+              <span class="pl-name">至善四季 · 校园原声</span>
+            </button>
+          </div>
+          <div id="ypm-user-card" class="ypm-user-card hidden">
+            <img id="ypm-user-avatar" src="" alt="" />
+            <div class="ypm-user-meta">
+              <div id="ypm-user-name">未登录</div>
+              <button id="ypm-logout-btn" type="button">退出登录</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Content Views -->
+        <section class="ypm-content">
+          <!-- Tab 1: Offline Local Music -->
+          <div id="tab-local" class="ypm-tab active">
+            <div class="ypm-section-head">
+              <div>
+                <h2>本地离线音乐库</h2>
+                <p>100% 离线可用 · 已预置 4 首校园原声轻音乐，也可导入你自己的音乐文件/文件夹</p>
+              </div>
+              <div class="ypm-import-actions">
+                <label class="ypm-action-btn primary">
+                  导入本地音乐文件
+                  <input id="ypm-file-input" type="file" multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.m4a" hidden />
+                </label>
+                <label class="ypm-action-btn">
+                  导入本地音乐文件夹
+                  <input id="ypm-dir-input" type="file" webkitdirectory directory multiple accept="audio/*,.mp3,.flac,.wav,.ogg,.m4a" hidden />
+                </label>
+              </div>
+            </div>
+            <div class="ypm-drop-tip">
+              💡 提示：可直接将电脑里的 <strong>.mp3 / .flac / .wav / .ogg / .m4a</strong> 文件拖放到当前窗口播放
+            </div>
+            <div id="ypm-local-list" class="ypm-track-list"></div>
+          </div>
+
+          <!-- Tab 2: NetEase QR Login -->
+          <div id="tab-netease" class="ypm-tab">
+            <div class="ypm-section-head">
+              <div>
+                <h2>网易云音乐扫码登录</h2>
+                <p>连接本地 YesPlayMusic 兼容后端 (<code>127.0.0.1:5174</code>) · 扫码同步你的云端歌单与红心歌曲</p>
+              </div>
+              <button id="ypm-qr-refresh" class="ypm-action-btn" type="button">刷新二维码 / 重连</button>
+            </div>
+            <div id="ypm-netease-offline" class="ypm-notice hidden">
+              <div class="notice-icon">📡</div>
+              <h3>本地网易云 API 服务未启动</h3>
+              <p>未检测到 <code>http://127.0.0.1:5174</code>。如需扫码登录网易云账号，请在终端启动：</p>
+              <code>bash music-server/start.sh</code>
+              <div class="notice-actions">
+                <button id="ypm-retry-server" class="ypm-action-btn primary" type="button">重新检测服务</button>
+                <button id="ypm-goto-local" class="ypm-action-btn" type="button">返回本地离线音乐</button>
+              </div>
+            </div>
+            <div id="ypm-netease-qr-wrap" class="ypm-qr-panel">
+              <div class="ypm-qr-box">
+                <img id="ypm-qr-img" src="" alt="网易云音乐登录二维码" />
+                <div id="ypm-qr-overlay-msg" class="ypm-qr-overlay-msg hidden"></div>
+              </div>
+              <div class="ypm-qr-info">
+                <div id="ypm-qr-status-badge" class="qr-badge">正在获取二维码…</div>
+                <h3>请使用网易云音乐 App 扫码</h3>
+                <p>打开手机网易云音乐 → 左上角菜单 → 扫一扫，扫描左侧二维码并在手机端点击确认登录。</p>
+                <p class="qr-small">登录凭证仅缓存在当前浏览器 <code>localStorage</code>，通过本地回环代理播放音频，无 CORS 问题。</p>
+              </div>
+            </div>
+            <div id="ypm-netease-tracks-wrap" class="hidden">
+              <div class="ypm-pl-banner">
+                <img id="ypm-pl-cover" src="" alt="" />
+                <div>
+                  <h3 id="ypm-pl-title">云端歌单</h3>
+                  <p id="ypm-pl-meta">选择左侧任意歌单加载曲目</p>
+                </div>
+              </div>
+              <div id="ypm-netease-list" class="ypm-track-list"></div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Online Search -->
+          <div id="tab-search" class="ypm-tab">
+            <div class="ypm-section-head">
+              <div>
+                <h2>网易云在线搜歌</h2>
+                <p>无需登录也可搜索试听部分歌曲与实时同步歌词</p>
+              </div>
+            </div>
+            <form id="ypm-search-form" class="ypm-search-bar">
+              <input id="ypm-search-input" type="text" placeholder="搜索歌曲、歌手或专辑（如：晴天、稻香、起风了）…" />
+              <button class="ypm-action-btn primary" type="submit">搜索</button>
+            </form>
+            <div id="ypm-search-status" class="ypm-search-status">输入关键词后回车搜索</div>
+            <div id="ypm-search-list" class="ypm-track-list"></div>
+          </div>
+
+          <!-- Tab 4: Now Playing & Synced Lyrics -->
+          <div id="tab-lyrics" class="ypm-tab">
+            <div class="ypm-lyrics-split">
+              <div class="ypm-np-left">
+                <div id="ypm-np-cover" class="ypm-np-cover">
+                  <span>♪</span>
+                </div>
+                <div class="ypm-np-meta">
+                  <h2 id="ypm-np-title">晴日课间钢琴曲</h2>
+                  <p id="ypm-np-artist">襄阳四中校园原声 · 至善四季</p>
+                </div>
+                <canvas id="ypm-visualizer" width="320" height="72"></canvas>
+              </div>
+              <div id="ypm-lyrics-scroll" class="ypm-lyrics-scroll"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Bottom Playback Bar -->
+      <footer class="ypm-player-bar">
+        <div class="ypm-progress-track" id="ypm-seek-wrap" title="点击或拖动调整进度">
+          <div class="ypm-progress-fill" id="ypm-seek-fill"></div>
+          <div class="ypm-progress-thumb" id="ypm-seek-thumb"></div>
+        </div>
+        <div class="ypm-bar-inner">
+          <div class="ypm-bar-song" id="ypm-open-lyrics" title="查看歌词与频谱">
+            <div id="ypm-bar-cover" class="ypm-bar-cover">♪</div>
+            <div class="ypm-bar-song-text">
+              <div id="ypm-bar-title" class="bar-title">晴日课间钢琴曲</div>
+              <div id="ypm-bar-artist" class="bar-artist">襄阳四中校园原声</div>
+            </div>
+          </div>
+
+          <div class="ypm-bar-controls">
+            <button id="ypm-mode-btn" class="ctrl-btn small" type="button" title="切换播放模式">🔁</button>
+            <button id="ypm-prev-btn" class="ctrl-btn" type="button" title="上一首 [B]">⏮</button>
+            <button id="ypm-play-btn" class="ctrl-btn play" type="button" title="播放/暂停 [K]">▶</button>
+            <button id="ypm-next-btn" class="ctrl-btn" type="button" title="下一首 [N]">⏭</button>
+            <div class="ypm-time-label">
+              <span id="ypm-cur-time">0:00</span> / <span id="ypm-dur-time">0:40</span>
+            </div>
+          </div>
+
+          <div class="ypm-bar-right">
+            <button id="ypm-mute-btn" class="ctrl-btn small" type="button" title="静音">🔊</button>
+            <input id="ypm-volume" type="range" min="0" max="1" step="0.01" value="0.78" aria-label="音量" />
+            <span id="ypm-source-badge" class="source-badge">本地离线</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
