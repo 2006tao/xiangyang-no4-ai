@@ -426,7 +426,8 @@ def build_detailed_building(
     # Material slots:
     # 0=wall, 1=base, 2=trim, 3=mullion, 4=roof, 5=glass, 6=dark_int, 7=warm_int, 8=ac_white,
     # 9=granite_grey, 10=steel_brushed, 11=corridor_led_warm, 12=locker_orange, 13=interior_plaster_white,
-    # 14=roof_blue_waterproof, 15=white_marble, 16=wood_slat, 17=bronze_metal, 18=crimson_metal, 19=corridor_honor_board
+    # 14=roof_blue_waterproof, 15=white_marble, 16=wood_slat, 17=bronze_metal, 18=crimson_metal, 19=corridor_honor_board,
+    # 20=paver_dark (dark charcoal-grey dorm end stair towers!)
     mat_list = [
         wall_m, base_m, trim_m, mullion_m, roof_m, mats["arch_glass"],
         mats["dark_interior"], mats["warm_interior_lit"], mats["ac_white"],
@@ -440,17 +441,57 @@ def build_detailed_building(
         mats.get("bronze_metal", mullion_m),
         mats.get("crimson_metal", trim_m),
         mats.get("sign_corridor_honor_board", mats.get("white_marble", wall_m)),
+        mats.get("dark_roof", roof_m),
     ]
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
 
-    # 1. Core structural mass (true perpendicular -1.92m inset for open-corridor teaching wings, -0.42m otherwise!)
+    # 1. Core structural mass + Single-Loaded Corridor Classification (photo-exact Xiangyang No.4!)
     cx, cy = poly_center(pts)
     n = len(pts)
     is_corridor_bldg = (style == "campus_teaching" and floors >= 3)
     is_teaching_ext = (style == "campus_teaching")
     is_blue_roof = style in ("campus_teaching", "campus_dorm")
-    inset_d = 1.92 if is_corridor_bldg else 0.42
+
+    # Pre-classify each edge so ONLY courtyard-facing wings get open 1.92m corridors
+    # (never double-loaded opposing corridors eating classrooms!), while outer street facades
+    # stay flush dry-hung cream stone with 1F silver-grey granite podium & horizontal terracotta stripes!
+    edge_flags = []
+    any_corridor_edge = False
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        dx, dy = x2 - x1, y2 - y1
+        elen = math.hypot(dx, dy)
+        if elen < 1.2:
+            edge_flags.append((False, False, False))
+            continue
+        nx, ny = dy / elen, -dx / elen
+        mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+        toward_c = (cx - mx) * nx + (cy - my) * ny
+        has_corr = is_corridor_bldg and elen >= 18.0 and (toward_c > 1.0)
+        is_teach_stair = is_corridor_bldg and (7.5 <= elen < 18.0) and (toward_c < -8.0)
+        is_dorm_stair = (style == "campus_dorm" and floors >= 4 and 8.0 <= elen <= 12.2 and toward_c < -10.0)
+        if has_corr:
+            any_corridor_edge = True
+        edge_flags.append((has_corr, is_teach_stair, is_dorm_stair))
+
+    # Fallback for simple rectangular 3F+ teaching blocks with no concave courtyard: south-facing edge only
+    if is_corridor_bldg and not any_corridor_edge:
+        best_si, best_score = -1, -1e9
+        for i in range(n):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % n]
+            dx, dy = x2 - x1, y2 - y1
+            elen = math.hypot(dx, dy)
+            if elen >= 18.0:
+                ny = -dx / elen
+                score = -ny * 10.0 + elen * 0.05
+                if score > best_score:
+                    best_score, best_si = score, i
+        if best_si >= 0:
+            _, ts, ds = edge_flags[best_si]
+            edge_flags[best_si] = (True, ts, ds)
 
     # Structural roof & ground deck from exact footprint:
     # ALWAYS cream concrete (mat 13) on top deck underside for blue-roof buildings so ZERO cyan/blue bleeds into corridor ceilings!
@@ -487,19 +528,37 @@ def build_detailed_building(
             except ValueError:
                 pass
 
-    # True perpendicular miter-inset interior room backing core (-1.92m on every corridor bay!)
-    core_pts = _inset_poly_miter(pts, inset_d, max_miter_ratio=1.55)
-
-    # Solid core walls (warm cream interior hallway wall for corridor buildings, dark interior for others)
-    c_bot = [bm.verts.new((x, y, base_z + 0.05)) for x, y in core_pts]
-    c_top = [bm.verts.new((x, y, base_z + total_h - 0.02)) for x, y in core_pts]
-    for i in range(n):
-        j = (i + 1) % n
-        try:
-            f = bm.faces.new((c_bot[i], c_bot[j], c_top[j], c_top[i]))
-            f.material_index = 13 if is_corridor_bldg else 6
-        except ValueError:
-            pass
+    # Per-edge solid structural backing core:
+    # -1.92m cream hallway wall on true single-loaded open-corridor edges; -0.42m dark backing on flush exterior edges!
+    if is_corridor_bldg:
+        for i in range(n):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % n]
+            dx, dy = x2 - x1, y2 - y1
+            elen = math.hypot(dx, dy)
+            if elen < 1.2:
+                continue
+            ang_e = math.atan2(dy, dx)
+            nx_e, ny_e = dy / elen, -dx / elen
+            mx_e, my_e = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+            has_corr_e, _, _ = edge_flags[i]
+            if has_corr_e:
+                # Recessed cream corridor wall at -1.92m (cleanly carvable per classroom!)
+                add_box(bm, mx_e - nx_e * 1.94, my_e - ny_e * 1.94, base_z + total_h * 0.5, max(0.4, elen - 0.90), 0.06, total_h - 0.08, mat_idx=13, rot_z=ang_e)
+            else:
+                # Flush exterior window backing at -0.42m
+                add_box(bm, mx_e - nx_e * 0.44, my_e - ny_e * 0.44, base_z + total_h * 0.5, max(0.4, elen - 0.45), 0.06, total_h - 0.08, mat_idx=6, rot_z=ang_e)
+    else:
+        core_pts = _inset_poly_miter(pts, 0.42, max_miter_ratio=1.55)
+        c_bot = [bm.verts.new((x, y, base_z + 0.05)) for x, y in core_pts]
+        c_top = [bm.verts.new((x, y, base_z + total_h - 0.02)) for x, y in core_pts]
+        for i in range(n):
+            j = (i + 1) % n
+            try:
+                f = bm.faces.new((c_bot[i], c_bot[j], c_top[j], c_top[i]))
+                f.material_index = 6
+            except ValueError:
+                pass
 
     # 2. Detailed 3D Bay-by-Bay Architectural Facades + Deep Open Exterior Corridors!
     for i in range(n):
@@ -514,17 +573,17 @@ def build_detailed_building(
         nx, ny = dy / edge_len, -dx / edge_len  # Outward normal for CCW polygon
         mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
 
-        has_open_corridor = is_corridor_bldg and edge_len >= 18.0
-        is_stairwell_end = is_corridor_bldg and 7.5 <= edge_len < 18.0
+        has_open_corridor, is_stairwell_end, is_dorm_stair_end = edge_flags[i]
 
         # Stone base plinth along bottom of edge (grey dry-hung granite for Xiangyang No.4!)
-        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if is_corridor_bldg else 1, rot_z=ang)
-        # Roof parapet wall + dark charcoal-grey aluminum coping cap (0.08m overhang each side!)
-        parapet_h = 1.25
-        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h * 0.5, edge_len + 0.10, 0.46, parapet_h, mat_idx=0, rot_z=ang)
-        if is_corridor_bldg:
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if (is_corridor_bldg or style == "campus_dorm") else 1, rot_z=ang)
+        # Roof parapet wall + dark charcoal-grey aluminum coping cap (taller stair towers match real aerials!)
+        parapet_h = 2.65 if is_stairwell_end else (2.95 if is_dorm_stair_end else 1.25)
+        parapet_mat = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h * 0.5, edge_len + 0.10, 0.46, parapet_h, mat_idx=parapet_mat, rot_z=ang)
+        if is_corridor_bldg or is_dorm_stair_end:
             add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h + 0.055, edge_len + 0.22, 0.62, 0.11, mat_idx=3, rot_z=ang)
-            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h - 0.06, edge_len + 0.20, 0.54, 0.12, mat_idx=9, rot_z=ang)
+            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h - 0.06, edge_len + 0.20, 0.54, 0.12, mat_idx=9 if not is_dorm_stair_end else 20, rot_z=ang)
         else:
             add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h + 0.12, edge_len + 0.28, 0.68, 0.22, mat_idx=4, rot_z=ang)
         if is_blue_roof and edge_len >= 2.2:
@@ -540,9 +599,10 @@ def build_detailed_building(
                     else:
                         add_box(bm, hx, hy, base_z + total_h + roof_z_off + 0.36, 1.05, 1.05, 0.72, mat_idx=8, rot_z=ang)
 
-        # Corner solid masonry stone piers
-        add_box(bm, x1 - nx * 0.35 + ux * 0.55, y1 - ny * 0.35 + uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=0, rot_z=ang)
-        add_box(bm, x2 - nx * 0.35 - ux * 0.55, y2 - ny * 0.35 - uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=0, rot_z=ang)
+        # Corner solid masonry stone piers (matching stair tower cladding when applicable)
+        corner_m = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
+        add_box(bm, x1 - nx * 0.35 + ux * 0.55, y1 - ny * 0.35 + uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
+        add_box(bm, x2 - nx * 0.35 - ux * 0.55, y2 - ny * 0.35 - uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
 
         if has_open_corridor:
             # REAL DEEP 1.92m OPEN EXTERIOR CORRIDORS with 100% OPEN-AIR dark anthracite steel bar railings (ZERO glass panels!)
@@ -750,113 +810,115 @@ def build_detailed_building(
                         ay = by + uy * (bay_clear * 0.34) - ny * 1.56
                         add_box(bm, ax, ay, z_sof_fl - 0.56, 0.78, 0.30, 0.54, mat_idx=8, rot_z=ang)
 
-        elif is_stairwell_end:
-            # ICONIC SOLID END WALL WITH DEEP 0.24m WHITE LATTICE SCREEN + TINTED GLASS + DARK SHAFT
-            gw = min(4.2, edge_len * 0.38)
+        elif is_stairwell_end or is_dorm_stair_end:
+            # ICONIC PHOTO-EXACT CORNER STAIR TOWER:
+            # Teaching buildings: tall cool silver-grey granite tower (mat 9) + full-height slim vertical glass slot + 5x16 perforated lattice!
+            # Dormitories (step_57_shot_3.png): tall dark charcoal-grey tower (mat 20) + vertical glass slot + 5x18 white perforated lattice!
+            tower_mat = 20 if is_dorm_stair_end else 9
+            tower_h = total_h + (1.65 if is_dorm_stair_end else 1.35)
+            # Outer half gets perforated lattice screen; inner side gets slim full-height dark glass slot!
+            gw = min(3.8, edge_len * 0.42)
+            slot_w = 0.52
             open_z0 = base_z + plinth_h
-            open_z1 = base_z + total_h - 0.85
+            open_z1 = base_z + total_h - 0.55
             open_h = max(1.6, open_z1 - open_z0)
             open_zc = (open_z0 + open_z1) * 0.5
-            side_w = max(0.3, (edge_len - 0.6 - gw) * 0.5)
-            side_off = gw * 0.5 + side_w * 0.5
-            # Left & right masonry piers — carve true 3D openings for double-stepped windows & bronze AC louver slots on wide piers!
-            pier_open_w = 0.0
-            pier_win_w = 0.0
-            pier_has_louver = False
-            if side_w >= 4.4:
-                pier_has_louver = True
-                pier_win_w = min(2.25, side_w - 2.15)
-                pier_open_w = pier_win_w + 0.22 + 0.68
-            elif side_w >= 3.2:
-                pier_win_w = min(2.35, side_w - 1.35)
-                pier_open_w = pier_win_w
 
-            for s_side in (-1.0, 1.0):
-                px_c = mx + ux * (s_side * side_off)
-                py_c = my + uy * (s_side * side_off)
-                if pier_win_w >= 1.1:
-                    # Solid side jambs flanking the carved window/louver aperture full height (depth 0.44m -> front at 0.00m)
-                    j_rem = max(0.28, (side_w - pier_open_w) * 0.5)
-                    for js in (-1.0, 1.0):
-                        jx_p = px_c + ux * (js * (pier_open_w * 0.5 + j_rem * 0.5))
-                        jy_p = py_c + uy * (js * (pier_open_w * 0.5 + j_rem * 0.5))
-                        add_box(bm, jx_p - nx * 0.22, jy_p - ny * 0.22, base_z + total_h * 0.5, j_rem, 0.44, total_h, mat_idx=0, rot_z=ang)
-                    # Horizontal floor-by-floor spandrel strips + real recessed double-stepped windows & bronze louver AC slots!
-                    for fl in range(floors):
-                        z_fl = base_z + fl * floor_h
-                        z_w0 = z_fl + (1.02 if fl > 0 else max(plinth_h + 0.05, 0.98))
-                        w_h = max(1.15, floor_h - 1.24)
-                        if z_w0 + w_h > base_z + total_h - 0.35:
-                            w_h = max(0.8, base_z + total_h - 0.35 - z_w0)
-                        # Spandrel below window & lintel band above window
-                        sp_b = z_w0 - z_fl
-                        if sp_b > 0.05:
-                            add_box(bm, px_c - nx * 0.22, py_c - ny * 0.22, z_fl + sp_b * 0.5, pier_open_w + 0.04, 0.44, sp_b, mat_idx=0, rot_z=ang)
-                        z_top_fl = z_fl + floor_h
-                        sp_t = z_top_fl - (z_w0 + w_h)
-                        if sp_t > 0.05:
-                            add_box(bm, px_c - nx * 0.22, py_c - ny * 0.22, z_w0 + w_h + sp_t * 0.5, pier_open_w + 0.04, 0.44, sp_t, mat_idx=0, rot_z=ang)
-                        if pier_has_louver:
-                            # Place bronze AC louver slot on outer edge of pier, stepped window toward stairwell center
-                            w_du = -s_side * (0.45)
-                            l_du = s_side * (pier_open_w * 0.5 - 0.34)
-                            _add_stepped_ext_window(bm, px_c + ux * w_du, py_c + uy * w_du, z_w0, w_h, pier_win_w, nx, ny, ux, uy, ang, is_lit=(rng.random() < 0.16))
-                            # Solid masonry infill above/below 1.15m louver slot inside the opening
-                            lv_zc = z_w0 + w_h * 0.48
-                            lv_lo, lv_hi = lv_zc - 0.575, lv_zc + 0.575
-                            if lv_lo > z_w0 + 0.04:
-                                add_box(bm, px_c + ux * l_du - nx * 0.22, py_c + uy * l_du - ny * 0.22, 0.5 * (z_w0 + lv_lo), 0.72, 0.44, lv_lo - z_w0, mat_idx=0, rot_z=ang)
-                            if z_w0 + w_h > lv_hi + 0.04:
-                                add_box(bm, px_c + ux * l_du - nx * 0.22, py_c + uy * l_du - ny * 0.22, 0.5 * (lv_hi + z_w0 + w_h), 0.72, 0.44, z_w0 + w_h - lv_hi, mat_idx=0, rot_z=ang)
-                            add_box(bm, px_c + ux * (l_du - s_side * 0.45) - nx * 0.22, py_c + uy * (l_du - s_side * 0.45) - ny * 0.22, z_w0 + w_h * 0.5, 0.22, 0.44, w_h + 0.02, mat_idx=0, rot_z=ang)
-                            _add_louver_ac_slot(bm, px_c + ux * l_du, py_c + uy * l_du, lv_zc, nx, ny, ux, uy, ang)
-                        else:
-                            _add_stepped_ext_window(bm, px_c, py_c, z_w0, w_h, pier_win_w, nx, ny, ux, uy, ang, is_lit=(rng.random() < 0.16))
-                else:
-                    add_box(bm, px_c - nx * 0.22, py_c - ny * 0.22, base_z + total_h * 0.5, side_w, 0.44, total_h, mat_idx=0, rot_z=ang)
-            add_box(bm, mx - nx * 0.22, my - ny * 0.22, base_z + plinth_h * 0.5, gw + 0.1, 0.44, plinth_h, mat_idx=0, rot_z=ang)
-            add_box(bm, mx - nx * 0.22, my - ny * 0.22, open_z1 + 0.425, gw + 0.1, 0.44, 0.85, mat_idx=0, rot_z=ang)
+            # Position lattice on +u side (centered at +edge_len*0.18) and slim vertical glass slot on -u side (-edge_len*0.30)
+            lat_du = min(edge_len * 0.22, max(0.0, edge_len * 0.5 - gw * 0.5 - 0.85))
+            slot_du = -min(edge_len * 0.30, edge_len * 0.5 - 1.15)
+            # Full-height backing slab clad in silver-grey granite (teaching) or dark charcoal-grey (dorm)
+            # Split horizontally around lattice & slot openings so BOTH have true 3D recessed shadow depth!
+            u_left = -edge_len * 0.5
+            u_right = edge_len * 0.5
+            s_l, s_r = slot_du - slot_w * 0.5, slot_du + slot_w * 0.5
+            l_l, l_r = lat_du - gw * 0.5, lat_du + gw * 0.5
+            if s_r < l_l - 0.25:
+                solid_spans = ((u_left, s_l), (s_r, l_l), (l_r, u_right))
+            else:
+                # Narrow end wall: center lattice cleanly without slot collision
+                lat_du = 0.0
+                l_l, l_r = -gw * 0.5, gw * 0.5
+                solid_spans = ((u_left, l_l), (l_r, u_right))
+                s_l = s_r = None
+
+            for sp0, sp1 in solid_spans:
+                sw_p = sp1 - sp0
+                if sw_p > 0.12:
+                    sc_u = 0.5 * (sp0 + sp1)
+                    add_box(bm, mx + ux * sc_u - nx * 0.22, my + uy * sc_u - ny * 0.22, base_z + tower_h * 0.5, sw_p + 0.02, 0.44, tower_h, mat_idx=tower_mat, rot_z=ang)
+            # Bottom plinth & tall upper tower header above lattice/slot openings
+            add_box(bm, mx + ux * lat_du - nx * 0.22, my + uy * lat_du - ny * 0.22, base_z + plinth_h * 0.5, gw + 0.10, 0.44, plinth_h, mat_idx=tower_mat, rot_z=ang)
+            top_hdr_h = max(0.6, (base_z + tower_h) - open_z1)
+            add_box(bm, mx + ux * lat_du - nx * 0.22, my + uy * lat_du - ny * 0.22, open_z1 + top_hdr_h * 0.5, gw + 0.10, 0.44, top_hdr_h, mat_idx=tower_mat, rot_z=ang)
+
+            # Full-height slim vertical dark glass slot (matching step_57_shot_1.png & step_57_shot_3.png!)
+            if s_l is not None:
+                sx_c = mx + ux * slot_du
+                sy_c = my + uy * slot_du
+                slot_z0 = base_z + 0.95
+                slot_z1 = base_z + tower_h - 0.65
+                slot_h = max(2.0, slot_z1 - slot_z0)
+                slot_zc = 0.5 * (slot_z0 + slot_z1)
+                add_box(bm, sx_c - nx * 0.22, sy_c - ny * 0.22, base_z + 0.475, slot_w + 0.06, 0.44, 0.95, mat_idx=tower_mat, rot_z=ang)
+                add_box(bm, sx_c - nx * 0.22, sy_c - ny * 0.22, slot_z1 + 0.325, slot_w + 0.06, 0.44, 0.65, mat_idx=tower_mat, rot_z=ang)
+                add_box(bm, sx_c - nx * 0.36, sy_c - ny * 0.36, slot_zc, slot_w, 0.06, slot_h, mat_idx=6, rot_z=ang)
+                add_box(bm, sx_c - nx * 0.26, sy_c - ny * 0.26, slot_zc, slot_w - 0.04, 0.04, slot_h, mat_idx=5, rot_z=ang)
+                for sj in (-slot_w * 0.5, slot_w * 0.5):
+                    add_box(bm, sx_c + ux * sj - nx * 0.18, sy_c + uy * sj - ny * 0.18, slot_zc, 0.06, 0.22, slot_h, mat_idx=3, rot_z=ang)
+
             # Corner aluminum rain downspout along stairwell end wing edge
-            if floors >= 2 and edge_len >= 9.0:
-                _add_rain_downspout(bm, x1 + ux * 1.18 + nx * 0.125, y1 + uy * 1.18 + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
-            # Deep 0.42m outer stone surround frame (-0.42..0.00m) + 0.08m proud outer dry-hung stone bevel lip
-            frm_t = 0.22
-            add_box(bm, mx - nx * 0.18, my - ny * 0.18, open_z0 + frm_t * 0.5, gw + frm_t * 2.0 + 0.04, 0.48, frm_t, mat_idx=9, rot_z=ang)
-            add_box(bm, mx - nx * 0.18, my - ny * 0.18, open_z1 - frm_t * 0.5, gw + frm_t * 2.0 + 0.04, 0.48, frm_t, mat_idx=9, rot_z=ang)
+            if floors >= 2 and edge_len >= 8.5:
+                _add_rain_downspout(bm, x1 + ux * 0.85 + nx * 0.125, y1 + uy * 0.85 + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
+
+            # Perforated 5-column architectural square lattice screen with deep recessed dark shaft behind!
+            lx_m = mx + ux * lat_du
+            ly_m = my + uy * lat_du
+            frm_t = 0.18
+            add_box(bm, lx_m - nx * 0.18, ly_m - ny * 0.18, open_z0 + frm_t * 0.5, gw + frm_t * 2.0 + 0.04, 0.46, frm_t, mat_idx=tower_mat, rot_z=ang)
+            add_box(bm, lx_m - nx * 0.18, ly_m - ny * 0.18, open_z1 - frm_t * 0.5, gw + frm_t * 2.0 + 0.04, 0.46, frm_t, mat_idx=tower_mat, rot_z=ang)
             for s_side in (-1.0, 1.0):
-                jx = mx + ux * (s_side * (gw * 0.5 + frm_t * 0.5))
-                jy = my + uy * (s_side * (gw * 0.5 + frm_t * 0.5))
-                add_box(bm, jx - nx * 0.18, jy - ny * 0.18, open_zc, frm_t, 0.48, open_h, mat_idx=9, rot_z=ang)
-            # Deep matte dark_interior shaft backing (-0.38m) + recessed dark tinted glass pane (-0.29m) behind white lattice!
-            add_box(bm, mx - nx * 0.38, my - ny * 0.38, open_zc, gw, 0.06, open_h, mat_idx=6, rot_z=ang)
-            add_box(bm, mx - nx * 0.29, my - ny * 0.29, open_zc, gw, 0.04, open_h, mat_idx=5, rot_z=ang)
-            # Subtle recessed horizontal stair landing / floor-spandrel bands deep behind the glass inside the shaft
+                jx = lx_m + ux * (s_side * (gw * 0.5 + frm_t * 0.5))
+                jy = ly_m + uy * (s_side * (gw * 0.5 + frm_t * 0.5))
+                add_box(bm, jx - nx * 0.18, jy - ny * 0.18, open_zc, frm_t, 0.46, open_h, mat_idx=tower_mat, rot_z=ang)
+            add_box(bm, lx_m - nx * 0.38, ly_m - ny * 0.38, open_zc, gw, 0.06, open_h, mat_idx=6, rot_z=ang)
+            add_box(bm, lx_m - nx * 0.29, ly_m - ny * 0.29, open_zc, gw, 0.04, open_h, mat_idx=5, rot_z=ang)
             for fl in range(1, floors):
                 fz = base_z + fl * floor_h
                 if open_z0 + 0.35 < fz < open_z1 - 0.35:
-                    add_box(bm, mx - nx * 0.34, my - ny * 0.34, fz, gw - 0.08, 0.10, 0.32, mat_idx=3, rot_z=ang)
-                hz = fz - floor_h * 0.5
-                if open_z0 + 0.35 < hz < open_z1 - 0.35:
-                    add_box(bm, mx - nx * 0.34, my - ny * 0.34, hz, gw - 0.12, 0.08, 0.22, mat_idx=6, rot_z=ang)
-            # Deep 0.24m proud white architectural lattice grid (-0.24..0.00m) casting crisp shadow depth into dark shaft!
-            n_bars = max(5, int(open_h / 0.85))
+                    add_box(bm, lx_m - nx * 0.34, ly_m - ny * 0.34, fz, gw - 0.08, 0.10, 0.30, mat_idx=3, rot_z=ang)
+            # Crisp perforated square lattice grid (silver-grey on teaching towers, crisp white on dark charcoal dorm towers!)
+            lat_bar_mat = 15 if is_dorm_stair_end else 9
+            n_bars = max(6, int(open_h / 0.78))
             for k in range(1, n_bars):
                 gz = open_z0 + k * (open_h / n_bars)
-                add_box(bm, mx - nx * 0.12, my - ny * 0.12, gz, gw + 0.04, 0.24, 0.11, mat_idx=15, rot_z=ang)
+                add_box(bm, lx_m - nx * 0.11, ly_m - ny * 0.11, gz, gw + 0.04, 0.22, 0.11, mat_idx=lat_bar_mat, rot_z=ang)
             for k in range(5):
-                gx = mx + ux * ((k - 2) * (gw * 0.21))
-                gy = my + uy * ((k - 2) * (gw * 0.21))
-                add_box(bm, gx - nx * 0.12, gy - ny * 0.12, open_zc, 0.11, 0.24, open_h - 0.04, mat_idx=15, rot_z=ang)
+                gx = lx_m + ux * ((k - 2) * (gw * 0.21))
+                gy = ly_m + uy * ((k - 2) * (gw * 0.21))
+                add_box(bm, gx - nx * 0.11, gy - ny * 0.11, open_zc, 0.11, 0.22, open_h - 0.04, mat_idx=lat_bar_mat, rot_z=ang)
 
         else:
-            # Standard recessed bay-by-bay facade (Teaching non-corridor walls get double-stepped stone reveals + bronze AC louver slots!)
+            # Standard recessed bay-by-bay facade:
+            # - Teaching outer street/plaza facades: continuous 1F cool silver-grey dry-hung granite podium (0..floor_h)
+            #   + crisp upper cream stone with double-stepped windows & thin horizontal terracotta-red spandrel stripes!
+            # - Dormitory long facades: crisp horizontal white balcony spandrels + open-bar railings on 2F..6F!
             for fl in range(floors):
                 z_fl = base_z + fl * floor_h
                 sp_h = 1.05 if fl > 0 else 0.75
                 if fl > 0:
-                    add_box(bm, mx - nx * 0.18, my - ny * 0.18, z_fl + sp_h * 0.45, edge_len + 0.05, 0.44, sp_h, mat_idx=0, rot_z=ang)
-                    ledge_mat = 2 if style == "shuiyunshu" else (9 if is_teaching_ext else 1)
+                    sp_mat = 15 if style == "campus_dorm" else 0
+                    add_box(bm, mx - nx * 0.18, my - ny * 0.18, z_fl + sp_h * 0.45, edge_len + 0.05, 0.44, sp_h, mat_idx=sp_mat, rot_z=ang)
+                    ledge_mat = 2 if style == "shuiyunshu" else (9 if is_teaching_ext else (15 if style == "campus_dorm" else 1))
                     add_box(bm, mx + nx * 0.04, my + ny * 0.04, z_fl + 0.08, edge_len + 0.12, 0.18, 0.14, mat_idx=ledge_mat, rot_z=ang)
+                    # Signature thin horizontal terracotta-orange spandrel accent stripe beneath upper teaching windows (step_57_shot_4.png!)
+                    if is_corridor_bldg and edge_len >= 12.0:
+                        add_box(bm, mx + nx * 0.03, my + ny * 0.03, z_fl + 0.84, edge_len + 0.06, 0.08, 0.22, mat_idx=2, rot_z=ang)
+
+            # Continuous 1F cool silver-grey dry-hung granite podium belt cornice on teaching buildings (z = floor_h)
+            if is_corridor_bldg:
+                add_box(bm, mx - nx * 0.16, my - ny * 0.16, base_z + floor_h - 0.22, edge_len + 0.14, 0.54, 0.44, mat_idx=9, rot_z=ang)
+                add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + floor_h + 0.02, edge_len + 0.22, 0.24, 0.14, mat_idx=9, rot_z=ang)
 
             if is_teaching_ext and floors >= 2 and edge_len >= 4.5:
                 _add_rain_downspout(bm, x1 + ux * 1.18 + nx * 0.125, y1 + uy * 1.18 + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
@@ -879,7 +941,12 @@ def build_detailed_building(
                     if b < nbays - 1:
                         px = x1 + ux * (0.6 + (b + 1) * step)
                         py = y1 + uy * (0.6 + (b + 1) * step)
-                        add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + total_h * 0.5, 0.56, 0.46, total_h, mat_idx=0, rot_z=ang)
+                        if is_corridor_bldg:
+                            # 1F silver-grey granite pier + 2F..4F cream stone pier!
+                            add_box(bm, px - nx * 0.16, py - ny * 0.16, base_z + floor_h * 0.5, 0.62, 0.52, floor_h, mat_idx=9, rot_z=ang)
+                            add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, 0.56, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
+                        else:
+                            add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + total_h * 0.5, 0.56, 0.46, total_h, mat_idx=0, rot_z=ang)
                         if style == "shuiyunshu":
                             add_box(bm, px + nx * 0.08, py + ny * 0.08, base_z + plinth_h + (total_h - plinth_h) * 0.5, 0.14, 0.24, total_h - plinth_h, mat_idx=3, rot_z=ang)
 
@@ -891,7 +958,16 @@ def build_detailed_building(
                         zc = z0 + win_h * 0.5
                         lit_p = 0.16 if style == "campus_teaching" else (0.10 if style == "campus_gym" else (0.28 if style == "shuiyunshu" else 0.18))
                         is_lit = (rng.random() < lit_p)
-                        if is_teaching_ext:
+                        if is_corridor_bldg and fl == 0:
+                            # 1F continuous cool silver-grey dry-hung granite podium with sleek vertical window slits (step_57_shot_4.png!)
+                            slit_w = min(1.35, step * 0.36)
+                            side_fill = max(0.15, (step - 0.56 - slit_w) * 0.5)
+                            for s_s in (-1.0, 1.0):
+                                fx_p = bx + ux * (s_s * (slit_w * 0.5 + side_fill * 0.5))
+                                fy_p = by + uy * (s_s * (slit_w * 0.5 + side_fill * 0.5))
+                                add_box(bm, fx_p - nx * 0.16, fy_p - ny * 0.16, base_z + floor_h * 0.5, side_fill + 0.04, 0.50, floor_h, mat_idx=9, rot_z=ang)
+                            _add_stepped_ext_window(bm, bx, by, base_z + 0.95, floor_h - 1.38, slit_w, nx, ny, ux, uy, ang, is_lit=is_lit)
+                        elif is_teaching_ext:
                             _add_stepped_ext_window(bm, bx + ux * win_du, by + uy * win_du, z0, win_h, win_w, nx, ny, ux, uy, ang, is_lit=is_lit)
                             if bay_has_louver:
                                 lv_zc = z0 + win_h * 0.48
@@ -912,7 +988,13 @@ def build_detailed_building(
                             add_box(bm, bx - nx * 0.22, by - ny * 0.22, z0 + win_h * 0.72, win_w, 0.08, 0.06, mat_idx=3, rot_z=ang)
                             if is_lit:
                                 add_box(bm, bx - nx * 0.31, by - ny * 0.31, zc, win_w * 0.88, 0.04, win_h * 0.84, mat_idx=7, rot_z=ang)
-                        if balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):
+                        if style == "campus_dorm" and fl >= 1:
+                            # Continuous crisp horizontal white balcony spandrel + slim anthracite metal bar rail (step_57_shot_3.png!)
+                            rail_z = z0 + 0.38
+                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, z0 + 0.10, win_w + 0.44, 0.18, 0.48, mat_idx=15, rot_z=ang)
+                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, rail_z + 0.50, win_w + 0.34, 0.06, 0.05, mat_idx=3, rot_z=ang)
+                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, rail_z + 0.26, win_w + 0.34, 0.04, 0.03, mat_idx=3, rot_z=ang)
+                        elif balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):
                             rail_z = z0 + 0.55
                             add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z + 0.52, win_w + 0.1, 0.08, 0.06, mat_idx=3, rot_z=ang)
                             add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z, win_w, 0.03, 0.96, mat_idx=5, rot_z=ang)

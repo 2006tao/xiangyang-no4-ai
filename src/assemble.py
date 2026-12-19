@@ -72,7 +72,7 @@ def create_aimed_camera(name, loc, target, lens_mm, col, fstop=5.6):
     return cam_obj
 
 
-def _write_teleport_json(s_cls, s_atr, s_cnt=None):
+def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None):
     export_dir = ROOT / "export"
     export_dir.mkdir(parents=True, exist_ok=True)
     cls_tp = (s_cls.get("teleports") or {}).get("classroom") or {"name": "明德楼2F·高三(29)班教室", "pos": [-56.0, -71.5, 5.8], "yaw": 0.15}
@@ -80,9 +80,10 @@ def _write_teleport_json(s_cls, s_atr, s_cnt=None):
     lab_tp = (s_cls.get("teleports") or {}).get("lab") or {"name": "厚德楼2F·理化实验室", "pos": [95.0, 62.0, 5.8], "yaw": 0.15}
     atr_tp = (s_atr or {}).get("teleport") or {"name": "至美楼中庭图书馆", "pos": [2.84, 17.55, 2.84], "yaw": 1.72}
     cnt_tp = (s_cnt or {}).get("teleport") or {"name": "百味轩(一食堂)", "pos": [27.3, 204.1, 2.18], "yaw": 1.72}
+    gym_tp = (s_arch or {}).get("gym_teleport") or {"name": "体育馆(室内篮球馆)", "pos": [-166.5, -32.4, 2.25], "yaw": 1.71}
 
-    # Shift Mingde corridor spawn just outside hero classroom doorway
-    cor_pos = [round(cls_tp["pos"][0] + 1.5, 2), round(cls_tp["pos"][1] - 4.4, 2), cls_tp["pos"][2]]
+    # Shift Mingde corridor spawn just outside hero classroom doorway (strictly along corridor outward normal!)
+    cor_pos = [round(cls_tp["pos"][0] + 1.2, 2), round(cls_tp["pos"][1] + 4.4, 2), cls_tp["pos"][2]]
 
     hero_points = [
         {"key": "1", "name": "南大门广场", "pos": [32.0, -185.0, 1.75], "yaw": 1.65, "zUp": True},
@@ -93,13 +94,14 @@ def _write_teleport_json(s_cls, s_atr, s_cnt=None):
         {"key": "6", "name": lab_tp["name"], "pos": lab_tp["pos"], "yaw": lab_tp["yaw"], "zUp": True},
         {"key": "7", "name": atr_tp["name"], "pos": atr_tp["pos"], "yaw": atr_tp["yaw"], "zUp": True},
         {"key": "8", "name": cnt_tp["name"], "pos": cnt_tp["pos"], "yaw": cnt_tp["yaw"], "zUp": True},
-        {"key": "9", "name": "学海·劝学长廊", "pos": [22.0, 52.0, 1.75], "yaw": 1.25, "zUp": True},
+        {"key": "9", "name": gym_tp["name"], "pos": gym_tp["pos"], "yaw": gym_tp["yaw"], "zUp": True},
         {"key": "0", "name": "冠通·水云墅三期", "pos": [-305.0, -114.0, 1.75], "yaw": 3.25, "zUp": True},
     ]
+    rooms_list = [{"name": "学海·劝学长廊", "type": "landmark", "pos": [22.0, 52.0, 1.75], "yaw": 1.25}] + (s_cls.get("all_rooms") or [])
     payload = {
         "coordSystem": "blender_z_up",
         "points": hero_points,
-        "rooms": (s_cls.get("all_rooms") or []),
+        "rooms": rooms_list,
     }
     out_path = export_dir / "teleport_points.json"
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -166,7 +168,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
         setup_weather(scene, preset="winter_snow")
         print(f"[Assemble] Winter_Snow_Season: {s_win}", flush=True)
 
-    _write_teleport_json(s_cls, s_atr, s_cnt)
+    _write_teleport_json(s_cls, s_atr, s_cnt, s_arch)
 
     unique_meshes = set()
     unique_polys = 0

@@ -23,6 +23,7 @@ from geom import (
     poly_longest_angle,
     poly_osm_to_bl,
 )
+from build_gym import build_gymnasium
 
 # Master campus central spine (aligned from 校徽石 Island to 升旗台) & South Gate forecourt frame
 PLAZA_OX, PLAZA_OY, PLAZA_ANG = 20.83, -106.08, 0.142
@@ -488,10 +489,13 @@ def _build_south_gate(gate_b, mats, col):
                 _lbox(bm, cx, cy, ang, wx_c + sx, fy * 1.03, 4.30, 0.56, 0.06, 6.06, 4)
                 for sfx in (-0.34, 0.34):
                     _lbox(bm, cx, cy, ang, wx_c + sx + sfx, fy * 1.03, 4.30, 0.06, 0.10, 6.25, 3)
-        # Deep vertical double-fin buttress slot on outer wing ends (side * 29.4..30.15)
-        for fy in (-1.18, 1.18):
-            _lbox(bm, cx, cy, ang, side * 29.75, fy, 4.10, 0.85, 0.72, 8.20, 0)
+        # Twin stepped vertical fin end towers on outer wing corners (side * 29.5..31.4, matching step_25_shot_2.png!)
+        for fy in (-1.22, 1.22):
+            _lbox(bm, cx, cy, ang, side * 29.90, fy, 4.10, 1.05, 0.78, 8.20, 0)
+            _lbox(bm, cx, cy, ang, side * 30.65, fy * 0.92, 5.95, 0.72, 1.48, 11.90, 0)
+            _lbox(bm, cx, cy, ang, side * 30.65, fy * 0.92, 11.98, 0.84, 1.60, 0.16, 3)
         _lbox(bm, cx, cy, ang, side * 29.48, 0.0, 4.10, 0.24, 1.68, 8.10, 6)
+        _lbox(bm, cx, cy, ang, side * 30.55, 0.0, 5.80, 0.28, 0.72, 11.40, 6)
         _lbox(bm, cx, cy, ang, side * 29.68, 0.0, 4.10, 0.10, 0.14, 8.10, 3)
 
         # BOLD terracotta-red chamfered inner portal arch & soffit framing wrapping BOTH side bays!
@@ -973,29 +977,11 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
          mats["roof_blue_waterproof"], mats["dark_interior"], mats["steel_brushed"]], col
     )
 
-    # Bold angular dark-grey Gymnasium (Campus_Gym_T1) with dual sky-blue recessed roof bays!
+    # Photo-exact sculptural outward-leaning trapezoidal Gymnasium (`体育馆 T1`) + Natatorium (`游泳馆`) + Walkable Basketball Arena!
+    gym_info = None
     if r_gym:
-        o_pts = poly_osm_to_bl(r_gym["outers"][0])
-        build_detailed_building("Campus_Gym_T1", o_pts, 3, 4.5, mats, col, style="campus_gym", seed=77, add_ac=False, add_penthouse=False)
-        gx, gy, gang = -182.0, -16.0, 0.143
-        bm_g = bmesh.new()
-        # Mats: 0=dark_roof, 1=paver_dark, 2=roof_blue_waterproof, 3=dark_metal, 4=arch_glass
-        # East Main Sports Arena (x ∈ [-13.4, 42.6], y ∈ [-29.5, 16.9])
-        _add_faceted_roof_frame(
-            bm_g, gx, gy, gang, -13.4, 42.6, -29.5, 16.9, margin=2.8, ov=(0.0, 1.8, 1.8, 1.8),
-            z_eave=14.85, z_rim=16.95, z_deck=15.35,
-            mat_shell=0, mat_fascia=1, mat_deck=2, mat_rib=3, mat_glass=4, add_clerestory=True
-        )
-        # West Wing / Aquatic Hall (x ∈ [-43.8, -13.0], y ∈ [-26.0, 35.9])
-        _add_faceted_roof_frame(
-            bm_g, gx, gy, gang, -43.8, -13.0, -26.0, 35.9, margin=2.6, ov=(1.8, 0.0, 1.8, 1.8),
-            z_eave=14.85, z_rim=16.45, z_deck=15.20,
-            mat_shell=0, mat_fascia=1, mat_deck=2, mat_rib=3, mat_glass=4, add_clerestory=False
-        )
-        finish_bmesh_object(
-            bm_g, "Campus_Gym_T1_Roofs",
-            [mats["dark_roof"], mats["paver_dark"], mats["roof_blue_waterproof"], mats["dark_metal"], mats["arch_glass"]], col
-        )
+        gym_info = build_gymnasium(mats, col)
+    return gym_info
 
 
 def _build_zhimei_facade(mats, col):
@@ -1168,7 +1154,7 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col):
         pts = poly_osm_to_bl(b["points"])
         if len(pts) < 3:
             continue
-        floors = int(b.get("levels") or 5)
+        floors = 5 if bid == 789741119 else 4
         rz = floors * 3.8 + 0.08
         is_zhimei = (bid == 789741119)
         xs = [p[0] for p in pts]
@@ -1285,68 +1271,47 @@ def _build_colonnades_plaques_banners(osm_data, mats, col):
         mats["bronze_metal"],
     ]
     landmarks = [
-        ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明德楼", True, 5.2, 1.15, "sign_plaque_mingde_red"),
-        ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立德楼", True, 5.2, 1.15, "sign_plaque_lide_red"),
-        ("Houde", 78.0, 74.0, 0.130, "厚德楼", True, 5.2, 1.15, "sign_plaque_houde_red"),
-        ("Zhishan", 103.5, -104.8, 0.147, "至善楼", True, 5.2, 1.15, "sign_plaque_zhishan_red"),
-        ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至真楼", True, 5.2, 1.15, None),
-        ("Gymnasium", -134.8, -15.0, math.pi * 0.5 + 0.150, "襄阳四中体育馆", False, 10.5, 1.35, None),
+        ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明  德  楼", True, 4.38, 1.05),
+        ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立  德  楼", True, 4.38, 1.05),
+        ("Houde", 78.0, 74.0, 0.130, "厚  德  楼", True, 4.38, 1.05),
+        ("Zhishan", 103.5, -104.8, 0.147, "至  善  楼", True, 4.38, 1.05),
+        ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至  真  楼", True, 4.38, 1.05),
     ]
-    for lname, x, y, r_z, txt, has_c, pz, tsz, red_sign in landmarks:
+    for lname, x, y, r_z, txt, has_c, pz, tsz in landmarks:
         if has_c:
-            # Stepped dry-hung grey granite entrance platform & stairs
-            _lbox(bm_col, x, y, r_z, 0.0, -2.0, 0.24, 17.6, 5.4, 0.48, 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -4.9, 0.12, 15.0, 1.4, 0.24, 0)
-            # Paired tall white cylindrical columns with stepped stone plinth molding + base ring + capital neck ring!
-            for px in (-7.2, -5.8, -2.4, 2.4, 5.8, 7.2):
-                _zbox(bm_col, x, y, r_z, px, -3.7, 0.48, 0.62, 1.12, 1.12, 2)
-                _zbox(bm_col, x, y, r_z, px, -3.7, 0.62, 0.72, 1.00, 1.00, 0)
-                _zbox(bm_col, x, y, r_z, px, -3.7, 0.72, 1.34, 0.84, 0.84, 2)
-                _zbox(bm_col, x, y, r_z, px, -3.7, 1.34, 1.44, 0.98, 0.98, 0)
-                cx_p, cy_p = _l2w(x, y, r_z, px, -3.7)
-                _cyl(bm_col, cx_p, cy_p, 1.50, 0.42, 0.38, 0.12, 18, 1)
-                _cyl(bm_col, cx_p, cy_p, 3.24, 0.34, 0.32, 3.40, 18, 1)
-                _cyl(bm_col, cx_p, cy_p, 4.94, 0.34, 0.40, 0.14, 18, 1)
-                _zbox(bm_col, x, y, r_z, px, -3.7, 5.01, 5.13, 0.86, 0.86, 1)
-            # Tall stately dry-hung grey granite portico entablature beam + recessed ceiling LEDs
-            _lbox(bm_col, x, y, r_z, 0.0, -2.2, 6.05, 18.2, 4.6, 1.85, 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -2.2, 7.05, 18.6, 4.9, 0.20, 2)
-            for lx in (-5.0, 0.0, 5.0):
-                _lbox(bm_col, x, y, r_z, lx, -2.3, 5.10, 0.55, 0.35, 0.06, 6)
-            # Crisp wide dark-mullioned glazed lobby entrance (ZERO opaque grey vertical slabs inside!)
-            lobby_w = 13.6
-            _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.75, lobby_w, 0.14, 4.55, 4)
-            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.75, lobby_w, 0.08, 4.55, 3)
-            # Slim dark-anodized vertical mullions (every ~1.7m, zero thick grey walls!)
+            # Photo-exact sleek flat cantilevered silver-grey dry-hung granite entrance portal (step_57_shot_4.png!)
+            # ZERO classical round Greek columns — crisp square silver-grey granite end piers + recessed entrance bay!
+            _lbox(bm_col, x, y, r_z, 0.0, -2.0, 0.18, 17.8, 5.2, 0.36, 0)
+            _lbox(bm_col, x, y, r_z, 0.0, -4.8, 0.09, 15.6, 1.1, 0.18, 0)
+            # 4 crisp square silver-grey dry-hung granite portal piers (flush with 1F podium!)
+            for px in (-7.6, -5.6, 5.6, 7.6):
+                _zbox(bm_col, x, y, r_z, px, -3.55, 0.36, 0.54, 1.08, 1.08, 2)
+                _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 0)
+            # Continuous flat silver-grey dry-hung granite cantilevered fascia beam (z=3.62..5.16m) + dark coping cap
+            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 0)
+            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 5)
+            # Subtle recessed linear ceiling downlights inside the shaded portal soffit
+            for lx in (-4.2, 0.0, 4.2):
+                _lbox(bm_col, x, y, r_z, lx, -2.25, 3.60, 0.60, 0.32, 0.05, 6)
+            # Crisp recessed dark-mullioned glazed lobby entrance wall behind the square piers
+            lobby_w = 13.8
+            _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.00, lobby_w, 0.14, 3.30, 4)
+            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.00, lobby_w, 0.08, 3.30, 3)
             for m_i in range(9):
                 mx_d = -lobby_w * 0.5 + m_i * (lobby_w / 8.0)
-                _lbox(bm_col, x, y, r_z, mx_d, -0.39, 2.75, 0.085, 0.18, 4.58, 5)
-            for mz_d in (0.52, 3.05, 4.02, 5.02):
+                _lbox(bm_col, x, y, r_z, mx_d, -0.39, 2.00, 0.085, 0.18, 3.32, 5)
+            for mz_d in (0.40, 2.55, 3.56):
                 _lbox(bm_col, x, y, r_z, 0.0, -0.39, mz_d, lobby_w + 0.08, 0.18, 0.10, 5)
             # Brushed stainless steel pull handles on central double doors
             for hx_d in (-0.28, 0.28):
-                _lbox(bm_col, x, y, r_z, hx_d, -0.50, 1.50, 0.032, 0.032, 0.62, 8)
-                for hz_s in (1.26, 1.74):
+                _lbox(bm_col, x, y, r_z, hx_d, -0.50, 1.38, 0.032, 0.032, 0.62, 8)
+                for hz_s in (1.14, 1.62):
                     _lbox(bm_col, x, y, r_z, hx_d, -0.44, hz_s, 0.024, 0.11, 0.024, 8)
-            # For 明德楼: crisp recessed architectural plaque backing + REAL 3D beveled extruded red calligraphy!
-            if lname == "Mingde":
-                _lbox(bm_col, x, y, r_z, 0.0, -4.53, 6.05, 9.80, 0.08, 1.84, 1)
-                for fz_p in (5.09, 7.01):
-                    _lbox(bm_col, x, y, r_z, 0.0, -4.56, fz_p, 10.12, 0.16, 0.12, 9)
-                for fx_p in (-4.98, 4.98):
-                    _lbox(bm_col, x, y, r_z, fx_p, -4.56, 6.05, 0.16, 0.16, 2.04, 9)
-                tx, ty = _l2w(x, y, r_z, 0.0, -4.60)
-                t_obj = create_3d_text("Plaque_Mingde", "明  德  楼", tx, ty, 6.05, 1.18, r_z, mats["crimson_metal"], col, extrude=0.032)
-                t_obj.data.space_character = 1.18
-                t_obj.data.bevel_depth = 0.008
-                continue
-            # Red-and-black corridor honor board on other colonnades
-            if red_sign:
-                px, py = _l2w(x, y, r_z, 0.0, -4.53)
-                create_image_quad(f"PlaqueRed_{lname}", px, py, 6.05, 9.6, 1.80, r_z, mats[red_sign], col)
-                continue
-        tx, ty = _l2w(x, y, r_z, 0.0, -4.60 if has_c else -0.45)
-        create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz + (0.85 if has_c else 0.0), tsz, r_z, mats["crimson_metal"] if has_c else mats["gold_metal"], col, extrude=0.06)
+            # Real 3D beveled crimson calligraphy mounted DIRECTLY on the clean silver-grey granite fascia (step_57_shot_4.png!)
+            tx, ty = _l2w(x, y, r_z, 0.0, -4.44)
+            t_obj = create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz, tsz, r_z, mats["crimson_metal"], col, extrude=0.036)
+            t_obj.data.space_character = 1.20
+            t_obj.data.bevel_depth = 0.008
 
     # Paved granite entrance apron connecting 明德楼 portico steps straight out to adjacent campus walkway (road 54)!
     md_x, md_y, md_r = -44.4, -18.5, math.pi * 0.5 + 0.155
@@ -1469,7 +1434,7 @@ def _build_corner_stair_crest_plaques(osm_data, mats, col):
         area2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
         if area2 < 0:
             pts = list(reversed(pts))
-        floors = int(b.get("levels") or 5)
+        floors = 4
         total_h = floors * 3.8
         cx_b, cy_b = poly_center(pts)
         n = len(pts)
@@ -1770,11 +1735,16 @@ def build_campus_arch(osm_data, mats):
         elif "百味轩" in name or "思味轩" in name:
             floors, fh, st = 3, 3.8, "campus_teaching"
         elif is_dorm:
-            floors, fh, st = int(b.get("levels") or 5), 3.3, "campus_dorm"
+            # Photo-exact 6-floor U-shaped dormitories (step_57_shot_3.png: 6 x 3.2m = 19.2m)
+            floors, fh, st = 6, 3.2, "campus_dorm"
         elif b.get("building") == "grandstand":
             floors, fh, st = 2, 3.6, "campus_teaching"
+        elif bid == 789741119:
+            # 至美楼 keeps 5F (19.0m) matching Zhimei_Louvered_Facade & Grand Atrium!
+            floors, fh, st = 5, 3.8, "campus_teaching"
         elif is_teach:
-            floors, fh, st = int(b.get("levels") or 5), 3.8, "campus_teaching"
+            # Photo-exact 4-floor teaching buildings (step_57_shot_1.png & step_57_shot_4.png: 4 x 3.8m = 15.2m)
+            floors, fh, st = 4, 3.8, "campus_teaching"
         else:
             floors, fh, st = int(b.get("levels") or 1), 3.6, "campus_teaching"
 
@@ -1793,14 +1763,14 @@ def build_campus_arch(osm_data, mats):
         elif rid == 15030688:
             for j, outer in enumerate(r["outers"]):
                 o_pts = poly_osm_to_bl(outer)
-                build_detailed_building(f"Campus_BoysAdvDorm_{j}", o_pts, 6, 3.3, mats, col, style="campus_dorm", seed=88 + j)
-                _add_dorm_solar_panels(bm_solar, o_pts, 6 * 3.3, _norm_ang(poly_longest_angle(o_pts)))
+                build_detailed_building(f"Campus_BoysAdvDorm_{j}", o_pts, 6, 3.2, mats, col, style="campus_dorm", seed=88 + j)
+                _add_dorm_solar_panels(bm_solar, o_pts, 6 * 3.2, _norm_ang(poly_longest_angle(o_pts)))
                 bldg_count += 1
         elif rid in (15030685, 15034905):
             create_ground_polygon(f"Campus_Track_{rid}", poly_osm_to_bl(r["outers"][0]), 0.035, mats["track_red"], col)
 
     finish_bmesh_object(bm_solar, "Dorm_Rooftop_Solar_Heaters", [mats["ac_white"], mats["arch_glass"]], col)
-    _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col)
+    gym_info = _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col)
     _build_zhimei_facade(mats, col)
     _build_teaching_rooftop_equipment(osm_data, mats, col)
     _build_colonnades_plaques_banners(osm_data, mats, col)
@@ -1819,4 +1789,5 @@ def build_campus_arch(osm_data, mats):
         "campus_bicycles": campus_bikes,
         "wayfinding_kiosks": kiosks,
         "trash_stations": trash_stations,
+        "gym_teleport": gym_info["teleport"] if gym_info else None,
     }

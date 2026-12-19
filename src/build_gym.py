@@ -1,0 +1,313 @@
+"""Photo-Exact Sculptural Gymnasium (`体育馆 T1`) & Stepped Natatorium (`游泳馆`)
+for 湖北省襄阳市第四中学（环城南路新校区） — modeled directly from Bilibili
+`BV17841137KZ` (`step_25_shot_2.png` & `step_12.png`).
+
+Architecture:
+- Main Sports Arena (East): dramatically outward-leaning trapezoidal gunmetal-grey
+  monolith (~17° flared east/south/west walls), bold horizontal recessed terracotta-red
+  entrance undercut gallery across the south face, recessed dark-mullioned glazed lobby
+  with open walk-in double doors & broad granite steps facing 创举路/West Gate, and
+  chamfered dark-grey parapet framing a recessed sky-blue roof deck with steel ribs.
+- Attached Natatorium (West): stepped lower modern gunmetal/grey aquatic hall with
+  tall horizontal ribbon glazing and recessed sky-blue waterproof roof.
+- Walkable Indoor Basketball Arena: polished maple hardwood court with white lines,
+  2 glass-backboard basketball hoops, stepped red/blue spectator bleachers, wide-span
+  exposed dark-steel roof trusses, overhead stadium floodlights & digital scoreboard.
+"""
+import math
+import bpy
+import bmesh
+from mathutils import Vector, Matrix
+
+import geom
+
+
+def _l2w(ox, oy, ang, lx, ly):
+    ca, sa = math.cos(ang), math.sin(ang)
+    return ox + lx * ca - ly * sa, oy + lx * sa + ly * ca
+
+
+def _make_mat(name, col, rough=0.45, metal=0.0, coat=0.0, emit_col=None, emit_str=0.0):
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*col, 1.0)
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
+    if "Coat Weight" in bsdf.inputs and coat > 0.0:
+        bsdf.inputs["Coat Weight"].default_value = coat
+    if emit_col and emit_str > 0.0:
+        bsdf.inputs["Emission Color"].default_value = (*emit_col, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emit_str
+    return m
+
+
+def _quad_w(bm, ox, oy, ang, p0, p1, p2, p3, mi):
+    vs = []
+    for lx, ly, lz in (p0, p1, p2, p3):
+        wx, wy = _l2w(ox, oy, ang, lx, ly)
+        vs.append(bm.verts.new((wx, wy, lz)))
+    try:
+        f = bm.faces.new(vs)
+        f.material_index = mi
+        return f
+    except ValueError:
+        return None
+
+
+def _lbox(bm, ox, oy, ang, lx, ly, cz, sx, sy, sz, mi, rz_off=0.0):
+    wx, wy = _l2w(ox, oy, ang, lx, ly)
+    geom.add_box(bm, wx, wy, cz, sx, sy, sz, mat_idx=mi, rot_z=ang + rz_off)
+
+
+def build_gymnasium(mats, col):
+    """Build photo-exact slanted trapezoidal Gymnasium + Natatorium + Walkable Basketball Arena."""
+    gx, gy, gang = -182.0, -16.0, 0.143
+
+    gmats = {
+        "shell": _make_mat("gym_gunmetal_shell", (0.24, 0.25, 0.27), rough=0.52, metal=0.35),
+        "shell_dark": _make_mat("gym_gunmetal_dark", (0.13, 0.14, 0.16), rough=0.48, metal=0.45),
+        "terracotta": _make_mat("gym_terracotta_slot", (0.62, 0.23, 0.13), rough=0.58),
+        "maple": _make_mat("gym_maple_court", (0.64, 0.45, 0.23), rough=0.22, coat=0.45),
+        "court_border": _make_mat("gym_court_blue_border", (0.10, 0.28, 0.54), rough=0.34, coat=0.25),
+        "bleacher_red": _make_mat("gym_bleacher_red", (0.56, 0.12, 0.11), rough=0.42),
+        "bleacher_blue": _make_mat("gym_bleacher_blue", (0.12, 0.26, 0.52), rough=0.42),
+        "led_flood": _make_mat("gym_stadium_led", (0.98, 0.99, 1.0), rough=0.15, emit_col=(1.0, 0.98, 0.94), emit_str=22.0),
+        "scoreboard": _make_mat("gym_scoreboard_led", (0.06, 0.08, 0.10), rough=0.2, emit_col=(0.95, 0.42, 0.12), emit_str=3.2),
+        "pool_water": _make_mat("gym_pool_water", (0.12, 0.52, 0.72), rough=0.08, coat=0.7),
+    }
+
+    # Mat indices:
+    # 0=shell, 1=shell_dark, 2=terracotta, 3=roof_blue_waterproof, 4=arch_glass,
+    # 5=granite_grey, 6=paver_plaza, 7=maple, 8=court_border, 9=road_white,
+    # 10=bleacher_red, 11=bleacher_blue, 12=led_flood, 13=scoreboard, 14=steel_brushed,
+    # 15=pool_water, 16=white_marble
+    mat_list = [
+        gmats["shell"],
+        gmats["shell_dark"],
+        gmats["terracotta"],
+        mats.get("roof_blue_waterproof", mats["dark_roof"]),
+        mats["arch_glass"],
+        mats["granite_grey"],
+        mats["paver_plaza"],
+        gmats["maple"],
+        gmats["court_border"],
+        mats["road_white"],
+        gmats["bleacher_red"],
+        gmats["bleacher_blue"],
+        gmats["led_flood"],
+        gmats["scoreboard"],
+        mats["steel_brushed"],
+        gmats["pool_water"],
+        mats["white_marble"],
+    ]
+
+    bm = bmesh.new()
+
+    # =========================================================================
+    # 1. MAIN SPORTS ARENA (East volume: sculptural outward-flaring trapezoid!)
+    # =========================================================================
+    # Bottom footprint (z=0.55) vs flared top rim (z=15.80) — matches step_25_shot_2.png!
+    xb0, xb1, yb0, yb1 = -12.0, 38.0, -24.5, 16.5
+    xt0, xt1, yt0, yt1 = -14.2, 43.2, -29.2, 18.2
+    z_floor = 0.56
+    z_top = 15.80
+    z_roof_deck = 14.65
+    margin = 2.6
+
+    # Broad stepped granite podium base + ceremonial south entrance plaza stairs facing 创举路
+    _lbox(bm, gx, gy, gang, 13.5, -4.0, 0.28, 54.0, 44.0, 0.56, 5)
+    _lbox(bm, gx, gy, gang, 13.0, -28.0, 0.14, 42.0, 7.5, 0.28, 6)
+    for st in range(3):
+        _lbox(bm, gx, gy, gang, 13.0, -25.4 - st * 0.65, 0.44 - st * 0.13, 24.0 + st * 1.4, 0.70, 0.14, 5)
+
+    # Slanted outward-flaring exterior sculptural walls (East, North, West upper, South upper fascia!)
+    # East slanted trapezoid wall (+X)
+    _quad_w(bm, gx, gy, gang, (xb1, yb0, z_floor), (xb1, yb1, z_floor), (xt1, yt1, z_top), (xt1, yt0, z_top), 0)
+    # Inner face of East wall (thick shell)
+    _quad_w(bm, gx, gy, gang, (xb1 - 1.2, yb1, z_floor), (xb1 - 1.2, yb0, z_floor), (xt1 - 1.8, yt0, z_top), (xt1 - 1.8, yt1, z_top), 1)
+    # North slanted wall (+Y)
+    _quad_w(bm, gx, gy, gang, (xb1, yb1, z_floor), (xb0, yb1, z_floor), (xt0, yt1, z_top), (xt1, yt1, z_top), 0)
+    _quad_w(bm, gx, gy, gang, (xb0, yb1 - 1.0, z_floor), (xb1, yb1 - 1.0, z_floor), (xt1, yt1 - 1.4, z_top), (xt0, yt1 - 1.4, z_top), 1)
+    # West upper wall above Natatorium (-X)
+    _quad_w(bm, gx, gy, gang, (xb0, yb1, z_floor), (xb0, yb0, z_floor), (xt0, yt0, z_top), (xt0, yt1, z_top), 0)
+
+    # ICONIC SOUTH FACADE (facing 创举路 / West Gate — exact match to step_25_shot_2.png!):
+    # Left & Right bold slanted triangular gunmetal-grey wing piers framing the horizontal terracotta undercut!
+    z_slot_bot = 4.40
+    z_slot_top = 8.20
+    # Left south slanted pier (lx in [-12..0] bottom -> [-14.2..-1.5] top)
+    _quad_w(bm, gx, gy, gang, (xb0, yb0, z_floor), (-1.5, yb0, z_floor), (-2.2, yt0, z_top), (xt0, yt0, z_top), 0)
+    # Right south slanted pier (lx in [28..38] bottom -> [29.5..43.2] top)
+    _quad_w(bm, gx, gy, gang, (28.0, yb0, z_floor), (xb1, yb0, z_floor), (xt1, yt0, z_top), (29.5, yt0, z_top), 0)
+    # Upper overhanging slanted gunmetal beam above the terracotta slot (z = 8.20..15.80)
+    y_slot_t = yb0 + (yt0 - yb0) * ((z_slot_top - z_floor) / (z_top - z_floor))
+    _quad_w(bm, gx, gy, gang, (-2.0, y_slot_t, z_slot_top), (29.2, y_slot_t, z_slot_top), (29.8, yt0, z_top), (-2.4, yt0, z_top), 0)
+    # Horizontal architectural seam ribs on slanted gunmetal shell
+    for zr in (9.8, 12.2, 14.5):
+        fr = (zr - z_floor) / (z_top - z_floor)
+        yr = yb0 + (yt0 - yb0) * fr - 0.08
+        _lbox(bm, gx, gy, gang, 13.8, yr, zr, 54.0, 0.14, 0.16, 1)
+
+    # BOLD HORIZONTAL RECESSED TERRACOTTA-RED ENTRANCE UNDERCUT GALLERY (z=4.4..8.2m, recessed inward!)
+    _lbox(bm, gx, gy, gang, 13.2, yb0 + 1.4, z_slot_top - 0.15, 31.8, 4.4, 0.30, 2)  # terracotta soffit ceiling
+    _lbox(bm, gx, gy, gang, 13.2, yb0 + 3.2, (z_slot_bot + z_slot_top) * 0.5, 31.4, 0.35, z_slot_top - z_slot_bot, 2)  # terracotta back fascia!
+    # Vertical dark-metal louver fins across upper terracotta gallery
+    for fx in range(-1, 28, 2):
+        _lbox(bm, gx, gy, gang, float(fx), yb0 + 2.8, (z_slot_bot + z_slot_top) * 0.5, 0.10, 0.42, z_slot_top - z_slot_bot - 0.2, 1)
+
+    # Ground-floor recessed dark-mullioned glazed entrance lobby (leaving central 4.8m walk-in portal OPEN!)
+    for side_x0, side_x1 in ((-1.5, 10.6), (15.4, 28.0)):
+        sw = side_x1 - side_x0
+        scx = (side_x0 + side_x1) * 0.5
+        _lbox(bm, gx, gy, gang, scx, yb0 + 2.4, 2.48, sw, 0.08, 3.84, 4)
+        for k in range(int(sw / 2.2) + 1):
+            mx = side_x0 + k * (sw / max(1, int(sw / 2.2)))
+            _lbox(bm, gx, gy, gang, mx, yb0 + 2.36, 2.48, 0.10, 0.18, 3.88, 1)
+    # Transom above central walk-in entrance portal (lx in [10.6, 15.4], open height z=0.56..3.2m!)
+    _lbox(bm, gx, gy, gang, 13.0, yb0 + 2.36, 3.25, 4.9, 0.18, 0.12, 1)
+    _lbox(bm, gx, gy, gang, 13.0, yb0 + 2.40, 3.82, 4.8, 0.08, 1.10, 4)
+    # Bold gold 3D Gym Title mounted cleanly & flush in front of the outward-flaring slanted south fascia!
+    z_sign = 11.6
+    fr_sign = (z_sign - z_floor) / (z_top - z_floor)
+    y_sign = yb0 + (yt0 - yb0) * fr_sign - 0.52
+    tx_g, ty_g = _l2w(gx, gy, gang, 13.4, y_sign)
+    t_gym = geom.create_3d_text("Sign_Gymnasium_Main", "体  育  馆", tx_g, ty_g, z_sign, 1.65, gang, mats["gold_metal"], col, extrude=0.06)
+    t_gym.data.space_character = 1.25
+    # Top flares toward -Y, so positive flare_angle pitches text top outward toward -Y (matching wall slope!)
+    flare_angle = math.atan2(yb0 - yt0, z_top - z_floor)
+    t_gym.rotation_euler = (math.pi * 0.5 + flare_angle, 0.0, gang)
+
+    # Chamfered dark-grey roof parapet ring framing RECESSED BRIGHT SKY-BLUE ROOF BAY!
+    ri_x0, ri_x1, ri_y0, ri_y1 = xt0 + margin, xt1 - margin, yt0 + margin, yt1 - margin
+    # 4 flat roof coping rim bands around the recessed blue roof deck
+    _quad_w(bm, gx, gy, gang, (xt0, yt0, z_top), (xt1, yt0, z_top), (ri_x1, ri_y0, z_top), (ri_x0, ri_y0, z_top), 1)
+    _quad_w(bm, gx, gy, gang, (xt1, yt0, z_top), (xt1, yt1, z_top), (ri_x1, ri_y1, z_top), (ri_x1, ri_y0, z_top), 1)
+    _quad_w(bm, gx, gy, gang, (xt1, yt1, z_top), (xt0, yt1, z_top), (ri_x0, ri_y1, z_top), (ri_x1, ri_y1, z_top), 1)
+    _quad_w(bm, gx, gy, gang, (xt0, yt1, z_top), (xt0, yt0, z_top), (ri_x0, ri_y0, z_top), (ri_x0, ri_y1, z_top), 1)
+    # Recessed inner parapet walls dropping to z_roof_deck
+    _quad_w(bm, gx, gy, gang, (ri_x0, ri_y0, z_top), (ri_x1, ri_y0, z_top), (ri_x1, ri_y0, z_roof_deck), (ri_x0, ri_y0, z_roof_deck), 1)
+    _quad_w(bm, gx, gy, gang, (ri_x1, ri_y0, z_top), (ri_x1, ri_y1, z_top), (ri_x1, ri_y1, z_roof_deck), (ri_x1, ri_y0, z_roof_deck), 1)
+    _quad_w(bm, gx, gy, gang, (ri_x1, ri_y1, z_top), (ri_x0, ri_y1, z_top), (ri_x0, ri_y1, z_roof_deck), (ri_x1, ri_y1, z_roof_deck), 1)
+    _quad_w(bm, gx, gy, gang, (ri_x0, ri_y1, z_top), (ri_x0, ri_y0, z_top), (ri_x0, ri_y0, z_roof_deck), (ri_x0, ri_y1, z_roof_deck), 1)
+    # Sky-blue standing-seam roof deck + longitudinal roof ribs
+    _quad_w(bm, gx, gy, gang, (ri_x0, ri_y0, z_roof_deck), (ri_x1, ri_y0, z_roof_deck), (ri_x1, ri_y1, z_roof_deck), (ri_x0, ri_y1, z_roof_deck), 3)
+    # Underside dark acoustic ceiling cap
+    _quad_w(bm, gx, gy, gang, (ri_x0, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y0, z_roof_deck - 0.35), (ri_x0, ri_y0, z_roof_deck - 0.35), 1)
+    for rx in range(int(ri_x0) + 4, int(ri_x1), 5):
+        _lbox(bm, gx, gy, gang, float(rx), (ri_y0 + ri_y1) * 0.5, z_roof_deck + 0.14, 0.24, ri_y1 - ri_y0 - 0.2, 0.26, 1)
+
+    # =========================================================================
+    # 2. STEPPED LOWER WEST NATATORIUM (`游泳馆`: lx ∈ [-44.0, -12.0], ly ∈ [-24.0, +33.0])
+    # =========================================================================
+    nx0, nx1, ny0, ny1 = -43.5, -12.0, -23.5, 32.5
+    nz_top = 10.60
+    nz_deck = 9.85
+    # Podium & sleek lower dark-grey/silver horizontal massing
+    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.28, nx1 - nx0 + 1.0, ny1 - ny0 + 1.0, 0.56, 5)
+    # Lower grey granite plinth + tall ribbon glass windows + upper slanted dark-grey parapet!
+    for wx, wy, wl, wang, is_ns in (
+        ((nx0 + nx1) * 0.5, ny0, nx1 - nx0, 0.0, True),
+        ((nx0 + nx1) * 0.5, ny1, nx1 - nx0, 0.0, True),
+        (nx0, (ny0 + ny1) * 0.5, ny1 - ny0, math.pi * 0.5, False),
+    ):
+        _lbox(bm, gx, gy, gang, wx, wy, 1.55, wl, 0.45, 2.00, 5, rz_off=wang)
+        _lbox(bm, gx, gy, gang, wx, wy, 4.65, wl - 0.6, 0.14, 4.20, 4, rz_off=wang)
+        _lbox(bm, gx, gy, gang, wx, wy, 8.70, wl + 0.4, 0.55, 3.80, 0, rz_off=wang)
+        # Vertical aluminum mullions along Natatorium ribbon glass
+        nm = max(4, int(wl / 3.6))
+        for k in range(nm + 1):
+            off = -wl * 0.5 + k * (wl / nm)
+            mx = wx + (off if is_ns else 0.0)
+            my = wy + (0.0 if is_ns else off)
+            _lbox(bm, gx, gy, gang, mx, my, 4.65, 0.14, 0.28, 4.30, 1, rz_off=wang)
+    # Natatorium sky-blue recessed roof + parapet coping
+    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, nz_deck, nx1 - nx0 - 1.6, ny1 - ny0 - 1.6, 0.22, 3)
+    # Indoor heated swimming pool water visible through Natatorium ribbon glass!
+    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.65, 21.0, 38.0, 0.18, 15)
+
+    # =========================================================================
+    # 3. WALKABLE INDOOR BASKETBALL ARENA (Inside Main Sports Arena!)
+    # =========================================================================
+    ccx, ccy = 13.0, -4.0
+    # Blue court surround + polished maple hardwood basketball floor (28m x 15m)
+    _lbox(bm, gx, gy, gang, ccx, ccy, z_floor + 0.02, 36.0, 22.0, 0.04, 8)
+    _lbox(bm, gx, gy, gang, ccx, ccy, z_floor + 0.05, 28.0, 15.0, 0.03, 7)
+    # Crisp white basketball court lines (perimeter, center line, center circle, key boxes)
+    z_ln = z_floor + 0.072
+    _lbox(bm, gx, gy, gang, ccx, ccy - 7.45, z_ln, 28.0, 0.08, 0.012, 9)
+    _lbox(bm, gx, gy, gang, ccx, ccy + 7.45, z_ln, 28.0, 0.08, 0.012, 9)
+    _lbox(bm, gx, gy, gang, ccx - 13.95, ccy, z_ln, 0.08, 15.0, 0.012, 9)
+    _lbox(bm, gx, gy, gang, ccx + 13.95, ccy, z_ln, 0.08, 15.0, 0.012, 9)
+    _lbox(bm, gx, gy, gang, ccx, ccy, z_ln, 0.08, 15.0, 0.012, 9)
+    for end_s in (-1.0, 1.0):
+        kx = ccx + end_s * 11.1
+        _lbox(bm, gx, gy, gang, kx, ccy - 2.45, z_ln, 5.8, 0.07, 0.012, 9)
+        _lbox(bm, gx, gy, gang, kx, ccy + 2.45, z_ln, 5.8, 0.07, 0.012, 9)
+        _lbox(bm, gx, gy, gang, ccx + end_s * 8.2, ccy, z_ln, 0.07, 4.9, 0.012, 9)
+        # Pro Basketball Hoop (padded stanchion + arm + clear glass backboard + orange rim)
+        hx = ccx + end_s * 14.8
+        _lbox(bm, gx, gy, gang, hx, ccy, z_floor + 1.25, 0.85, 0.85, 2.50, 11)
+        _lbox(bm, gx, gy, gang, hx - end_s * 0.95, ccy, z_floor + 3.20, 2.0, 0.22, 0.22, 1)
+        _lbox(bm, gx, gy, gang, hx - end_s * 1.95, ccy, z_floor + 3.45, 0.06, 1.85, 1.10, 4)
+        _lbox(bm, gx, gy, gang, hx - end_s * 2.22, ccy, z_floor + 3.05, 0.45, 0.45, 0.05, 2)
+
+    # Stepped Red-and-Blue Spectator Bleachers along North side (+Y) & East/West ends!
+    for tier in range(7):
+        by = ccy + 11.6 + tier * 0.82
+        bz = z_floor + 0.45 + tier * 0.56
+        _lbox(bm, gx, gy, gang, ccx, by, bz - 0.22, 34.0, 0.82, 0.44, 5)
+        b_mi = 10 if tier % 2 == 0 else 11
+        _lbox(bm, gx, gy, gang, ccx, by - 0.10, bz + 0.14, 33.4, 0.42, 0.32, b_mi)
+
+    # Wide-Span Exposed Dark-Steel Roof Trusses + Stadium Overhead LED Floodlights + Digital Scoreboard!
+    for trx in range(-6, 35, 6):
+        _lbox(bm, gx, gy, gang, float(trx), ccy, 13.40, 0.28, 36.0, 0.34, 1)
+        _lbox(bm, gx, gy, gang, float(trx), ccy, 12.10, 0.24, 35.0, 0.26, 1)
+        for try_p in (-12, -4, 4, 12):
+            _lbox(bm, gx, gy, gang, float(trx), ccy + try_p, 12.75, 0.18, 0.18, 1.30, 1)
+            _lbox(bm, gx, gy, gang, float(trx), ccy + try_p, 11.88, 0.95, 0.48, 0.10, 12)
+
+    # Hanging Digital LED Scoreboard on North Wall
+    _lbox(bm, gx, gy, gang, ccx, ccy + 16.5, 9.2, 7.6, 0.35, 2.8, 1)
+    _lbox(bm, gx, gy, gang, ccx, ccy + 16.28, 9.2, 7.1, 0.08, 2.3, 13)
+
+    obj = geom.finish_bmesh_object(bm, "Campus_Gym_T1", mat_list, col)
+
+    # Bright interior stadium AREA lights
+    for alx in (4.0, 22.0):
+        wx, wy = _l2w(gx, gy, gang, alx, ccy)
+        ld = bpy.data.lights.new(f"Light_Gym_Arena_{alx:.0f}", type="AREA")
+        ld.shape = "RECTANGLE"
+        ld.size = 14.0
+        ld.size_y = 14.0
+        ld.energy = 6500.0
+        ld.color = (1.0, 0.97, 0.92)
+        lo = bpy.data.objects.new(ld.name, ld)
+        lo.location = Vector((wx, wy, 11.4))
+        col.objects.link(lo)
+
+    # Add dedicated Exterior & Interior Gymnasium Cameras!
+    cam_col = geom.get_collection("Cameras_Lighting")
+    for cname, l_loc, l_tgt, lens in (
+        ("Cam_20_GymExterior", (13.5, -45.0, 6.2), (10.5, -14.0, 7.6), 24.0),
+        ("Cam_21_GymInterior", (-4.5, -16.5, 3.2), (24.0, 2.5, 3.6), 22.0),
+    ):
+        wx0, wy0 = _l2w(gx, gy, gang, l_loc[0], l_loc[1])
+        wx1, wy1 = _l2w(gx, gy, gang, l_tgt[0], l_tgt[1])
+        cd = bpy.data.cameras.new(cname)
+        cd.lens = lens
+        cd.clip_start = 0.15
+        cd.clip_end = 5000.0
+        co = bpy.data.objects.new(cname, cd)
+        co.location = Vector((wx0, wy0, l_loc[2]))
+        co.rotation_euler = (Vector((wx1, wy1, l_tgt[2])) - Vector((wx0, wy0, l_loc[2]))).to_track_quat("-Z", "Y").to_euler()
+        cam_col.objects.link(co)
+
+    tp_x, tp_y = _l2w(gx, gy, gang, 13.0, -18.5)
+    return {
+        "gym_obj": obj.name,
+        "teleport": {"name": "体育馆(室内篮球馆)", "pos": [round(tp_x, 2), round(tp_y, 2), 2.25], "yaw": round(gang + math.pi * 0.5, 4)},
+    }

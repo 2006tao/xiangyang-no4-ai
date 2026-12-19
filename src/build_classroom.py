@@ -776,10 +776,11 @@ def _min_dist_to_edges(px, py, poly):
     return best
 
 
-def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2)):
-    """Find valid non-overlapping 9.4m x 7.2m rooms along long open-corridor wings of a teaching building."""
+def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2, 3)):
+    """Find valid non-overlapping 9.4m x 7.2m rooms along true single-loaded open-corridor wings."""
     pts = geom.ensure_ccw(geom.poly_osm_to_bl(bldg_data["points"]))
     n = len(pts)
+    cx_b, cy_b = geom.poly_center(pts)
     candidates = []
     placed_xy = []  # (cx, cy) per floor 0 footprint check
 
@@ -788,16 +789,22 @@ def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2)):
         x2, y2 = pts[(i + 1) % n]
         dx, dy = x2 - x1, y2 - y1
         L = math.hypot(dx, dy)
-        if L < 22.0:
+        if L < 18.0:
             continue
         ux, uy = dx / L, dy / L
         # Outward normal for CCW polygon is (uy, -ux); inward normal is (-uy, ux)
+        nx, ny = uy, -ux
         inx, iny = -uy, ux
+        mx_e, my_e = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+        toward_c = (cx_b - mx_e) * nx + (cy_b - my_e) * ny
+        # Match geom.py single-loaded corridor rule: ONLY courtyard-facing corridor edges!
+        if toward_c <= 1.0:
+            continue
         ang = math.atan2(uy, ux)
 
-        # Sample room centers along wing edge leaving 3.8m margin from corners
-        s = 7.4
-        while s <= L - 7.4:
+        # Sample room centers along wing edge leaving 5.4m margin from corners (reserves corner stairwells!)
+        s = 6.2
+        while s <= L - 6.2:
             # Corridor sits at inward 0..1.92m; room center sits at inward 1.92 + 3.60 = 5.52m
             cx = x1 + ux * s + inx * 5.52
             cy = y1 + uy * s + iny * 5.52
@@ -817,7 +824,7 @@ def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2)):
             # Ensure no overlap with already placed rooms on the same wing/opposing wing
             if ok:
                 for ox, oy in placed_xy:
-                    if math.hypot(cx - ox, cy - oy) < 8.4:
+                    if math.hypot(cx - ox, cy - oy) < 8.6:
                         ok = False
                         break
 
@@ -840,8 +847,72 @@ def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2)):
                         "iny": iny,
                         "has_ext_air": has_ext_air,
                     })
-            s += 10.6
+            s += 10.2
     return candidates
+
+
+def _build_mingde_staircases(imats, col, parent_obj):
+    """Build 2 real walkable concrete-and-steel switchback staircases inside 明德楼 connecting 1F->2F->3F->4F!"""
+    bm = bmesh.new()
+    # 0=terrazzo (steps/landings), 1=dado_grey (wall/balustrade), 2=mullion (steel handrail), 3=wall_white (soffit)
+    mat_list = [imats["terrazzo"], imats["dado_grey"], imats["mullion"], imats["wall_white"]]
+
+    # Two corner stairwells inside 明德楼 (aligned to building angle ~0.155 rad), connecting open courtyard corridors:
+    # (cx, cy, rot_z) — SE stairwell & NE stairwell
+    stair_specs = [
+        (-45.8, -71.8, 0.155),
+        (-53.2,  -1.8, 0.155),
+    ]
+    carve_boxes = []
+    floor_h = 3.80
+    n_steps = 10  # 10 risers per half-flight (0.19m rise, 0.28m tread)
+    rise = (floor_h * 0.5) / n_steps
+    tread = 0.28
+    flight_w = 1.45
+
+    for sx, sy, sang in stair_specs:
+        xf = Matrix.Translation((sx, sy, 0.36)) @ Matrix.Rotation(sang, 4, "Z")
+
+        def _sbox(lx, ly, lz, dx, dy, dz, mi):
+            p = xf @ Vector((lx, ly, lz))
+            geom.add_box(bm, p.x, p.y, p.z, dx, dy, dz, mat_idx=mi, rot_z=sang)
+
+        for fl in range(3):  # Connects 1F->2F, 2F->3F, 3F->4F!
+            z0 = fl * floor_h
+            z_mid = z0 + floor_h * 0.5
+            # Floor landing slab (west side x in [-2.8..-1.4]) & mid-floor switchback landing (east side x in [+1.4..+2.8])
+            _sbox(-2.10, 0.0, z0 - 0.06, 1.40, 3.20, 0.14, 0)
+            _sbox( 2.10, 0.0, z_mid - 0.06, 1.40, 3.20, 0.14, 0)
+            # Lower half-flight: runs -X -> +X along south half (ly = -0.82)
+            for st in range(n_steps):
+                lx_s = -1.40 + (st + 0.5) * tread
+                lz_s = z0 + (st + 0.5) * rise
+                _sbox(lx_s, -0.82, lz_s, tread + 0.02, flight_w, rise + 0.14, 0)
+            # Upper half-flight: returns +X -> -X along north half (ly = +0.82)
+            for st in range(n_steps):
+                lx_s = 1.40 - (st + 0.5) * tread
+                lz_s = z_mid + (st + 0.5) * rise
+                _sbox(lx_s, 0.82, lz_s, tread + 0.02, flight_w, rise + 0.14, 0)
+            # Central stairwell steel guardrails & handrails
+            for ly_r in (-0.06, 0.06):
+                p_lo = xf @ Vector((-1.40, ly_r, z0 + 1.05))
+                p_md = xf @ Vector(( 1.40, ly_r, z_mid + 1.05))
+                p_hi = xf @ Vector((-1.40, ly_r, z0 + floor_h + 1.05))
+                if ly_r < 0:
+                    geom.add_cyl_along(bm, p_lo, p_md, 0.024, segs=8, mat_idx=2, smooth=True)
+                else:
+                    geom.add_cyl_along(bm, p_md, p_hi, 0.024, segs=8, mat_idx=2, smooth=True)
+            # End guardrail on mid-landing
+            geom.add_cyl_along(bm, xf @ Vector((2.72, -1.52, z_mid + 1.02)), xf @ Vector((2.72, 1.52, z_mid + 1.02)), 0.024, segs=8, mat_idx=2, smooth=True)
+        # Top 4F arrival landing
+        _sbox(-2.10, 0.0, 3.0 * floor_h - 0.06, 1.40, 3.20, 0.14, 0)
+        # Carve stairwell interior void cleanly inside 明德楼 so player can walk straight up!
+        carve_boxes.append((xf.inverted(), -2.85, 2.85, -1.65, 1.65, 0.05, 3.0 * floor_h + 3.2, None))
+
+    geom.finish_bmesh_object(bm, "Mingde_Walkable_Staircases", mat_list, col)
+    if parent_obj and carve_boxes:
+        _carve_boxes_from_object(parent_obj, carve_boxes)
+    return len(stair_specs)
 
 
 def _add_interior_bounce_light(name, loc, size_x, size_y, energy, color, col):
@@ -912,8 +983,10 @@ def build_classroom(osm_data, mats):
                 parent_obj = o
                 break
 
-        slots = _plan_rooms_for_building(bdata, floors_to_fill=(0, 1, 2))
+        slots = _plan_rooms_for_building(bdata, floors_to_fill=(0, 1, 2, 3))
         carve_boxes = []
+        if bid == 1124148387 and parent_obj:
+            _build_mingde_staircases(imats, col, parent_obj)
 
         for idx_s, sl in enumerate(slots):
             # Assign archetype
@@ -946,8 +1019,10 @@ def build_classroom(osm_data, mats):
             # Build exact world-to-room inverse transform for carving parent shell
             mat_w = Matrix.Translation((sl["cx"], sl["cy"], sl["z"])) @ Matrix.Rotation(sl["ang"], 4, "Z")
             inv_m = mat_w.inverted()
-            # Carve: (a) interior room box + corridor inner backing wall (-Y) + exterior window wall (+Y)
+            # Carve: (a) interior room box + corridor inner backing wall (-Y) + exterior window backing (+Y)
             carve_boxes.append((inv_m, -HALF_L + 0.05, HALF_L - 0.05, -HALF_W - 0.35, HALF_W + 0.95, 0.03, ROOM_H - 0.04, None))
+            # Also clear dark_interior backing behind exterior facade windows up to 3.0m deeper so daylight pours in!
+            carve_boxes.append((inv_m, -HALF_L + 0.05, HALF_L - 0.05, HALF_W + 0.50, HALF_W + 3.10, 0.85, ROOM_H - 0.15, {"dark_interior", "warm_interior_lit"}))
 
             info = {
                 "name": rlabel,

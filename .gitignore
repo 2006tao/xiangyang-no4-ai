@@ -5,7 +5,10 @@ refs/
 assets/pbr_hq/
 assets/pbr_baked/
 music-server/node_modules/
+viewer/node_modules/
 viewer/vendor/
+desktop/node_modules/
+desktop/dist/
 *.blend
 *.blend1
 __pycache__/

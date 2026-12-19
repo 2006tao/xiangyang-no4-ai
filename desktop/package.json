@@ -1,0 +1,79 @@
+{
+  "name": "xiangyang-no4-campus",
+  "productName": "XiangyangNo4",
+  "version": "5.0.0",
+  "description": "湖北省襄阳市第四中学（环城南路新校区）↔ 冠通·水云墅三期 1:1 实时3D漫游与随身听歌",
+  "main": "main.cjs",
+  "author": "taomengzheng-dev <2889896214@qq.com>",
+  "homepage": "https://github.com/taomengzheng-dev/xiangyang-no4-ai",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:linux": "electron-builder --linux deb AppImage",
+    "build:win": "electron-builder --win zip",
+    "build:all": "electron-builder --linux deb AppImage --win zip"
+  },
+  "dependencies": {
+    "@neteasecloudmusicapienhanced/api": "^4.42.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "electron": "^35.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.xiangyangno4.campus3d",
+    "productName": "XiangyangNo4",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../viewer",
+        "to": "app_assets/viewer"
+      },
+      {
+        "from": "../audio",
+        "to": "app_assets/audio",
+        "filter": ["*.mp3", "*.json"]
+      },
+      {
+        "from": "../export/campus_normal.glb",
+        "to": "app_assets/export/campus_normal.glb"
+      },
+      {
+        "from": "../export/teleport_points.json",
+        "to": "app_assets/export/teleport_points.json"
+      }
+    ],
+    "linux": {
+      "target": ["deb", "AppImage"],
+      "icon": "build/icon.png",
+      "category": "Education",
+      "maintainer": "taomengzheng-dev <2889896214@qq.com>",
+      "desktop": {
+        "entry": {
+          "Name": "襄阳四中 1:1 校园漫游",
+          "Comment": "湖北省襄阳四中 1:1 3D第一人称校园漫游与YesPlayMusic听歌"
+        }
+      }
+    },
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico"
+    }
+  }
+}

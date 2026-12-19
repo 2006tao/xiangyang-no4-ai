@@ -1,4 +1,6 @@
-const API_BASE = 'http://127.0.0.1:5174';
+const API_BASE = (typeof window !== 'undefined' && (window.__XIANGYANG_EMBEDDED_API__ || new URLSearchParams(window.location.search).get('embedded') === '1'))
+  ? window.location.origin
+  : 'http://127.0.0.1:5174';
 const STORAGE_COOKIE_KEY = 'xiangyang_netease_cookie';
 const STORAGE_THEME_KEY = 'xiangyang_ypm_theme';
 const ACCENTS = ['#f5b963', '#e87a4a', '#7cb8f7', '#9b8afb', '#34d399', '#f472b6'];
