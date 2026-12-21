@@ -851,11 +851,43 @@ def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2, 3)):
     return candidates
 
 
-def _build_mingde_staircases(imats, col, parent_obj):
+def _open_mingde_passage(parent_obj, frame):
+    """Trim just the crossing faces, preserving the rest of each long wall."""
+    bm = bmesh.new()
+    bm.from_mesh(parent_obj.data)
+    bm.transform(frame.inverted() @ parent_obj.matrix_world)
+    # South return of entrance court, then the landing / classroom wing joint.
+    openings = [((-7.4, -10, 0.30), (-4.8, -8, 3.25))]
+    for fl in range(4):
+        z = 0.36 + fl * 3.8
+        openings.append(((-11.72, -21.62, z + 0.01), (-9.76, -19.50, z + 3.02)))
+    for lo, hi in openings:
+        faces = list(bm.faces)
+        for k in range(3):
+            faces = [f for f in faces if max(v.co[k] for v in f.verts) >= lo[k]
+                     and min(v.co[k] for v in f.verts) <= hi[k]]
+        for k in range(3):
+            for limit in (lo[k], hi[k]):
+                axis = Vector((0, 0, 0))
+                axis[k] = 1
+                edges = {e for f in faces for e in f.edges}
+                cut = bmesh.ops.bisect_plane(bm, geom=faces + list(edges), dist=0.0001,
+                                             plane_co=axis * limit, plane_no=axis)
+                faces = [f for f in cut["geom"] if isinstance(f, bmesh.types.BMFace)]
+        inside = [f for f in faces if all(lo[k] < v < hi[k] for k, v in enumerate(f.calc_center_median()))]
+        bmesh.ops.delete(bm, geom=inside, context="FACES")
+    bm.transform(parent_obj.matrix_world.inverted() @ frame)
+    bm.to_mesh(parent_obj.data)
+    bm.free()
+
+
+def _build_mingde_staircases(imats, col, parent_obj, daytime):
     """Build 2 real walkable concrete-and-steel switchback staircases inside 明德楼 connecting 1F->2F->3F->4F!"""
     bm = bmesh.new()
     # 0=terrazzo (steps/landings), 1=dado_grey (wall/balustrade), 2=mullion (steel handrail), 3=wall_white (soffit)
     mat_list = [imats["terrazzo"], imats["dado_grey"], imats["mullion"], imats["wall_white"]]
+    if daytime:
+        mat_list.append(imats["led_panel"])
 
     # Two corner stairwells inside 明德楼 (aligned to building angle ~0.155 rad), connecting open courtyard corridors:
     # (cx, cy, rot_z) — SE stairwell & NE stairwell
@@ -863,6 +895,12 @@ def _build_mingde_staircases(imats, col, parent_obj):
         (-45.8, -71.8, 0.155),
         (-53.2,  -1.8, 0.155),
     ]
+    if daytime:
+        # Use the unoccupied bay between the two courtyards. Local +X points to the plaza.
+        frame = Matrix.Translation((-44.4, -18.5, 0)) @ Matrix.Rotation(0.155, 4, "Z")
+        _open_mingde_passage(parent_obj, frame)
+        anchor = frame @ Vector((-8.88, -18.75, 0))
+        stair_specs[0] = (anchor.x, anchor.y, 0.155)
     carve_boxes = []
     floor_h = 3.80
     n_steps = 10  # 10 risers per half-flight (0.19m rise, 0.28m tread)
@@ -870,13 +908,43 @@ def _build_mingde_staircases(imats, col, parent_obj):
     tread = 0.28
     flight_w = 1.45
 
-    for sx, sy, sang in stair_specs:
+    for stair_idx, (sx, sy, sang) in enumerate(stair_specs):
         xf = Matrix.Translation((sx, sy, 0.36)) @ Matrix.Rotation(sang, 4, "Z")
 
         def _sbox(lx, ly, lz, dx, dy, dz, mi):
             p = xf @ Vector((lx, ly, lz))
             geom.add_box(bm, p.x, p.y, p.z, dx, dy, dz, mat_idx=mi, rot_z=sang)
 
+        if daytime and stair_idx == 0:
+            # From the entrance court, turn west into the lower flight.
+            _sbox(2.78, 6.37, -0.18, 2.60, 7.16, 0.36, 0)
+            _sbox(0.64, 2.20, -0.18, 6.88, 1.20, 0.36, 0)
+            _sbox(2.78, 6.37, 3.12, 2.60, 7.16, 0.18, 3)
+            _sbox(0.64, 2.20, 3.12, 6.88, 1.20, 0.18, 3)
+            for edge in (1.42, 4.14):
+                _sbox(edge, 6.37, 1.52, 0.12, 7.16, 3.04, 3)
+            _sbox(4.14, 2.20, 1.52, 0.12, 1.2, 3.04, 3)
+            _sbox(-0.72, 2.86, 1.52, 4.28, 0.12, 3.04, 3)
+            _sbox(-2.86, 0.60, 7.36, 0.12, 4.4, 14.72, 3)
+            _sbox(0.70, 1.66, 7.36, 4.2, 0.12, 14.72, 3)
+            _sbox(3.44, 1.66, 1.52, 1.28, 0.12, 3.04, 3)
+            # Turn marker facing the entrance. The stair is to the right when facing south.
+            _sbox(2.78, 1.74, 1.58, 1.58, 0.04, 0.40, 2)
+            sign = xf @ Vector((2.78, 1.77, 1.58))
+            geom.create_3d_text("Mingde_Stairs_Direction", "楼梯  →", *sign, 0.38,
+                                sang + math.pi, imats["wall_white"], col, extrude=0.005)
+            _sbox(2.86, 0, 7.36, 0.12, 3.2, 14.72, 3)
+            _sbox(0.70, -1.66, 7.36, 4.2, 0.12, 14.72, 3)
+            for dx in (-5.2, 0, 5.2):
+                _add_interior_bounce_light("Mingde_Lobby_Light", frame @ Vector((-4.6, dx, 3.48)),
+                                           2.4, 0.32, 460, (1, 0.96, 0.91), col)
+            for lx, ly, lz in ((2.78, 6.3, 2.98), (-1.6, 2.2, 2.98),
+                               (-2.1, 0, 3.52), (2, 0, 5.42)):
+                _sbox(lx, ly, lz, 0.86, 0.28, 0.04, 4)
+                _add_interior_bounce_light("Mingde_Stair_Light", xf @ Vector((lx, ly, lz-0.04)),
+                                           1.0, 0.42, 420, (1, 0.96, 0.91), col)
+            for level in range(4):
+                _sbox(-2.10, -1.72, level * floor_h - 0.07, 1.40, 0.24, 0.14, 0)
         for fl in range(3):  # Connects 1F->2F, 2F->3F, 3F->4F!
             z0 = fl * floor_h
             z_mid = z0 + floor_h * 0.5
@@ -893,6 +961,14 @@ def _build_mingde_staircases(imats, col, parent_obj):
                 lx_s = 1.40 - (st + 0.5) * tread
                 lz_s = z_mid + (st + 0.5) * rise
                 _sbox(lx_s, 0.82, lz_s, tread + 0.02, flight_w, rise + 0.14, 0)
+            if daytime and stair_idx == 0:
+                # Tie the two rails to the treads; contrast strips keep step edges legible in WebGL.
+                for st in range(n_steps):
+                    u = -1.40 + (st + 0.5) * tread
+                    for direction, start in ((1, z0), (-1, z_mid)):
+                        h = start + (st + 0.5) * rise
+                        _sbox(direction * u, -direction * 0.06, h + 0.60, 0.03, 0.09, 0.91, 2)
+                        _sbox(direction * (u - 0.095), -direction * 0.82, h + 0.168, 0.035, 1.40, 0.008, 2)
             # Central stairwell steel guardrails & handrails
             for ly_r in (-0.06, 0.06):
                 p_lo = xf @ Vector((-1.40, ly_r, z0 + 1.05))
@@ -907,6 +983,8 @@ def _build_mingde_staircases(imats, col, parent_obj):
         # Top 4F arrival landing
         _sbox(-2.10, 0.0, 3.0 * floor_h - 0.06, 1.40, 3.20, 0.14, 0)
         # Carve stairwell interior void cleanly inside 明德楼 so player can walk straight up!
+        if daytime and stair_idx == 0:
+            continue
         carve_boxes.append((xf.inverted(), -2.85, 2.85, -1.65, 1.65, 0.05, 3.0 * floor_h + 3.2, None))
 
     geom.finish_bmesh_object(bm, "Mingde_Walkable_Staircases", mat_list, col)
@@ -946,7 +1024,7 @@ def _create_interior_camera(name, loc, target, lens_mm, col):
 # ---------------------------------------------------------------------------
 # Main Entry Point
 # ---------------------------------------------------------------------------
-def build_classroom(osm_data, mats):
+def build_classroom(osm_data, mats, *, daytime):
     """Build all enterable classrooms, teachers' offices & science labs across all 5 teaching buildings."""
     col = geom.get_collection("Campus_Interiors")
     imats = _build_interior_mats(mats)
@@ -986,7 +1064,7 @@ def build_classroom(osm_data, mats):
         slots = _plan_rooms_for_building(bdata, floors_to_fill=(0, 1, 2, 3))
         carve_boxes = []
         if bid == 1124148387 and parent_obj:
-            _build_mingde_staircases(imats, col, parent_obj)
+            _build_mingde_staircases(imats, col, parent_obj, daytime)
 
         for idx_s, sl in enumerate(slots):
             # Assign archetype

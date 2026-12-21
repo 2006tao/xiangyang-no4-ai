@@ -462,7 +462,7 @@ def _add_local_beam(bm, cx, cy, rot_z, lx0, z0, lx1, z1, ly, thick_y, thick_h, m
                     f.material_index = mat_idx
 
 
-def _build_south_gate(gate_b, mats, col):
+def _build_south_gate(gate_b, mats, col, *, daytime):
     cx, cy = 26.4, -156.73
     ang = _norm_ang(poly_longest_angle(poly_osm_to_bl(gate_b["points"])))
     bm = bmesh.new()
@@ -471,24 +471,34 @@ def _build_south_gate(gate_b, mats, col):
     mat_list = [mats["granite_grey"], mats["terracotta_red"], mats["dark_roof"], mats["dark_metal"],
                 mats["arch_glass"], mats["wood_slat"], mats["dark_interior"], mats["steel_brushed"],
                 mats["paver_dark"], mats["white_marble"]]
+    if daytime:
+        # BV17841137KZ, step_16_shot_1: pale reveals, red screen outside the opening.
+        mat_list[0] = mat_list[1] = mats["stucco_cream"]
+        mat_list.append(_get_or_make_simple_mat("gate_fired_clay", (0.34, 0.069, 0.040), rough=0.77))
     _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.08, 60.4, 11.2, 0.16, 8)
+    courses = () if daytime else (1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7)
     # 4 cool dry-hung ashlar granite columns (2.6m x 3.2m) with crisp recessed horizontal course joints
     for col_x in (-21.7, -11.3, 11.3, 21.7):
         _lbox(bm, cx, cy, ang, col_x, 0.0, 4.10, 2.6, 3.2, 8.20, 0)
-        for rz in (1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7):
+        for rz in courses:
             _lbox(bm, cx, cy, ang, col_x, 0.0, rz, 2.66, 3.26, 0.05, 2)
     for side in (-1, 1):
         wx_c, bx = side * 26.2, side * 16.5
         # Outer solid wing walls with 3 crisp dark vertical slit grooves each
         _lbox(bm, cx, cy, ang, wx_c, 0.0, 4.10, 6.4, 3.2, 8.20, 0)
-        for rz in (1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7):
+        for rz in courses:
             _lbox(bm, cx, cy, ang, wx_c, 0.0, rz, 6.44, 3.26, 0.05, 2)
-        for sx in (-1.75, 0.0, 1.75):
-            for fy in (-1.61, 1.61):
-                _lbox(bm, cx, cy, ang, wx_c + sx, fy, 4.30, 0.68, 0.16, 6.25, 6)
-                _lbox(bm, cx, cy, ang, wx_c + sx, fy * 1.03, 4.30, 0.56, 0.06, 6.06, 4)
-                for sfx in (-0.34, 0.34):
-                    _lbox(bm, cx, cy, ang, wx_c + sx + sfx, fy * 1.03, 4.30, 0.06, 0.10, 6.25, 3)
+        if daytime:
+            for face in (-1, 1):
+                for dx in (-0.95, 0, 0.95):
+                    _zbox(bm, cx, cy, ang, wx_c + side*0.75 + dx, face*1.61, 0.16, 8.2, 0.26, 0.06, 6)
+        else:
+            for sx in (-1.75, 0.0, 1.75):
+                for fy in (-1.61, 1.61):
+                    _lbox(bm, cx, cy, ang, wx_c + sx, fy, 4.30, 0.68, 0.16, 6.25, 6)
+                    _lbox(bm, cx, cy, ang, wx_c + sx, fy * 1.03, 4.30, 0.56, 0.06, 6.06, 4)
+                    for sfx in (-0.34, 0.34):
+                        _lbox(bm, cx, cy, ang, wx_c + sx + sfx, fy * 1.03, 4.30, 0.06, 0.10, 6.25, 3)
         # Twin stepped vertical fin end towers on outer wing corners (side * 29.5..31.4, matching step_25_shot_2.png!)
         for fy in (-1.22, 1.22):
             _lbox(bm, cx, cy, ang, side * 29.90, fy, 4.10, 1.05, 0.78, 8.20, 0)
@@ -498,11 +508,11 @@ def _build_south_gate(gate_b, mats, col):
         _lbox(bm, cx, cy, ang, side * 30.55, 0.0, 5.80, 0.28, 0.72, 11.40, 6)
         _lbox(bm, cx, cy, ang, side * 29.68, 0.0, 4.10, 0.10, 0.14, 8.10, 3)
 
-        # BOLD terracotta-red chamfered inner portal arch & soffit framing wrapping BOTH side bays!
+        # Keep the clear width of both side openings.
         in_x, out_x = side * 12.60, side * 20.40
         jamb_in = in_x + side * 0.22
         jamb_out = out_x - side * 0.22
-        # Full-depth vertical jamb linings + overhead terracotta soffit wrap
+        # Full-depth vertical jamb linings and soffit
         _lbox(bm, cx, cy, ang, jamb_in, 0.0, 4.10, 0.44, 3.36, 8.20, 1)
         _lbox(bm, cx, cy, ang, jamb_out, 0.0, 4.10, 0.44, 3.36, 8.20, 1)
         _lbox(bm, cx, cy, ang, bx, 0.0, 7.98, 7.80, 3.36, 0.44, 1)
@@ -511,29 +521,53 @@ def _build_south_gate(gate_b, mats, col):
             _lbox(bm, cx, cy, ang, jamb_in, fy, 4.10, 0.56, 0.14, 8.20, 1)
             _lbox(bm, cx, cy, ang, jamb_out, fy, 4.10, 0.56, 0.14, 8.20, 1)
             _lbox(bm, cx, cy, ang, bx, fy, 7.96, 8.20, 0.14, 0.52, 1)
-        # 45° chamfered upper corner gussets on both left and right sides of each flanking portal!
-        xl_p, xr_p = min(jamb_in, jamb_out) + 0.20, max(jamb_in, jamb_out) - 0.20
-        _add_local_prism_y(bm, cx, cy, ang, [(xl_p, 7.78), (xl_p + 1.05, 7.78), (xl_p, 6.73)], -1.72, 1.72, 1)
-        _add_local_prism_y(bm, cx, cy, ang, [(xr_p, 7.78), (xr_p, 6.73), (xr_p - 1.05, 7.78)], -1.72, 1.72, 1)
+        if daytime:
+            # Rectangular return under the projecting lintel.
+            for face in (-1, 1):
+                _zbox(bm, cx, cy, ang, side*21.14, face*1.66, 0.16, 8.2, 0.82, 0.16, 10)
+                _lbox(bm, cx, cy, ang, side*21.14, face*3.44, 8.17, 0.82, 3.66, 0.10, 10)
+                _lbox(bm, cx, cy, ang, side*16.25, face*5.22, 8.60, 10.60, 0.10, 0.80, 10)
+                # Advance the wings, leaving the inscription in the shallower centre bay.
+                _lbox(bm, cx, cy, ang, side*20.45, face*4.96, 9.45, 18.90, 0.47, 2.50, 0)
+            # Staggered shadow holes on both faces of the recessed clay transom.
+            _zbox(bm, cx, cy, ang, bx, 0, 5.27, 7.76, 6.92, 0.30, 10)
+            for row in range(8):
+                for k in range(18):
+                    lx = bx + (k - 8.75 + 0.5*(row % 2))*0.38
+                    _lbox(bm, cx, cy, ang, lx, 0, 5.43 + row*0.31, 0.10, 0.32, 0.10, 6)
+        else:
+            # 45° chamfered upper corner gussets on both left and right sides of each flanking portal!
+            xl_p, xr_p = min(jamb_in, jamb_out) + 0.20, max(jamb_in, jamb_out) - 0.20
+            _add_local_prism_y(bm, cx, cy, ang, [(xl_p, 7.78), (xl_p + 1.05, 7.78), (xl_p, 6.73)], -1.72, 1.72, 1)
+            _add_local_prism_y(bm, cx, cy, ang, [(xr_p, 7.78), (xr_p, 6.73), (xr_p - 1.05, 7.78)], -1.72, 1.72, 1)
 
-        # Terracotta perforated lattice transom panels (z=5.4..7.8m) inside chamfered portal
-        _lbox(bm, cx, cy, ang, bx, 0.0, 6.62, 7.20, 0.12, 2.38, 6)
-        _lbox(bm, cx, cy, ang, bx, 0.0, 5.38, 7.28, 0.34, 0.22, 1)
-        for gz in (5.92, 6.46, 7.00, 7.50):
-            for fy in (-0.14, 0.14):
-                _lbox(bm, cx, cy, ang, bx, fy, gz, 7.12, 0.10, 0.10, 1)
-        for k in range(10):
-            for fy in (-0.14, 0.14):
-                _lbox(bm, cx, cy, ang, bx - 3.24 + k * 0.72, fy, 6.62, 0.10, 0.10, 2.38, 1)
+            # Terracotta perforated lattice transom panels (z=5.4..7.8m) inside chamfered portal
+            _lbox(bm, cx, cy, ang, bx, 0.0, 6.62, 7.20, 0.12, 2.38, 6)
+            _lbox(bm, cx, cy, ang, bx, 0.0, 5.38, 7.28, 0.34, 0.22, 1)
+            for gz in (5.92, 6.46, 7.00, 7.50):
+                for fy in (-0.14, 0.14):
+                    _lbox(bm, cx, cy, ang, bx, fy, gz, 7.12, 0.10, 0.10, 1)
+            for k in range(10):
+                for fy in (-0.14, 0.14):
+                    _lbox(bm, cx, cy, ang, bx - 3.24 + k * 0.72, fy, 6.62, 0.10, 0.10, 2.38, 1)
         for tx in (-1.8, 0.0, 1.8):
             _lbox(bm, cx, cy, ang, bx + tx, 0.0, 0.62, 0.22, 1.15, 0.96, 7)
 
     # Cool dry-hung granite horizontal lintel + raised parapet framing recessed weathered roof deck
     _lbox(bm, cx, cy, ang, 0.0, 0.0, 9.45, 59.8, 9.50, 2.50, 0)
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 10.84, 60.4, 10.10, 0.28, 2)
+    if daytime:
+        # Keep the coping clear of both inscriptions.
+        _lbox(bm, cx, cy, ang, 0, 0, 10.84, 22, 9.50, 0.28, 0)
+        for side in (-1, 1):
+            _lbox(bm, cx, cy, ang, side * 20.6, 0, 10.84, 19.2, 10.54, 0.28, 9)
+        for x in range(-25, 26, 5):
+            for y in (-3.95, 3.95):
+                _zbox(bm, cx, cy, ang, x, y, 10.98, 11.82, 0.24, 0.40, 0)
+    else:
+        _lbox(bm, cx, cy, ang, 0.0, 0.0, 10.84, 60.4, 10.10, 0.28, 2)
     # Recessed weathered waterproof roof deck (z=10.98..11.08) + subtle rooftop access/vent curbs
-    _lbox(bm, cx, cy, ang, 0.0, 0.0, 11.03, 58.6, 8.30, 0.10, 2)
-    for vx_r in (-21.0, 21.0):
+    _lbox(bm, cx, cy, ang, 0.0, 0.0, 11.03, 58.6, 8.30, 0.10, 0 if daytime else 2)
+    for vx_r in (() if daytime else (-21.0, 21.0)):
         _lbox(bm, cx, cy, ang, vx_r, 0.0, 11.28, 2.4, 1.6, 0.40, 0)
         _lbox(bm, cx, cy, ang, vx_r, 0.0, 11.51, 2.56, 1.76, 0.08, 3)
     # Raised concrete perimeter parapet wall (z=10.98..11.82) + overhanging dark-metal coping cap
@@ -565,6 +599,17 @@ def _build_south_gate(gate_b, mats, col):
             _lbox(bm, cx, cy, ang, p_out, 0.0, 2.70, 0.80, 0.80, 0.08, 3)
     # Subtle recessed granite stone fascia framing SouthGate_Plaque_S/N (14.2m x 2.1m aperture, NO bright billboard box!)
     for fy_s in (-1.0, 1.0):
+        if daytime:
+            # Lower cornice and raised stone surround on the street side.
+            _lbox(bm, cx, cy, ang, 0, fy_s*4.78, 9.92, 22.0, 0.16, 3.44, 0)
+            _lbox(bm, cx, cy, ang, 0, fy_s*4.85, 11.74, 22.38, 0.84, 0.20, 9)
+            _lbox(bm, cx, cy, ang, 0, fy_s*4.85, 8.27, 22.20, 0.72, 0.14, 9)
+            if fy_s < 0:
+                for z in (8.79, 11.08):
+                    _lbox(bm, cx, cy, ang, 0, -4.92, z, 14.60, 0.22, 0.18, 0)
+                for x in (-7.20, 7.20):
+                    _lbox(bm, cx, cy, ang, x, -4.92, 9.93, 0.20, 0.22, 2.12, 0)
+            continue
         fy_b = fy_s * 4.74
         _lbox(bm, cx, cy, ang, 0.0, fy_b, 9.50, 14.32, 0.08, 2.18, 2)
         for fz_t in (8.36, 10.64):
@@ -576,14 +621,17 @@ def _build_south_gate(gate_b, mats, col):
 
     # Ground track & dark-metal retractable sliding electric gate (scissor rails across central bay!)
     _lbox(bm, cx, cy, ang, 0.0, 0.0, 0.18, 20.0, 0.14, 0.04, 3)
+    # Park the retractable sections against the jambs on a regular school day.
     for sx in (-8.9, 8.9):
         _lbox(bm, cx, cy, ang, sx, 0.0, 0.94, 1.4, 0.42, 1.52, 3)
         _lbox(bm, cx, cy, ang, sx, -0.22, 1.38, 0.92, 0.04, 0.24, 6)
     # Top & bottom horizontal scissor rails + vertical pickets + X-crossed diagonal scissor linkage bars
+    span = 2.8 if daytime else 16.4
+    mid = -8.2 + span * 0.5
     for gz in (0.28, 1.48):
-        _lbox(bm, cx, cy, ang, 0.0, 0.0, gz, 16.6, 0.16, 0.07, 3)
+        _lbox(bm, cx, cy, ang, mid, 0.0, gz, span + 0.2, 0.16, 0.07, 3)
     n_seg = 16
-    g_x0, g_x1 = -8.2, 8.2
+    g_x0, g_x1 = -8.2, -8.2 + span
     seg_w = (g_x1 - g_x0) / n_seg
     for k in range(n_seg + 1):
         lx_p = g_x0 + k * seg_w
@@ -594,6 +642,15 @@ def _build_south_gate(gate_b, mats, col):
             _add_local_beam(bm, cx, cy, ang, lx_p, 1.44, nx_p, 0.32, 0.0, 0.05, 0.045, 3)
     finish_bmesh_object(bm, "SouthGate_Main", mat_list, col)
 
+    if daytime:
+        px, py = _l2w(cx, cy, ang, 0, -4.88)
+        create_image_quad("SouthGate_Plaque_S", px, py, 9.93, 14.20, 2.10, ang, mats["sign_south_gate_plaque"], col)
+        # Campus-facing inscription, step_25_shot_4.
+        px, py = _l2w(cx, cy, ang, 0, 4.90)
+        motto = create_3d_text("SouthGate_Motto_N", "成就最好的自己　　服务祖国和人民",
+                               px, py, 9.92, 2.86, ang + math.pi, mats["crimson_metal"], col, extrude=0.04)
+        motto.data.space_character = 1.16
+        return
     for sign_y, r_off, suf in ((-4.80, 0.0, "S"), (4.80, math.pi, "N")):
         px, py = _l2w(cx, cy, ang, 0.0, sign_y)
         create_image_quad(f"SouthGate_Plaque_{suf}", px, py, 9.50, 14.20, 2.10, ang + r_off, mats["sign_south_gate_plaque"], col)
@@ -1260,7 +1317,7 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col):
         bm.free()
 
 
-def _build_colonnades_plaques_banners(osm_data, mats, col):
+def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
     bm_col = bmesh.new()
     # 0=granite_grey, 1=white_marble(columns), 2=paver_dark(plinths), 3=arch_glass, 4=dark_interior(NO white glow!),
     # 5=dark_metal, 6=corridor_led_warm, 7=granite_warm, 8=steel_brushed, 9=bronze_metal
@@ -1270,6 +1327,11 @@ def _build_colonnades_plaques_banners(osm_data, mats, col):
         mats["corridor_led_warm"], mats["granite_warm"], mats["steel_brushed"],
         mats["bronze_metal"],
     ]
+    if daytime:
+        col_mats.extend([
+            _get_or_make_simple_mat("mingde_silver_panel", (0.37, 0.40, 0.43), rough=0.64),
+            _get_or_make_simple_mat("mingde_grey_pier", (0.21, 0.23, 0.25), rough=0.66),
+        ])
     landmarks = [
         ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明  德  楼", True, 4.38, 1.05),
         ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立  德  楼", True, 4.38, 1.05),
@@ -1278,39 +1340,92 @@ def _build_colonnades_plaques_banners(osm_data, mats, col):
         ("Zhizhen", -52.0, -105.5, math.pi + 0.152, "至  真  楼", True, 4.38, 1.05),
     ]
     for lname, x, y, r_z, txt, has_c, pz, tsz in landmarks:
+        walk_in = daytime and lname == "Mingde"
         if has_c:
             # Photo-exact sleek flat cantilevered silver-grey dry-hung granite entrance portal (step_57_shot_4.png!)
             # ZERO classical round Greek columns — crisp square silver-grey granite end piers + recessed entrance bay!
             _lbox(bm_col, x, y, r_z, 0.0, -2.0, 0.18, 17.8, 5.2, 0.36, 0)
             _lbox(bm_col, x, y, r_z, 0.0, -4.8, 0.09, 15.6, 1.1, 0.18, 0)
             # 4 crisp square silver-grey dry-hung granite portal piers (flush with 1F podium!)
-            for px in (-7.6, -5.6, 5.6, 7.6):
+            piers = (-7.6, -2.65, 2.65, 7.6) if walk_in else (-7.6, -5.6, 5.6, 7.6)
+            for px in piers:
                 _zbox(bm_col, x, y, r_z, px, -3.55, 0.36, 0.54, 1.08, 1.08, 2)
-                _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 0)
+                _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 11 if walk_in else 0)
             # Continuous flat silver-grey dry-hung granite cantilevered fascia beam (z=3.62..5.16m) + dark coping cap
-            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 0)
+            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 10 if walk_in else 0)
             _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 5)
             # Subtle recessed linear ceiling downlights inside the shaded portal soffit
             for lx in (-4.2, 0.0, 4.2):
                 _lbox(bm_col, x, y, r_z, lx, -2.25, 3.60, 0.60, 0.32, 0.05, 6)
             # Crisp recessed dark-mullioned glazed lobby entrance wall behind the square piers
             lobby_w = 13.8
-            _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.00, lobby_w, 0.14, 3.30, 4)
-            _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.00, lobby_w, 0.08, 3.30, 3)
+            if walk_in:
+                # Three fixed sidelights per side and an unobstructed two-bay centre opening.
+                bay = lobby_w / 8
+                for side in (-1, 1):
+                    _lbox(bm_col, x, y, r_z, side * 2.5 * bay, -0.35, 2.00, 3 * bay, 0.08, 3.30, 3)
+                    _lbox(bm_col, x, y, r_z, side * 2.5 * bay, -0.39, 0.40, 3 * bay, 0.18, 0.10, 5)
+                _lbox(bm_col, x, y, r_z, 0, -0.35, 3.07, 2 * bay, 0.08, 0.96, 3)
+                # OSM 1124148388 spans the wings. Leave a through-bay to the court
+                # and a 2.60 m side passage at the south end, aligned with the stairs.
+                _zbox(bm_col, x, y, r_z, 3.3, 4.9, 0, 0.36, 24.2, 8.6, 0)
+                _zbox(bm_col, x, y, r_z, 3.3, 4.65, 3.58, 3.86, 24.2, 9.1, 1)
+                for x0, x1 in ((-8.8, -1.75), (1.75, 15.4)):
+                    for edge in (x0, x1):
+                        _zbox(bm_col, x, y, r_z, edge, 9.05, 0.36, 3.58, 0.18, 0.3, 0)
+                    _zbox(bm_col, x, y, r_z, (x0+x1)/2, 9.05, 0.36, 3.58, x1-x0, 0.08, 3)
+                    for j in range(1, round((x1-x0)/1.7)):
+                        _zbox(bm_col, x, y, r_z, x0+j*1.7, 9.05, 0.36, 3.58, 0.06, 0.14, 5)
+                for x0, x1 in ((-8.8, -6.9), (6.9, 15.4)):
+                    _zbox(bm_col, x, y, r_z, (x0+x1)/2, 0.38, 0.36, 3.58, x1-x0, 0.2, 0)
+                for side in (-1, 1):
+                    # Park the two glazed leaves open, with vertical pulls on their free edges.
+                    _zbox(bm_col, x, y, r_z, side*1.69, 0.51, 0.39, 2.49, 0.06, 1.69, 3)
+                    _zbox(bm_col, x, y, r_z, side*1.69, 1.34, 0.38, 2.5, 0.11, 0.07, 5)
+                    _zbox(bm_col, x, y, r_z, side*1.61, 1.34, 1.08, 1.76, 0.04, 0.04, 8)
+                for lx in (-5.2, 0, 5.2, 10.4):
+                    _lbox(bm_col, x, y, r_z, lx, 4.6, 3.55, 0.28, 2.4, 0.05, 6)
+                for ly in (-5.25, -4.15, -3.05):
+                    _zbox(bm_col, x, y, r_z, 7.12, ly, 0.18, 1.3, 0.045, 0.045, 8)
+                _lbox(bm_col, x, y, r_z, 7.12, -4.15, 1.30, 0.055, 2.28, 0.055, 8)
+                # Fig. 05, top left: narrow silver panels, two courses, recessed dark frames.
+                for side in (-1, 1):
+                    for j in range(1, 7):
+                        _lbox(bm_col, x, y, r_z, side*9.203, -4.4 + j*4.5/7, 4.39, 0.01, 0.012, 1.54, 11)
+                    _lbox(bm_col, x, y, r_z, side*9.204, -2.15, 4.39, 0.01, 4.5, 0.012, 11)
+                for i in range(-13, 14):
+                    _lbox(bm_col, x, y, r_z, i * 18.4/28, -4.403, 4.39, 0.012, 0.01, 1.54, 11)
+                _lbox(bm_col, x, y, r_z, 0, -4.404, 4.39, 18.4, 0.01, 0.012, 11)
+                for side in (-1, 1):
+                    for j in (1.5, 2.5, 3.5):
+                        mx = side * j * bay
+                        _zbox(bm_col, x, y, r_z, mx, -0.43, 0.45, 3.56, 0.045, 0.10, 5)
+                        _lbox(bm_col, x, y, r_z, mx, -0.44, 0.93, bay, 0.08, 0.05, 5)
+                for j in range(1, 20):
+                    _zbox(bm_col, x, y, r_z, 7.12, -5.25 + 0.11*j, 0.47, 1.30, 0.018, 0.018, 8)
+                _lbox(bm_col, x, y, r_z, 7.12, -4.15, 0.47, 0.04, 2.24, 0.04, 8)
+                tsz, txt = 1.95, "明   德   楼"
+            else:
+                _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.00, lobby_w, 0.14, 3.30, 4)
+                _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.00, lobby_w, 0.08, 3.30, 3)
             for m_i in range(9):
+                if walk_in and m_i == 4:
+                    continue
                 mx_d = -lobby_w * 0.5 + m_i * (lobby_w / 8.0)
                 _lbox(bm_col, x, y, r_z, mx_d, -0.39, 2.00, 0.085, 0.18, 3.32, 5)
-            for mz_d in (0.40, 2.55, 3.56):
+            for mz_d in ((2.55, 3.56) if walk_in else (0.40, 2.55, 3.56)):
                 _lbox(bm_col, x, y, r_z, 0.0, -0.39, mz_d, lobby_w + 0.08, 0.18, 0.10, 5)
             # Brushed stainless steel pull handles on central double doors
-            for hx_d in (-0.28, 0.28):
+            for hx_d in (() if walk_in else (-0.28, 0.28)):
                 _lbox(bm_col, x, y, r_z, hx_d, -0.50, 1.38, 0.032, 0.032, 0.62, 8)
                 for hz_s in (1.14, 1.62):
                     _lbox(bm_col, x, y, r_z, hx_d, -0.44, hz_s, 0.024, 0.11, 0.024, 8)
             # Real 3D beveled crimson calligraphy mounted DIRECTLY on the clean silver-grey granite fascia (step_57_shot_4.png!)
             tx, ty = _l2w(x, y, r_z, 0.0, -4.44)
-            t_obj = create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz, tsz, r_z, mats["crimson_metal"], col, extrude=0.036)
-            t_obj.data.space_character = 1.20
+            lettering = (_get_or_make_simple_mat("mingde_enamel", (0.27, 0.014, 0.034), rough=0.36, metal=0.34)
+                         if walk_in else mats["crimson_metal"])
+            t_obj = create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz, tsz, r_z, lettering, col, extrude=0.036)
+            t_obj.data.space_character = 1.46 if walk_in else 1.20
             t_obj.data.bevel_depth = 0.008
 
     # Paved granite entrance apron connecting 明德楼 portico steps straight out to adjacent campus walkway (road 54)!
@@ -1608,7 +1723,7 @@ def _build_campus_bike_racks(mats, col):
     return total_bikes
 
 
-def _build_campus_wayfinding_kiosks(mats, col):
+def _build_campus_wayfinding_kiosks(mats, col, daytime):
     """Builds 4 sleek dark-metal vertical campus wayfinding map kiosks with recessed stylized campus map & warm header bar."""
     bm = bmesh.new()
     # Mats: 0=dark_metal, 1=granite_grey, 2=paver_dark, 3=arch_glass, 4=corridor_led_warm,
@@ -1616,7 +1731,7 @@ def _build_campus_wayfinding_kiosks(mats, col):
     kiosks = (
         (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG, -15.5, 23.0), PLAZA_ANG, 0.085, False),
         (*_l2w(PLAZA_OX, PLAZA_OY, PLAZA_ANG,  17.5, 96.5), PLAZA_ANG, 0.085, False),
-        (-33.5, -13.5, -math.pi * 0.5 + 0.155, 0.082, True),
+        (-34.4, -8.1, -math.pi * 0.5 + 0.155, 0.082, True) if daytime else (-33.5, -13.5, -math.pi * 0.5 + 0.155, 0.082, True),
         ( 46.5,  22.0,  math.pi * 0.5 + 0.153, 0.082, True),
     )
     for kx, ky, ang, zg, add_pad in kiosks:
@@ -1710,7 +1825,7 @@ def _build_campus_trash_stations(mats, col):
     return len(stations)
 
 
-def build_campus_arch(osm_data, mats):
+def build_campus_arch(osm_data, mats, *, daytime):
     col = get_collection("Campus_Arch")
     _build_grounds_and_fence(osm_data, mats, col)
     _build_crest_flag_westgate(mats, col)
@@ -1723,8 +1838,12 @@ def build_campus_arch(osm_data, mats):
     for idx, b in enumerate(osm_data.get("campusBuildings", [])):
         bid, name, pts = b["id"], b.get("name") or f"Campus_Bldg_{b['id']}", poly_osm_to_bl(b["points"])
         if bid == 789820714:
-            _build_south_gate(b, mats, col)
+            _build_south_gate(b, mats, col, daytime=daytime)
             _build_open_book(_norm_ang(poly_longest_angle(pts)), mats, col)
+            continue
+        if daytime and bid == 1124148388:
+            # This footprint is the one-storey Mingde lobby, built with the entrance below.
+            bldg_count += 1
             continue
         if bid in hero_ids:
             continue
@@ -1748,7 +1867,7 @@ def build_campus_arch(osm_data, mats):
         else:
             floors, fh, st = int(b.get("levels") or 1), 3.6, "campus_teaching"
 
-        obj = build_detailed_building(f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st, seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4)
+        obj = build_detailed_building(f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st, walkable_court=daytime and bid == 1124148387, seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4)
         if obj:
             bldg_count += 1
             if is_dorm and floors >= 4:
@@ -1773,10 +1892,10 @@ def build_campus_arch(osm_data, mats):
     gym_info = _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col)
     _build_zhimei_facade(mats, col)
     _build_teaching_rooftop_equipment(osm_data, mats, col)
-    _build_colonnades_plaques_banners(osm_data, mats, col)
+    _build_colonnades_plaques_banners(osm_data, mats, col, daytime=daytime)
     crest_plaques = _build_corner_stair_crest_plaques(osm_data, mats, col)
     campus_bikes = _build_campus_bike_racks(mats, col)
-    kiosks = _build_campus_wayfinding_kiosks(mats, col)
+    kiosks = _build_campus_wayfinding_kiosks(mats, col, daytime)
     trash_stations = _build_campus_trash_stations(mats, col)
 
     return {

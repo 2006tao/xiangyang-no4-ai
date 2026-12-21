@@ -12,6 +12,7 @@ Supports BOTH Normal (`xiangyang_no4_shuiyunshu.blend`) and Dedicated Winter Sno
 """
 import argparse
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -27,7 +28,7 @@ if str(SRC_DIR) not in sys.path:
 from world import setup_cycles_optix
 from weather import setup_weather
 from materials import build_material_library
-from build_campus_arch import build_campus_arch
+from build_campus_arch import build_campus_arch, PLAZA_OX, PLAZA_OY, PLAZA_ANG
 from build_campus_grounds import build_campus_grounds
 from build_shuiyunshu import build_shuiyunshu
 from build_city_roads import build_city_roads
@@ -72,7 +73,7 @@ def create_aimed_camera(name, loc, target, lens_mm, col, fstop=5.6):
     return cam_obj
 
 
-def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None):
+def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None, *, daytime):
     export_dir = ROOT / "export"
     export_dir.mkdir(parents=True, exist_ok=True)
     cls_tp = (s_cls.get("teleports") or {}).get("classroom") or {"name": "明德楼2F·高三(29)班教室", "pos": [-56.0, -71.5, 5.8], "yaw": 0.15}
@@ -97,6 +98,15 @@ def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None):
         {"key": "9", "name": gym_tp["name"], "pos": gym_tp["pos"], "yaw": gym_tp["yaw"], "zUp": True},
         {"key": "0", "name": "冠通·水云墅三期", "pos": [-305.0, -114.0, 1.75], "yaw": 3.25, "zUp": True},
     ]
+    if daytime:
+        # Keep the approach on paving, clear of both the stone book and the planted island.
+        hero_points[0]["pos"] = [28.4, -170.0, 1.75]
+        hero_points[1].update(pos=[PLAZA_OX + 20 * math.sin(PLAZA_ANG),
+                                   PLAZA_OY - 20 * math.cos(PLAZA_ANG), 1.77],
+                              yaw=math.pi / 2 + PLAZA_ANG)
+        a = cls_tp["yaw"]
+        x, y, z = cls_tp["pos"]
+        hero_points[2]["pos"] = [x + 4.56 * math.sin(a), y - 4.56 * math.cos(a), z]
     rooms_list = [{"name": "学海·劝学长廊", "type": "landmark", "pos": [22.0, 52.0, 1.75], "yaw": 1.25}] + (s_cls.get("all_rooms") or [])
     payload = {
         "coordSystem": "blender_z_up",
@@ -126,7 +136,8 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     preset = default_weather or ("winter_snow" if season == "winter" else "golden_clouds")
     setup_weather(scene, preset=preset)
 
-    s_arch = build_campus_arch(osm_data, mats)
+    daytime = season == "normal"
+    s_arch = build_campus_arch(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Campus_Arch: {s_arch}", flush=True)
 
     s_grounds = build_campus_grounds(osm_data, mats)
@@ -139,7 +150,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     s_atr = build_zhimei_atrium(osm_data, mats)
     print(f"[Assemble] Zhimei_Grand_Atrium: {s_atr}", flush=True)
 
-    s_cls = build_classroom(osm_data, mats)
+    s_cls = build_classroom(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Campus_Interiors: total_rooms={s_cls['total_rooms']} counts={s_cls['counts']} carved={s_cls['carved_faces']}", flush=True)
 
     s_sys = build_shuiyunshu(osm_data, mats)
@@ -148,7 +159,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     s_roads = build_city_roads(osm_data, mats)
     print(f"[Assemble] City_Roads_Context: {s_roads}", flush=True)
 
-    s_foliage = build_foliage(osm_data, mats)
+    s_foliage = build_foliage(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Botanical_Foliage: trees={s_foliage.get('trees')} shrubs={s_foliage.get('shrubs')} hedge_tufts={s_foliage.get('hedge_tufts')}", flush=True)
 
     cam_col = bpy.data.collections.get("Cameras_Lighting")
@@ -168,7 +179,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
         setup_weather(scene, preset="winter_snow")
         print(f"[Assemble] Winter_Snow_Season: {s_win}", flush=True)
 
-    _write_teleport_json(s_cls, s_atr, s_cnt, s_arch)
+    _write_teleport_json(s_cls, s_atr, s_cnt, s_arch, daytime=daytime)
 
     unique_meshes = set()
     unique_polys = 0

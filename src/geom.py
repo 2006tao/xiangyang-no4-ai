@@ -364,6 +364,7 @@ def build_detailed_building(
     add_ac=True,
     add_penthouse=True,
     base_z=0.0,
+    walkable_court=False,
 ):
     """Builds a TRUE 3D architectural building directly from an OSM footprint polygon:
     - Recessed physical window alcoves (0.38m deep!) with dark mullions & reflective glass
@@ -586,7 +587,10 @@ def build_detailed_building(
         has_open_corridor, is_stairwell_end, is_dorm_stair_end = edge_flags[i]
 
         # Stone base plinth along bottom of edge (grey dry-hung granite for Xiangyang No.4!)
-        add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if (is_corridor_bldg or style == "campus_dorm") else 1, rot_z=ang)
+        if walkable_court and has_open_corridor:
+            add_box(bm, mx - nx * 0.96, my - ny * 0.96, base_z + 0.18, edge_len, 1.96, 0.36, mat_idx=9, rot_z=ang)
+        else:
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if (is_corridor_bldg or style == "campus_dorm") else 1, rot_z=ang)
         # Roof parapet wall + dark charcoal-grey aluminum coping cap (taller stair towers match real aerials!)
         parapet_h = 2.65 if is_stairwell_end else (2.95 if is_dorm_stair_end else 1.25)
         parapet_mat = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
@@ -639,6 +643,11 @@ def build_detailed_building(
                     add_cyl_along(bm, (rx1, ry1, z_fl + 1.46), (rx2, ry2, z_fl + 1.46), 0.0225, segs=10, mat_idx=3, smooth=True)
                     add_cyl_along(bm, (rx1, ry1, z_fl + 0.83), (rx2, ry2, z_fl + 0.83), 0.011, segs=8, mat_idx=3, smooth=True)
                     add_cyl_along(bm, (rx1, ry1, z_fl + 1.15), (rx2, ry2, z_fl + 1.15), 0.011, segs=8, mat_idx=3, smooth=True)
+                    if walkable_court:
+                        count = math.ceil((rail_e - rail_s) / 0.125)
+                        for k in range(1, count):
+                            d = rail_s + k * (rail_e - rail_s) / count
+                            add_box(bm, x1 + ux*d - nx*r_in, y1 + uy*d - ny*r_in, z_fl + 0.98, 0.022, 0.022, 0.94, mat_idx=3, rot_z=ang)
                     # Vertical stanchions anchored firmly into knee curb with crisp base flange plates
                     for pk in range(n_posts):
                         p_dist = rail_s + pk * post_step
@@ -979,6 +988,16 @@ def build_detailed_building(
                             _add_stepped_ext_window(bm, bx, by, base_z + 0.95, floor_h - 1.38, slit_w, nx, ny, ux, uy, ang, is_lit=is_lit)
                         elif is_teaching_ext:
                             _add_stepped_ext_window(bm, bx + ux * win_du, by + uy * win_du, z0, win_h, win_w, nx, ny, ux, uy, ang, is_lit=is_lit)
+                            # Mingde plaza wing, same east edge as Banner_Mingde. Fit to the existing openings.
+                            if walkable_court and i == 16 and fl > 0:
+                                wx, wy = bx + ux * win_du, by + uy * win_du
+                                for side in (-1, 1):
+                                    u = side * (win_w/2 + 0.09)
+                                    add_box(bm, wx+ux*u+nx*0.13, wy+uy*u+ny*0.13, zc,
+                                            0.18, 0.38, win_h, mat_idx=2, rot_z=ang)
+                                for dz in (0.18, 0.40, 0.62):
+                                    add_box(bm, wx+nx*0.19, wy+ny*0.19, z0+dz,
+                                            win_w+0.04, 0.045, 0.045, mat_idx=3, rot_z=ang)
                             if bay_has_louver:
                                 lv_zc = z0 + win_h * 0.48
                                 lv_lo, lv_hi = lv_zc - 0.575, lv_zc + 0.575

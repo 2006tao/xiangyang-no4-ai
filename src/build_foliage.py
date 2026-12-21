@@ -826,7 +826,7 @@ def _resample(pts, step):
     return out
 
 
-def build_foliage(osm_data, mats):
+def build_foliage(osm_data, mats, *, daytime):
     """Creates 5 alpha-cutout trees, 4 shrubs/topiaries, 2 leafy hedge tufts, grass tufts, tulip beds, reeds & fallen leaves."""
     col = get_collection("Botanical_Foliage")
     bark_mat = mats.get("tree_bark") or mats["bark_dark"]
@@ -1143,6 +1143,14 @@ def build_foliage(osm_data, mats):
 
     # Rhythmic Topiary_Sphere + Purple_Shrub + shade trees inside the 6 E/W 至善广场 promenade lawn beds
     # Actual beds in build_campus_arch.py: lx=±28.0 (inner turf ±[23.8..32.2]), ly∈(34.5, 57.5, 80.5)±9.0, z=0.17
+    if daytime:
+        # A two-tree sample on the west promenade; keep the original geometry and RNG sequence.
+        from materials import _make_alpha_foliage
+        sample = protos["Tree_Ginkgo"].copy()
+        sample.materials[1] = _make_alpha_foliage("spray_ginkgo_walk", "leaf_spray_ginkgo.png",
+                                                  translucent=0.34, rough=0.62, tint_var=0.06)
+        protos["Tree_Ginkgo_Walk"] = sample
+        counts["Tree_Ginkgo_Walk"] = 0
     prom_trees = ("Tree_Camphor", "Tree_Ginkgo", "Tree_Magnolia")
     for side in (-1.0, 1.0):
         for b_idx, bed_cy in enumerate((34.5, 57.5, 80.5)):
@@ -1153,7 +1161,10 @@ def build_foliage(osm_data, mats):
                 place(kind, tx, ty, mode="shrub", min_gap=1.5, z=0.17, s_rng=sr, skip_filter=True)
             for j, dy in enumerate((-4.8, 4.8)):
                 tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side * 28.5, bed_cy + dy)
-                if place(prom_trees[(b_idx + j) % len(prom_trees)], tx, ty, mode="tree", min_gap=4.0, z=0.17,
+                tree = prom_trees[(b_idx + j) % len(prom_trees)]
+                if daytime and side < 0 and tree == "Tree_Ginkgo":
+                    tree = "Tree_Ginkgo_Walk"
+                if place(tree, tx, ty, mode="tree", min_gap=4.0, z=0.17,
                          s_rng=(0.94, 1.12), skip_filter=True):
                     # Low dark mulch collar & rounded shrub/hedge skirt hugging whitewashed camphor trunk inside bed curb
                     _add_mulch_mound(tx, ty, 1.38, 1.38, z_base=0.173, height=0.040, rot_z=_PLAZA_ANG, segs=12, check_flt=False)
@@ -1362,7 +1373,7 @@ def build_foliage(osm_data, mats):
     else:
         bm_mulch.free()
 
-    total_trees = sum(counts[k] for k in ("Tree_Camphor", "Tree_Ginkgo", "Tree_Sakura", "Tree_Magnolia", "Tree_Willow"))
+    total_trees = sum(count for key, count in counts.items() if key.startswith("Tree_"))
     total_shrubs = sum(counts[k] for k in ("Shrub_Boxwood", "Ornamental_Bush", "Topiary_Sphere", "Purple_Shrub"))
     total_hedge_tufts = counts["Hedge_Tuft_Green"] + counts["Hedge_Tuft_Purple"]
     return {

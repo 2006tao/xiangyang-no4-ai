@@ -105,17 +105,22 @@ def _rewire_alpha_foliage(mat, png_name, rough=0.62, winter_frost=False):
 
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = _load_img(p, is_data=False)
-    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
-
     if winter_frost:
+        nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
         # Subtle frosted winter tint while preserving glTF image export
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         bsdf.inputs["Roughness"].default_value = 0.72
     else:
+        # Blender 4.5 glTF recognizes an explicit comparison as MASK, not BLEND.
+        clip = nt.nodes.new("ShaderNodeMath")
+        clip.operation = "GREATER_THAN"
+        clip.inputs[1].default_value = 0.36
+        nt.links.new(tex.outputs["Alpha"], clip.inputs[0])
+        nt.links.new(clip.outputs[0], bsdf.inputs["Alpha"])
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
 
     mat.blend_method = "CLIP"
-    mat.alpha_threshold = 0.38
+    mat.alpha_threshold = 0.38 if winter_frost else clip.inputs[1].default_value
     mat.use_backface_culling = False
 
 
@@ -234,6 +239,8 @@ def _convert_all_materials_for_gltf(is_winter=False):
         "spray_magnolia": "leaf_spray_magnolia.png",
         "spray_willow":   "leaf_spray_willow.png",
     }
+    if not is_winter:
+        spray_map["spray_ginkgo_walk"] = spray_map["spray_ginkgo"]
     for mname, png in spray_map.items():
         if mname in mats:
             _rewire_alpha_foliage(mats[mname], png, rough=0.62, winter_frost=is_winter)
