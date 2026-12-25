@@ -1055,7 +1055,8 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, *, daytime):
 
 
 # Edge 7 is also the atrium's datum. Dimensions below are rounded from the
-# footprint in that frame. Douyin 7102683617737887013 00:19/00:28, BV17841137KZ 00:35.
+# footprint in that frame. Douyin 7102683617737887013 00:19/00:26-00:29,
+# 7154387259112934686 00:05/00:08, BV17841137KZ 00:35.
 def _build_zhimei_shell(mats, col, cx, cy, ang):
     bm = bmesh.new()
     stone, base, pane, frame, deck, cap = range(6)
@@ -1077,25 +1078,46 @@ def _build_zhimei_shell(mats, col, cx, cy, ang):
                                 (-2.47, 15.52, 33, 39, 14.2)):
         front = y0 == 0
         link = y0 == 33
+        par_h = 0.72 if link else 0.92
         box(x0, x1, y0, y1, top-.34, top-.06, stone)
-        box(x0+.25, x1-.25, y0+.25, y1-.25, top-.06, top, deck)
+        if link:
+            # East half of the recessed link is a light terrace deck; west half keeps waterproof membrane.
+            box(x0+.25, 6.0, y0+.25, y1-.25, top-.06, top, deck)
+            box(6.0, x1-.25, y0+.25, y1-.25, top-.06, top+.02, stone)
+        else:
+            box(x0+.25, x1-.25, y0+.25, y1-.25, top-.06, top, deck)
         for x in (x0, x1-.32):
-            box(x, x+.32, y0, y1, top-.06, top+.92, stone)
+            box(x, x+.32, y0, y1, top-.06, top+par_h-.12, stone)
         for y in (y0, y1-.32):
-            box(x0+.32, x1-.32, y, y+.32, top-.06, top+.92, stone)
-        for i in range(1, math.ceil((x1-x0)/5)):
-            x = x0+5*i
-            box(x, x+.08, y0+.32, y1-.32, top, top+.04, cap)
-        for y in range(y0+5, int(y1), 5):
-            box(x0+.32, x1-.32, y, y+.08, top, top+.035, cap)
+            box(x0+.32, x1-.32, y, y+.32, top-.06, top+par_h-.12, stone)
+        # Projecting crisp parapet coping / cornice trim (flush at front plaza y=0).
+        ov = 0.06 if link else 0.09
+        cz0, cz1 = top + par_h - 0.12, top + par_h + (0.0 if front else 0.04)
+        y_south = y0 if front else y0 - ov
+        box(x0-ov, x0+.36, y_south, y1+ov, cz0, cz1, cap)
+        box(x1-.36, x1+ov, y_south, y1+ov, cz0, cz1, cap)
+        if not front:
+            box(x0+.36, x1-.36, y0-ov, y0+.36, cz0, cz1, cap)
+        box(x0+.36, x1-.36, y1-.36, y1+ov, cz0, cz1, cap)
+        if not link:
+            # Subtle shadow drip line under the cornice on the lakeside/north/south edges.
+            box(x1-.02, x1+.05, y_south, y1+ov, cz0-.05, cz0, frame)
+            box(x0-ov, x1+ov, y1-.02, y1+.05, cz0-.05, cz0, frame)
+            if not front:
+                box(x0-ov, x1+ov, y0-.05, y0+.02, cz0-.05, cz0, frame)
+        if not link:
+            for i in range(1, math.ceil((x1-x0)/5)):
+                x = x0+5*i
+                box(x, x+.08, y0+.32, y1-.32, top, top+.04, cap)
+            for y in range(y0+5, int(y1), 5):
+                box(x0+.32, x1-.32, y, y+.08, top, top+.035, cap)
         # Continuous recessed ribbon under the projecting upper volumes.
         box(x0, x1, y0, y1, 0, .19, base)
         if not link:
             for y in (y0, y1-.5):
                 box(x0-.02, x0+.52, y-.01, y+.51, .19, top-.34, stone)
-        for z in (3.8, 7.6):
-            for x in (x0-.24, x1-1.1):
-                box(x, x+1.34, y0, y1, z-.16, z+.34, stone)
+            for z in (3.8, 7.6):
+                box(x0-.24, x0+1.1, y0, y1, z-.16, z+.34, stone)
         for y, sign in (() if link else ((y0, 1), (y1, -1))):
             if front and y == y0:
                 for x in (-18, 10.7):
@@ -1105,59 +1127,135 @@ def _build_zhimei_shell(mats, col, cx, cy, ang):
             bays = round((x1-x0)/2)
             for z in range(round(top/3.8)):
                 low = z*3.8
-                box(x0+.2, x1-.8, wall-.24, wall+.24, low+.19, low+3.8, pane)
-                box(x0+.2, x1-.8, wall-.44, wall+.44, low-.05, low+1.02, base if not z else stone)
+                box(x0+.2, x1-2.5, wall-.24, wall+.24, low+.19, low+3.8, pane)
+                box(x0+.2, x1-2.5, wall-.44, wall+.44, low-.05, low+1.02, base if not z else stone)
                 for k in range(1, bays):
                     x = x0 + k*(x1-x0)/bays
+                    if x >= x1 - 2.5:
+                        continue
                     w = .21 if k % 4 == 0 else .045
                     box(x-w, x+w, wall-.35, wall+.35, low+1.02, low+3.8, stone if w>.1 else frame)
-        # West side and the recessed link between the two wings.
-        for x in (x0+.36, x1-.36) if link else (x0+.36,):
-            box(x-.15, x+.15, y0, y1, .19, top, pane)
-            for k in range(round(top/3.8)):
-                box(x-.32, x+.32, y0, y1, k*3.8, k*3.8+1.0, stone)
-            for y in range(y0+2, int(y1), 2):
-                box(x-.27, x+.27, y, y+.13, .2, top, frame)
+        # West elevation of wings and link (link east lakeside elevation built cleanly below).
+        x = x0 + .36
+        box(x-.15, x+.15, y0, y1, .19, top, pane)
+        for k in range(int(top // 3.8)):
+            box(x-.32, x+.32, y0, y1, k*3.8, k*3.8+1.0, stone)
+        for y in range(y0+2, int(y1), 2):
+            box(x-.27, x+.27, y, y+.13, .2, top, frame)
 
-    # Lake elevation. Fill the intervals BETWEEN openings to give the stone
-    # actual reveals. The north window has a transom across two storeys.
-    def row(start, end, bottom, top, openings, material=stone, recess=.32):
+    # Lakeside elevation helper: fills intervals BETWEEN openings with crisp reveals,
+    # recessed dark perimeter frames, bottom sill flashing, and vertical mullions.
+    def row(start, end, bottom, top, openings, material=stone, recess=.42,
+            framed=True, mullions=True, wall_x=18.0, back_x=17.18):
         cursor = start
         for a, b in openings:
             assert cursor <= a < b <= end
             if cursor < a:
-                box(17.18, 18, cursor, a, bottom, top, material)
-            box(17.12, 18-recess, a, b, bottom, top, pane)
-            count = max(1, round((b-a)/1.55))
-            for i in range(1, count):
-                y = a+(b-a)*i/count
-                box(18-recess, 18.07-recess, y-.045, y+.045, bottom, top, frame)
+                box(back_x, wall_x, cursor, a, bottom, top, material)
+            gx = wall_x - recess
+            box(back_x - .06, gx, a, b, bottom, top, pane)
+            if framed:
+                # Perimeter dark-metal frame + crisp projecting window sill flashing.
+                box(gx, gx+.10, a, b, bottom, min(top, bottom+.07), frame)
+                box(gx, gx+.10, a, b, max(bottom, top-.07), top, frame)
+                box(gx, gx+.10, a, min(b, a+.065), bottom, top, frame)
+                box(gx, gx+.10, max(a, b-.065), b, bottom, top, frame)
+                box(gx, wall_x+.02, a, b, bottom-.03, bottom+.025, frame)
+            if mullions:
+                count = max(1, round((b-a)/1.8))
+                for i in range(1, count):
+                    y = a+(b-a)*i/count
+                    box(gx, gx+.08, y-.04, y+.04, bottom, top, frame)
             cursor = b
         if cursor < end:
-            box(17.18, 18, cursor, end, bottom, top, material)
+            box(back_x, wall_x, cursor, end, bottom, top, material)
 
-    for a, b in ((0, 33), (39, 62.1)):
-        slots = [(a+2+i*2, a+2.76+i*2) for i in range(6 if a==0 else 10)]
-        if a == 0:
-            slots.append((15, 30))
-        row(a, b, .19, .94, [], base)
-        row(a, b, .94, 3.12, slots, base)
-        row(a, b, 3.12, 3.64, [], base)
-        row(a, b, 4.14, 7.44, [(a+.45, b-.45)], recess=.72)
-        for y in range(a+3, int(b), 6):
-            box(17.25, 17.83, y, y+.48, 4.14, 7.44, stone)
-    slots = [(7+i*2, 7.82+i*2) for i in range(12)]
-    row(0, 33, 7.94, 8.78, [])
-    row(0, 33, 8.78, 11.08, [(2.4, 4.2)] + slots[:5] + [(18, 33)])
-    row(0, 33, 11.08, 12.48, [(2.4, 4.2)])
-    row(0, 33, 12.48, 14.9, [(2.4, 4.2)] + slots)
-    row(0, 33, 14.9, 15.2, [])
-    box(17.68, 17.8, 2.4, 4.2, 11.48, 11.68, frame)
-    row(39, 62.1, 7.94, 10.5, [(39, 61.7)], recess=.66)
-    row(39, 62.1, 10.5, 11.7, [])
-    row(39, 62.1, 11.7, 18.05, [(41.7, 43), (45.5, 46.8), (49, 59.8)])
-    box(17.65, 17.96, 49, 59.8, 14.68, 15.05, frame)
-    row(39, 62.1, 18.05, 19, [])
+    # 1. Continuous 1F grey granite plinth across Front Wing, Link, and North Wing (y=0..62.1).
+    slots_1f = [(5.3, 6.2), (10.0, 25.5)] + [(27.8+i*2.45, 28.58+i*2.45) for i in range(12)]
+    box(15.52, 17.20, 33.0, 39.0, 0.0, 3.92, base)  # Solid backing under link so no void opens.
+    row(0, 62.1, .19, .94, [], base, framed=False, mullions=False)
+    row(0, 62.1, .94, 3.12, slots_1f, base, recess=.44, framed=True, mullions=True)
+    row(0, 62.1, 3.12, 3.64, [], base, framed=False, mullions=False)
+    # 1F plinth cap / 2F recessed gallery deck & low edge coping.
+    box(16.05, 18.06, 0, 62.1, 3.64, 3.92, base)
+    box(17.82, 18.06, 0.48, 62.1, 3.92, 4.16, base)
+
+    # 2. Continuous deeply recessed 2F lakeside glazed ribbon (y=0.48..62.1, z=3.92..6.95).
+    box(15.95, 16.25, 0.48, 62.1, 3.92, 6.95, pane)
+    box(16.22, 16.34, 0.48, 62.1, 5.42, 5.50, frame)  # 2F mid transom.
+    for y_m in range(2, 62, 2):
+        box(16.22, 16.32, y_m-.04, y_m+.04, 3.92, 6.95, frame)
+    for y_c in (6.5, 13.0, 19.5, 26.0, 33.0, 39.0, 46.5, 54.0, 60.8):
+        box(16.50, 17.10, y_c-.28, y_c+.28, 3.92, 6.85, stone)
+    # Underside soffit + continuous projecting 2F/3F cream-stone horizontal balcony/fascia band.
+    box(15.52, 18.0, 0.48, 62.1, 6.75, 6.98, stone)
+    box(17.55, 18.0, 0, 62.1, 6.95, 8.55, stone)
+    box(17.52, 18.05, 16.5, 62.1, 8.48, 8.60, cap)  # Crisp balcony parapet cap along 3F terrace.
+    box(15.52, 17.60, 16.5, 62.1, 6.95, 7.45, stone)  # Solid 3F balcony deck behind parapet.
+    box(15.85, 18.0, 61.55, 62.1, 6.95, 8.55, stone)  # North-east corner balcony parapet return.
+
+    # 3. 3F Lakeside Zone (z=8.55..11.35): flush south half (y=0..16.5), deep recess northwards (y=16.5..62.1).
+    slots_4f = [(6.5+i*1.9, 7.28+i*1.9) for i in range(13)]
+    row(0, 16.5, 8.55, 8.85, [], stone, framed=False, mullions=False)
+    row(0, 16.5, 8.85, 11.08, [(2.2, 4.1)] + slots_4f[:5], stone, recess=.42, framed=True, mullions=False)
+    box(15.85, 18.0, 16.18, 16.55, 8.55, 11.35, stone)  # Clean vertical step-back cheek at y=16.5.
+    # Deeply recessed continuous 3F ribbon across Front-North (16.5..33), Link (33..39), and North (39..62.1).
+    for ya, yb, gx in ((16.5, 33.0, 15.85), (33.0, 39.0, 15.22), (39.0, 62.1, 15.85)):
+        box(gx-.30, gx, ya, yb, 7.45, 11.35, pane)
+        box(gx, gx+.09, ya, yb, 10.28, 10.36, frame)
+        y_step = ya + 1.8
+        while y_step < yb - 0.5:
+            box(gx, gx+.09, y_step-.04, y_step+.04, 7.45, 11.35, frame)
+            y_step += 1.8
+    for y_p, px0, px1 in ((22.6, 15.85, 16.35), (29.2, 15.85, 16.35),
+                          (35.8, 15.18, 15.60), (39.5, 15.85, 16.45), (52.8, 15.85, 16.45)):
+        box(px0, px1, y_p-.30, y_p+.30, 7.45, 11.35, stone)
+    # Underside soffits closing the cantilevered 4F front-north & 4F-5F north volumes.
+    box(15.85, 18.0, 16.5, 33.0, 11.08, 11.40, stone)
+    box(15.85, 18.0, 39.0, 62.1, 11.15, 11.45, stone)
+    # Clean cheek return walls closing the link pocket & north-east corner (no raw open edges).
+    box(15.52, 18.0, 32.55, 33.0, 11.08, 16.00, stone)
+    box(15.52, 18.0, 39.0, 39.45, 11.15, 19.80, stone)
+    box(15.52, 18.0, 61.55, 62.1, 11.15, 19.80, stone)
+    box(15.52, 18.0, 32.55, 33.0, 0.19, 3.64, base)
+    box(15.52, 18.0, 39.0, 39.45, 0.19, 3.64, base)
+
+    # 4. Recessed Link 4F East Facade (y=33..39, wall_x=15.52, ~2.48m recess behind wings).
+    box(15.05, 15.52, 33.0, 39.0, 11.15, 12.25, stone)  # Solid 3F/4F cream spandrel band.
+    row(33.0, 39.0, 12.25, 13.95, [(33.15, 38.85)], stone, recess=.30,
+        framed=True, mullions=True, wall_x=15.52, back_x=14.95)
+    box(15.22, 15.32, 33.15, 38.85, 13.40, 13.47, frame)  # Link 4F upper transom.
+    box(15.05, 15.52, 33.0, 39.0, 13.95, 14.80, stone)  # Link 4F parapet fascia.
+
+    # 5. Front Wing 4F Lakeside Box (y=0..33, z=11.08..16.00, flush at x=18.0).
+    row(0, 33.0, 11.08, 12.48, [(2.2, 4.1)], stone, recess=.42, framed=False, mullions=False)
+    row(0, 33.0, 12.48, 14.78, [(2.2, 4.1)] + slots_4f, stone, recess=.42, framed=True, mullions=False)
+    row(0, 33.0, 14.78, 16.00, [], stone, framed=False, mullions=False)
+    # Tall corner window 3F/4F horizontal light spandrel divider & upper transoms.
+    box(17.56, 17.84, 2.2, 4.1, 11.42, 11.72, cap)
+    box(17.56, 17.86, 2.2, 4.1, 11.37, 11.43, frame)
+    box(17.56, 17.86, 2.2, 4.1, 11.71, 11.77, frame)
+    box(17.58, 17.66, 2.2, 4.1, 14.08, 14.15, frame)
+
+    # 6. North Wing Cantilevered 4F-5F Box (y=39..62.1, z=11.15..19.80, flush at x=18.0).
+    # Window sill aligned at z=12.48 with front wing 4F; 4F/5F light floor-slab divider at z=15.18..15.52.
+    row(39.0, 62.1, 11.15, 12.48, [], stone, framed=False, mullions=False)
+    north_openings = [(41.6, 43.1), (45.2, 46.7), (49.0, 59.8)]
+    row(39.0, 62.1, 12.48, 18.10, north_openings, stone, recess=.48, framed=True, mullions=False)
+    row(39.0, 62.1, 18.10, 19.80, [], stone, framed=False, mullions=False)
+    # Detailed frames, floor-slab spandrel, and transoms on twin tall windows + big 2-storey window.
+    for a, b in north_openings:
+        box(17.48, 17.78, a, b, 15.18, 15.52, cap)  # Light 4F/5F floor slab spandrel.
+        box(17.48, 17.80, a, b, 15.13, 15.19, frame)
+        box(17.48, 17.80, a, b, 15.51, 15.57, frame)
+        for tz in (14.32, 17.18):
+            box(17.52, 17.62, a, b, tz-.035, tz+.035, frame)
+    # Big 2-storey north window (49.0..59.8): 4 primary bays (3 major mullions + 4 slim center bars).
+    for i in range(1, 8):
+        y_m = 49.0 + (59.8 - 49.0) * i / 8.0
+        hw = 0.055 if i % 2 == 0 else 0.025
+        dx = 0.14 if i % 2 == 0 else 0.08
+        box(17.52, 17.52 + dx, y_m - hw, y_m + hw, 12.48, 18.10, frame)
 
     # Skylight and rear rooftop service volumes, clear of both parapets.
     for x, y, z, w, d in ((0, 15, 15.2, 15, 12), (-15, 50, 19, 20, 8)):
@@ -1359,6 +1457,9 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col, *, daytime):
         bid = b["id"]
         if bid not in target_ids:
             continue
+        # Low, uninterrupted decks on the two plaza wings (verified across all 4 Douyin aerials).
+        if daytime and bid in PLAZA_WINGS:
+            continue
         pts = poly_osm_to_bl(b["points"])
         if len(pts) < 3:
             continue
@@ -1417,9 +1518,6 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col, *, daytime):
                         _cyl(bm, vx_w, vy_w, rz + 0.55, 0.22, 0.22, 1.10, 10, 3)
                         _cyl(bm, vx_w, vy_w, rz + 1.16, 0.36, 0.14, 0.18, 10, 1)
 
-        # Low, uninterrupted decks on the two plaza wings at 00:17 and 00:23.
-        if daytime and bid in PLAZA_WINGS:
-            continue
         # 2. South-facing angled solar PV panel arrays (neat 3-module rows, 26° tilt facing South!)
         max_rows = 8 if is_zhimei else 5
         rows_placed = 0
@@ -1505,23 +1603,63 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
             piers = (-7.6, -2.65, 2.65, 7.6) if walk_in else (-7.6, -5.6, 5.6, 7.6)
             for px in piers:
                 _zbox(bm_col, x, y, r_z, px, -3.55, 0.36, 0.54, 1.08, 1.08, 2)
-                _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 11 if walk_in else 0)
-            # Continuous flat silver-grey dry-hung granite cantilevered fascia beam (z=3.62..5.16m) + dark coping cap
-            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 10 if walk_in else 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 10 if plaza_entry else 5)
+                _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 11 if plaza_entry else 0)
             if plaza_entry:
-                # The canopy returns from the tower to the south gable (00:16.8–20.9).
-                # Limits are the existing footprint corners projected into each portal frame.
+                # Unified continuous 1F grey platform height (z=3.62..4.63m) & material across portal + wings.
+                _zbox(bm_col, x, y, r_z, 0.0, -2.15, 3.62, 4.56, 18.4, 4.5, 10)
+                _zbox(bm_col, x, y, r_z, 0.0, -2.15, 4.56, 4.63, 18.5, 4.6, 11)
                 left, right = (-56.8, 15.4) if walk_in else (-11.5, 60.7)
                 for a, b in ((left, -9.2), (9.2, right)):
                     mid, span = (a+b)/2, b-a
+                    # Continuous 1F granite base plinth + square supporting piers (never floating!).
+                    _zbox(bm_col, x, y, r_z, mid, -1.14, 0.0, 0.36, span, 3.12, 0)
                     _zbox(bm_col, x, y, r_z, mid, -1.10, 3.64, 4.02, span, 3.04, 10)
                     _zbox(bm_col, x, y, r_z, mid, -2.55, 3.62, 4.56, span, 0.22, 10)
                     _zbox(bm_col, x, y, r_z, mid, -2.55, 4.56, 4.63, span, 0.29, 11)
+                    n_p = max(1, round(span / 7.5))
+                    for k in range(n_p + 1):
+                        px_e = a + 0.45 + k * max(0.0, span - 0.90) / max(1, n_p)
+                        if abs(px_e) > 9.45:
+                            _zbox(bm_col, x, y, r_z, px_e, -2.42, 0.36, 3.64, 0.54, 0.54, 11)
                     joints = max(1, round(span / 1.2))
                     for j in range(1, joints):
                         _zbox(bm_col, x, y, r_z, a+j*span/joints, -2.665,
                               3.64, 4.55, 0.012, 0.014, 11)
+                # Flat light-grey courtyard lobby terrace deck + flush parapet (z=4.02..4.63m).
+                # Closes Lide 0.29m Y-gap & removes blue membrane; sits strictly above Mingde walkable hall (z<=3.86).
+                l_x0, l_x1 = (-8.8, 15.4) if walk_in else (-11.55, 12.71)
+                l_mid, l_w = 0.5 * (l_x0 + l_x1), l_x1 - l_x0
+                _zbox(bm_col, x, y, r_z, l_mid, 4.65, 3.86, 4.02, l_w, 9.10, 10)
+                _zbox(bm_col, x, y, r_z, l_mid, 9.08, 4.02, 4.56, l_w, 0.24, 10)
+                _zbox(bm_col, x, y, r_z, l_mid, 9.08, 4.56, 4.63, l_w + 0.04, 0.30, 11)
+                for sx_p in (l_x0 + 0.12, l_x1 - 0.12):
+                    _zbox(bm_col, x, y, r_z, sx_p, 4.65, 4.02, 4.56, 0.24, 9.10, 10)
+                    _zbox(bm_col, x, y, r_z, sx_p, 4.65, 4.56, 4.63, 0.30, 9.14, 11)
+                for j in range(1, 6):
+                    _zbox(bm_col, x, y, r_z, l_x0 + j * l_w / 6.0, 4.65, 4.02, 4.04, 0.04, 8.70, 11)
+                for ly_j in (2.4, 4.65, 6.9):
+                    _zbox(bm_col, x, y, r_z, l_mid, ly_j, 4.02, 4.04, l_w - 0.4, 0.04, 11)
+                if not walk_in:
+                    # Lide 1F lobby enclosure (replaces skipped blue-roof 1124148385, seals ly=0.10..9.15 cleanly).
+                    _zbox(bm_col, x, y, r_z, l_mid, 4.65, 0.0, 0.36, l_w, 9.10, 0)
+                    _zbox(bm_col, x, y, r_z, l_mid, 4.65, 3.58, 3.86, l_w, 9.10, 10)
+                    _zbox(bm_col, x, y, r_z, l_mid, 9.05, 0.36, 3.58, l_w - 0.2, 0.12, 3)
+                    for j in range(1, round(l_w / 2.2)):
+                        _zbox(bm_col, x, y, r_z, l_x0 + j * 2.2, 9.05, 0.36, 3.58, 0.08, 0.16, 5)
+                    for sx_w in (l_x0 + 0.12, l_x1 - 0.12):
+                        _zbox(bm_col, x, y, r_z, sx_w, 4.65, 0.36, 3.58, 0.24, 9.0, 0)
+                # Crisp narrow silver cladding joints across both Mingde & Lide unified portals.
+                for side in (-1, 1):
+                    for j in range(1, 7):
+                        _lbox(bm_col, x, y, r_z, side*9.203, -4.4 + j*4.5/7, 4.09, 0.01, 0.012, 0.94, 11)
+                    _lbox(bm_col, x, y, r_z, side*9.204, -2.15, 4.09, 0.01, 4.5, 0.012, 11)
+                for i in range(-13, 14):
+                    _lbox(bm_col, x, y, r_z, i * 18.4/28, -4.403, 4.09, 0.012, 0.01, 0.94, 11)
+                _lbox(bm_col, x, y, r_z, 0, -4.404, 4.09, 18.4, 0.01, 0.012, 11)
+            else:
+                # Continuous flat silver-grey dry-hung granite cantilevered fascia beam (z=3.62..5.16m) + dark coping cap
+                _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 0)
+                _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 5)
             # Subtle recessed linear ceiling downlights inside the shaded portal soffit
             for lx in (-4.2, 0.0, 4.2):
                 _lbox(bm_col, x, y, r_z, lx, -2.25, 3.60, 0.60, 0.32, 0.05, 6)
@@ -1556,14 +1694,6 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
                 for ly in (-5.25, -4.15, -3.05):
                     _zbox(bm_col, x, y, r_z, 7.12, ly, 0.18, 1.3, 0.045, 0.045, 8)
                 _lbox(bm_col, x, y, r_z, 7.12, -4.15, 1.30, 0.055, 2.28, 0.055, 8)
-                # Fig. 05, top left: narrow silver panels, two courses, recessed dark frames.
-                for side in (-1, 1):
-                    for j in range(1, 7):
-                        _lbox(bm_col, x, y, r_z, side*9.203, -4.4 + j*4.5/7, 4.39, 0.01, 0.012, 1.54, 11)
-                    _lbox(bm_col, x, y, r_z, side*9.204, -2.15, 4.39, 0.01, 4.5, 0.012, 11)
-                for i in range(-13, 14):
-                    _lbox(bm_col, x, y, r_z, i * 18.4/28, -4.403, 4.39, 0.012, 0.01, 1.54, 11)
-                _lbox(bm_col, x, y, r_z, 0, -4.404, 4.39, 18.4, 0.01, 0.012, 11)
                 for side in (-1, 1):
                     for j in (1.5, 2.5, 3.5):
                         mx = side * j * bay
@@ -1572,7 +1702,7 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
                 for j in range(1, 20):
                     _zbox(bm_col, x, y, r_z, 7.12, -5.25 + 0.11*j, 0.47, 1.30, 0.018, 0.018, 8)
                 _lbox(bm_col, x, y, r_z, 7.12, -4.15, 0.47, 0.04, 2.24, 0.04, 8)
-                tsz, txt = 1.95, "明   德   楼"
+                tsz, txt = 1.22, "明   德   楼"
             else:
                 _lbox(bm_col, x, y, r_z, 0.0, -0.06, 2.00, lobby_w, 0.14, 3.30, 4)
                 _lbox(bm_col, x, y, r_z, 0.0, -0.35, 2.00, lobby_w, 0.08, 3.30, 3)
@@ -1591,9 +1721,10 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
             # Real 3D beveled crimson calligraphy mounted DIRECTLY on the clean silver-grey granite fascia (step_57_shot_4.png!)
             tx, ty = _l2w(x, y, r_z, 0.0, -4.44)
             lettering = (_get_or_make_simple_mat("mingde_enamel", (0.27, 0.014, 0.034), rough=0.36, metal=0.34)
-                         if walk_in else mats["crimson_metal"])
-            t_obj = create_3d_text(f"Plaque_{lname}", txt, tx, ty, pz, tsz, r_z, lettering, col, extrude=0.036)
-            t_obj.data.space_character = 1.46 if walk_in else 1.20
+                         if plaza_entry else mats["crimson_metal"])
+            t_obj = create_3d_text(f"Plaque_{lname}", txt, tx, ty, 4.09 if plaza_entry else pz,
+                                   1.22 if plaza_entry else tsz, r_z, lettering, col, extrude=0.036)
+            t_obj.data.space_character = 1.46 if plaza_entry else 1.20
             t_obj.data.bevel_depth = 0.008
 
     # Paved granite entrance apron connecting 明德楼 portico steps straight out to adjacent campus walkway (road 54)!
@@ -2019,8 +2150,8 @@ def build_campus_arch(osm_data, mats, *, daytime):
             _build_south_gate(b, mats, col, daytime=daytime)
             _build_open_book(_norm_ang(poly_longest_angle(pts)), mats, col)
             continue
-        if daytime and bid in (1124148388, 789741119):
-            # Mingde lobby and the stepped Zhimei envelope are assembled separately.
+        if daytime and bid in (1124148388, 1124148385, 789741119):
+            # Mingde/Lide lobbies and the stepped Zhimei envelope are assembled separately.
             bldg_count += 1
             continue
         if bid in hero_ids:

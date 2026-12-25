@@ -135,9 +135,10 @@ def build_gymnasium(mats, col, *, daytime=False):
     _quad_w(bm, gx, gy, gang, (xb1, yb0, z_floor), (xb1, yb1, z_floor), (xt1, yt1, z_top), (xt1, yt0, z_top), 0)
     # Inner face of East wall (thick shell)
     _quad_w(bm, gx, gy, gang, (xb1 - 1.2, yb1, z_floor), (xb1 - 1.2, yb0, z_floor), (xt1 - 1.8, yt0, z_top), (xt1 - 1.8, yt1, z_top), 1)
-    # North slanted wall (+Y)
-    _quad_w(bm, gx, gy, gang, (xb1, yb1, z_floor), (xb0, yb1, z_floor), (xt0, yt1, z_top), (xt1, yt1, z_top), 0)
-    _quad_w(bm, gx, gy, gang, (xb0, yb1 - 1.0, z_floor), (xb1, yb1 - 1.0, z_floor), (xt1, yt1 - 1.4, z_top), (xt0, yt1 - 1.4, z_top), 1)
+    # North slanted wall (+Y) — daytime builds the sculpted mirrored reveal below.
+    if not daytime:
+        _quad_w(bm, gx, gy, gang, (xb1, yb1, z_floor), (xb0, yb1, z_floor), (xt0, yt1, z_top), (xt1, yt1, z_top), 0)
+        _quad_w(bm, gx, gy, gang, (xb0, yb1 - 1.0, z_floor), (xb1, yb1 - 1.0, z_floor), (xt1, yt1 - 1.4, z_top), (xt0, yt1 - 1.4, z_top), 1)
     # West upper wall above Natatorium (-X)
     _quad_w(bm, gx, gy, gang, (xb0, yb1, z_floor), (xb0, yb0, z_floor), (xt0, yt0, z_top), (xt0, yt1, z_top), 0)
 
@@ -182,6 +183,8 @@ def build_gymnasium(mats, col, *, daytime=False):
         for x in range(-11, 8, 2):
             high = head if x >= 6 else step
             _lbox(bm, gx, gy, gang, x, back-.05, (sill+high)/2, .09, .12, high-sill, 1)
+        for x in range(9, 32, 2):
+            _lbox(bm, gx, gy, gang, x, back-.04, (sill+head)/2, .055, .08, head-sill, 1)
         # Narrow cladding joints follow the sloping face, stopping at the recess.
         def joint(x0, x1, z0, z1):
             def point(x, z):
@@ -191,6 +194,50 @@ def build_gymnasium(mats, col, *, daytime=False):
             joint(x, x+.025, head if x < 32 and x > -12 else sill, z_top)
         for z in (12.8, 14.3):
             joint(*span(z), z, z+.026)
+
+        # Mirrored sculpted north facade (7114457821168536845 00:13 & 7535431630330006793 00:24).
+        # Inner shell sits at ly=14.85 (0.85m north of trusses, 1.92m north of bleachers — court untouched).
+        def north(x, z):
+            return (x, yb1 + (yt1 - yb1) * (z - z_floor) / (z_top - z_floor), z)
+
+        _quad_w(bm, gx, gy, gang, (xb0, yb1 - 1.65, z_floor), (xb1, yb1 - 1.65, z_floor),
+                (xt1, yt1 - 2.35, z_top), (xt0, yt1 - 2.35, z_top), 1)
+        panel(north(-1.5, z_floor), north(xb0, z_floor), north(left, base), north(-1.5, base))
+        panel(north(xb1, z_floor), north(28, z_floor), north(28, base), north(right, base))
+        n_gal = yb1 - 1.50
+        panel((28, n_gal, z_floor), (-1.5, n_gal, z_floor), (-1.5, n_gal, base), (28, n_gal, base), 1)
+        panel((-1.5, n_gal, z_floor), north(-1.5, z_floor), north(-1.5, base), (-1.5, n_gal, base), 1)
+        panel(north(28, z_floor), (28, n_gal, z_floor), (28, n_gal, base), north(28, base), 1)
+        panel(north(-1.5, base), north(28, base), (28, n_gal, base), (-1.5, n_gal, base), 1)
+        for cx_n in (6.0, 13.5, 21.0):
+            _lbox(bm, gx, gy, gang, cx_n, yb1 - 0.35, (z_floor + base) / 2, 0.72, 0.72, base - z_floor, 0)
+        panel(north(right, base), north(left, base), north(span(sill)[0], sill), north(span(sill)[1], sill))
+        panel(north(span(head)[1], head), north(span(head)[0], head), north(xt0, z_top), north(xt1, z_top))
+        n_back = yb1 - 0.45
+        for z0, z1, x0, x1, red0, red1 in ((sill, step, -12, -12, 7, 9.8),
+                                           (step, head, 4, 5.9, 9.8, 15.5)):
+            panel(north(x0, z0), north(span(z0)[0], z0), north(span(z1)[0], z1), north(x1, z1))
+            panel(north(span(z0)[1], z0), north(32, z0), north(32, z1), north(span(z1)[1], z1))
+            panel((red0, n_back, z0), (x0, n_back, z0), (x1, n_back, z1), (red1, n_back, z1), 17)
+            panel((32, n_back, z0), (red0, n_back, z0), (red1, n_back, z1), (32, n_back, z1), 2)
+            panel((x0, n_back, z0), north(x0, z0), north(x1, z1), (x1, n_back, z1), 1)
+            panel(north(32, z0), (32, n_back, z0), (32, n_back, z1), north(32, z1), 1)
+        for a, b, z, up in ((-12, 32, sill, True), (-12, 4, step, True), (5.9, 32, head, False)):
+            if up:
+                panel((a, n_back, z), (b, n_back, z), north(b, z), north(a, z), 1)
+            else:
+                panel(north(a, z), north(b, z), (b, n_back, z), (a, n_back, z), 1)
+        for x in range(-11, 32, 2):
+            high = head if x >= 6 else step
+            _lbox(bm, gx, gy, gang, x, n_back + .045, (sill + high) / 2, .06, .09, high - sill, 1)
+        for x in range(-13, 41, 3):
+            z_lo = head if -12 < x < 32 else sill
+            panel((x + .025, north(x, z_lo)[1] + .014, z_lo), (x, north(x, z_lo)[1] + .014, z_lo),
+                  (x, north(x, z_top)[1] + .014, z_top), (x + .025, north(x, z_top)[1] + .014, z_top), 1)
+        for z in (12.8, 14.3):
+            x0j, x1j = span(z)
+            yn = north(0, z)[1] + .014
+            panel((x1j, yn, z), (x0j, yn, z), (x0j, yn, z + .026), (x1j, yn, z + .026), 1)
     else:
         # ICONIC SOUTH FACADE (facing 创举路 / West Gate — exact match to step_25_shot_2.png!):
         # Left & Right bold slanted triangular gunmetal-grey wing piers framing the horizontal terracotta undercut!
@@ -282,41 +329,137 @@ def build_gymnasium(mats, col, *, daytime=False):
             _lbox(bm, gx, gy, gang, float(rx), (ri_y0 + ri_y1) * 0.5, z_roof_deck + 0.14, 0.24, ri_y1 - ri_y0 - 0.2, 0.26, 1)
 
     # =========================================================================
-    # 2. STEPPED LOWER WEST NATATORIUM (`游泳馆`: lx ∈ [-44.0, -12.0], ly ∈ [-24.0, +33.0])
+    # 2. STEPPED LOWER WEST NATATORIUM (`游泳馆`: lx ∈ [-43.5, x_west(z)], ly ∈ [-24.5, +33.2])
     # =========================================================================
-    nx0, nx1, ny0, ny1 = -43.5, -12.0, -23.5, 32.5
-    # Relative silhouette only, not a surveyed height. Preserve the glazing sill.
-    nz_top = z_top * 0.52 if daytime else 10.60
-    nz_deck = nz_top - 0.75
-    # Podium & sleek lower dark-grey/silver horizontal massing
-    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.28, nx1 - nx0 + 1.0, ny1 - ny0 + 1.0, 0.56, 5)
-    # Lower grey granite plinth + tall ribbon glass windows + upper slanted dark-grey parapet!
-    for wx, wy, wl, wang, is_ns in (
-        ((nx0 + nx1) * 0.5, ny0, nx1 - nx0, 0.0, True),
-        ((nx0 + nx1) * 0.5, ny1, nx1 - nx0, 0.0, True),
-        (nx0, (ny0 + ny1) * 0.5, ny1 - ny0, math.pi * 0.5, False),
-    ):
-        _lbox(bm, gx, gy, gang, wx, wy, 1.55, wl, 0.45, 2.00, 5, rz_off=wang)
-        _lbox(bm, gx, gy, gang, wx, wy, 4.65, wl - 0.6, 0.14, 4.20, 4, rz_off=wang)
-        bottom = 6.75 if daytime else 6.80
-        _lbox(bm, gx, gy, gang, wx, wy, (nz_top + bottom)/2, wl + 0.4, 0.55, nz_top-bottom, 0, rz_off=wang)
-        # Vertical aluminum mullions along Natatorium ribbon glass
-        nm = max(4, int(wl / 3.6))
-        for k in range(nm + 1):
-            off = -wl * 0.5 + k * (wl / nm)
-            mx = wx + (off if is_ns else 0.0)
-            my = wy + (0.0 if is_ns else off)
-            _lbox(bm, gx, gy, gang, mx, my, 4.65, 0.14, 0.28, 4.30, 1, rz_off=wang)
-    # Natatorium sky-blue recessed roof + parapet coping
-    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, nz_deck, nx1 - nx0 - 1.6, ny1 - ny0 - 1.6, 0.22, 3)
     if daytime:
-        # Close the gap to the coping and the exposed north return above the pool.
-        _lbox(bm, gx, gy, gang, (nx0+nx1)/2, (ny0+ny1)/2, nz_deck-0.13,
-              nx1-nx0, ny1-ny0, 0.08, 1)
-        _lbox(bm, gx, gy, gang, nx1, (yb1+ny1)/2, (nz_top+0.56)/2,
-              0.32, ny1-yb1, nz_top-0.56, 0)
-    # Indoor heated swimming pool water visible through Natatorium ribbon glass!
-    _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.65, 21.0, 38.0, 0.18, 15)
+        # 7154387259112934686 00:27 & 7114457821168536845 00:13:
+        # Clipped cleanly to the main gym's leaning west wall x_west(z) — zero stabbing.
+        def x_west(z):
+            return xb0 + (xt0 - xb0) * (z - z_floor) / (z_top - z_floor)
+
+        nx0, ny0, ny1 = -43.5, -24.5, 33.2
+        nz_top = z_top * 0.52       # ~8.22m relative silhouette estimate
+        nz_deck = nz_top - 0.75     # 7.47m recessed ribbed blue roof deck
+        nx1_t = x_west(nz_top)      # -14.914m flush against main gym leaning west wall
+        z_fascia = 6.35
+        x_diag0, x_diag1 = -32.0, -24.5
+
+        # Stepped podium base (stops at xb0=-12.0, clear of indoor arena)
+        _lbox(bm, gx, gy, gang, (nx0 + xb0) * 0.5, (ny0 + ny1) * 0.5, 0.28,
+              xb0 - nx0 + 0.8, ny1 - ny0 + 0.8, 0.56, 5)
+
+        # Sculpted charcoal-grey south (-Y) & north (+Y) wings with diagonal cutout & recessed glazing
+        for y_face, sgn in ((ny0, -1.0), (ny1, 1.0)):
+            y_in = y_face - sgn * 0.65
+
+            def _fquad(a, b, c, d, mat=0):
+                _quad_w(bm, gx, gy, gang, *((a, b, c, d) if sgn < 0 else (b, a, d, c)), mat)
+
+            # Upper charcoal-grey fascia band (lx: nx0 -> x_west(z) on south, nx1_t on north)
+            x_e_bot = x_west(z_fascia) if sgn < 0 else nx1_t
+            x_e_b0 = x_west(z_floor) if sgn < 0 else nx1_t
+            _fquad((nx0, y_face, z_fascia), (x_e_bot, y_face, z_fascia),
+                   (nx1_t, y_face, nz_top), (nx0, y_face, nz_top), 0)
+            # Solid east charcoal cheek with diagonal bevel into recessed west glazing
+            _fquad((x_diag1, y_face, z_floor), (x_e_b0, y_face, z_floor),
+                   (x_e_bot, y_face, z_fascia), (x_diag0, y_face, z_fascia), 0)
+            # Subtle vertical cladding panel joints on the charcoal fascia & cheek
+            for jx in range(-42, -14, 3):
+                zlo_j = z_fascia if jx <= x_diag0 else (
+                    z_floor if jx >= x_diag1 else z_fascia - (z_fascia - z_floor) * (jx - x_diag0) / (x_diag1 - x_diag0)
+                )
+                yf_j = y_face + sgn * 0.014
+                _fquad((jx, yf_j, zlo_j), (jx + 0.025, yf_j, zlo_j),
+                       (jx + 0.025, yf_j, nz_top), (jx, yf_j, nz_top), 1)
+            # Outward-facing diagonal bevel jamb (-X, -Z) & horizontal upper soffit (-Z)
+            if sgn < 0:
+                _quad_w(bm, gx, gy, gang, (x_diag0, y_in, z_fascia), (x_diag1, y_in, z_floor),
+                        (x_diag1, y_face, z_floor), (x_diag0, y_face, z_fascia), 1)
+                _quad_w(bm, gx, gy, gang, (nx0, y_face, z_fascia), (nx0, y_in, z_fascia),
+                        (x_diag0, y_in, z_fascia), (x_diag0, y_face, z_fascia), 1)
+            else:
+                _quad_w(bm, gx, gy, gang, (x_diag0, y_face, z_fascia), (x_diag1, y_face, z_floor),
+                        (x_diag1, y_in, z_floor), (x_diag0, y_in, z_fascia), 1)
+                _quad_w(bm, gx, gy, gang, (nx0, y_face, z_fascia), (x_diag0, y_face, z_fascia),
+                        (x_diag0, y_in, z_fascia), (nx0, y_in, z_fascia), 1)
+            # Recessed dark glazed curtain wall behind diagonal cutout
+            _fquad((nx0 + 0.45, y_in, z_floor), (x_diag1, y_in, z_floor),
+                   (x_diag0, y_in, z_fascia), (nx0 + 0.45, y_in, z_fascia), 17)
+            # Diagonal clay-red lower accent wedge at west corner (matches p3_gym_sw_v3 & p3_gym_nw_v2)
+            _fquad((nx0 + 0.45, y_in + sgn * 0.05, z_floor), (-33.0, y_in + sgn * 0.05, z_floor),
+                   (-38.5, y_in + sgn * 0.05, 2.85), (nx0 + 0.45, y_in + sgn * 0.05, 2.85), 2)
+            # Dark curtain mullions + horizontal mid transom across recessed glazing
+            for mx in range(-42, -24, 2):
+                z_hi = z_fascia if mx <= x_diag0 else z_fascia - (z_fascia - z_floor) * (mx - x_diag0) / (x_diag1 - x_diag0)
+                if z_hi > z_floor + 0.4:
+                    _lbox(bm, gx, gy, gang, float(mx), y_in + sgn * 0.04, (z_floor + z_hi) * 0.5,
+                          0.08, 0.14, z_hi - z_floor, 1)
+            _lbox(bm, gx, gy, gang, (nx0 + 0.45 + x_diag0) * 0.5, y_in + sgn * 0.04, 4.45,
+                  x_diag0 - (nx0 + 0.45), 0.12, 0.08, 1)
+
+        # West wall (lx = nx0 = -43.5): upper charcoal fascia + recessed dark ribbon + clay-red lower band
+        _quad_w(bm, gx, gy, gang, (nx0, ny1, z_fascia), (nx0, ny0, z_fascia),
+                (nx0, ny0, nz_top), (nx0, ny1, nz_top), 0)
+        _quad_w(bm, gx, gy, gang, (nx0, ny0, z_fascia), (nx0, ny1, z_fascia),
+                (nx0 + 0.55, ny1, z_fascia), (nx0 + 0.55, ny0, z_fascia), 1)
+        _quad_w(bm, gx, gy, gang, (nx0 + 0.55, ny1, z_floor), (nx0 + 0.55, ny0, z_floor),
+                (nx0 + 0.55, ny0, 2.55), (nx0 + 0.55, ny1, 2.55), 2)
+        _quad_w(bm, gx, gy, gang, (nx0 + 0.55, ny1, 2.55), (nx0 + 0.55, ny0, 2.55),
+                (nx0 + 0.55, ny0, z_fascia), (nx0 + 0.55, ny1, z_fascia), 17)
+        for my in range(int(ny0) + 2, int(ny1), 3):
+            _lbox(bm, gx, gy, gang, nx0 + 0.48, float(my), (z_floor + z_fascia) * 0.5,
+                  0.14, 0.08, z_fascia - z_floor, 1)
+        _lbox(bm, gx, gy, gang, nx0 + 0.48, (ny0 + ny1) * 0.5, 4.45, 0.12, ny1 - ny0 - 0.6, 0.08, 1)
+
+        # East return wall north of main gym (lx = nx1_t, ly = yb1..ny1)
+        _quad_w(bm, gx, gy, gang, (nx1_t, yb1, z_floor), (nx1_t, ny1, z_floor),
+                (nx1_t, ny1, nz_top), (nx1_t, yb1, nz_top), 0)
+
+        # Crisp grey roof parapet coping ring + recessed ribbed blue deck + dark N-S central gutter seam
+        dx0, dx1, dy0, dy1 = nx0 + 1.45, nx1_t - 0.95, ny0 + 1.45, ny1 - 1.45
+        for p0, p1, p2, p3 in (
+            ((nx0, ny0, nz_top), (nx1_t, ny0, nz_top), (dx1, dy0, nz_top), (dx0, dy0, nz_top)),
+            ((nx1_t, ny0, nz_top), (nx1_t, ny1, nz_top), (dx1, dy1, nz_top), (dx1, dy0, nz_top)),
+            ((nx1_t, ny1, nz_top), (nx0, ny1, nz_top), (dx0, dy1, nz_top), (dx1, dy1, nz_top)),
+            ((nx0, ny1, nz_top), (nx0, ny0, nz_top), (dx0, dy0, nz_top), (dx0, dy1, nz_top)),
+        ):
+            _quad_w(bm, gx, gy, gang, p0, p1, p2, p3, 0)
+        for p0, p1 in (((dx0, dy0), (dx1, dy0)), ((dx1, dy0), (dx1, dy1)),
+                       ((dx1, dy1), (dx0, dy1)), ((dx0, dy1), (dx0, dy0))):
+            _quad_w(bm, gx, gy, gang, (*p0, nz_top), (*p1, nz_top), (*p1, nz_deck), (*p0, nz_deck), 1)
+        _quad_w(bm, gx, gy, gang, (dx0, dy0, nz_deck), (dx1, dy0, nz_deck),
+                (dx1, dy1, nz_deck), (dx0, dy1, nz_deck), 3)
+        # Bold dark N-S central roof gutter seam + standing-seam ribs (7114457821168536845 00:13)
+        _lbox(bm, gx, gy, gang, (dx0 + dx1) * 0.5, (dy0 + dy1) * 0.5, nz_deck + 0.035,
+              0.26, dy1 - dy0, 0.07, 1)
+        for i in range(1, 44):
+            rx = dx0 + i * (dx1 - dx0) / 44
+            _lbox(bm, gx, gy, gang, rx, (dy0 + dy1) * 0.5, nz_deck + 0.018,
+                  0.035, dy1 - dy0, 0.036, 1)
+        # Indoor heated swimming pool water cleanly inside Natatorium
+        _lbox(bm, gx, gy, gang, (nx0 + nx1_t) * 0.5, (ny0 + ny1) * 0.5, 0.65, 20.0, 38.0, 0.18, 15)
+    else:
+        nx0, nx1, ny0, ny1 = -43.5, -12.0, -23.5, 32.5
+        nz_top = 10.60
+        nz_deck = nz_top - 0.75
+        _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.28, nx1 - nx0 + 1.0, ny1 - ny0 + 1.0, 0.56, 5)
+        for wx, wy, wl, wang, is_ns in (
+            ((nx0 + nx1) * 0.5, ny0, nx1 - nx0, 0.0, True),
+            ((nx0 + nx1) * 0.5, ny1, nx1 - nx0, 0.0, True),
+            (nx0, (ny0 + ny1) * 0.5, ny1 - ny0, math.pi * 0.5, False),
+        ):
+            _lbox(bm, gx, gy, gang, wx, wy, 1.55, wl, 0.45, 2.00, 5, rz_off=wang)
+            _lbox(bm, gx, gy, gang, wx, wy, 4.65, wl - 0.6, 0.14, 4.20, 4, rz_off=wang)
+            bottom = 6.80
+            _lbox(bm, gx, gy, gang, wx, wy, (nz_top + bottom)/2, wl + 0.4, 0.55, nz_top-bottom, 0, rz_off=wang)
+            nm = max(4, int(wl / 3.6))
+            for k in range(nm + 1):
+                off = -wl * 0.5 + k * (wl / nm)
+                mx = wx + (off if is_ns else 0.0)
+                my = wy + (0.0 if is_ns else off)
+                _lbox(bm, gx, gy, gang, mx, my, 4.65, 0.14, 0.28, 4.30, 1, rz_off=wang)
+        _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, nz_deck, nx1 - nx0 - 1.6, ny1 - ny0 - 1.6, 0.22, 3)
+        _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.65, 21.0, 38.0, 0.18, 15)
 
     # =========================================================================
     # 3. WALKABLE INDOOR BASKETBALL ARENA (Inside Main Sports Arena!)

@@ -995,7 +995,7 @@ def build_detailed_building(
                     ledge_mat = 2 if style == "shuiyunshu" else (9 if is_teaching_ext else (15 if style == "campus_dorm" else 1))
                     add_box(bm, mx + nx * 0.04, my + ny * 0.04, z_fl + 0.08, edge_len + 0.12, 0.18, 0.14, mat_idx=ledge_mat, rot_z=ang)
                     # Signature thin horizontal terracotta-orange spandrel accent stripe beneath upper teaching windows (step_57_shot_4.png!)
-                    if is_corridor_bldg and edge_len >= 12.0:
+                    if is_corridor_bldg and (edge_len >= 12.0 or (plaza_wing and i in plaza_wing[:2])):
                         add_box(bm, mx + nx * 0.03, my + ny * 0.03, z_fl + 0.84, edge_len + 0.06, 0.08, 0.22, mat_idx=2, rot_z=ang)
 
             # Continuous 1F cool silver-grey dry-hung granite podium belt cornice on teaching buildings (z = floor_h)
@@ -1052,8 +1052,8 @@ def build_detailed_building(
                             _add_stepped_ext_window(bm, bx, by, base_z + 0.95, floor_h - 1.38, slit_w, nx, ny, ux, uy, ang, is_lit=is_lit)
                         elif is_teaching_ext:
                             _add_stepped_ext_window(bm, bx + ux * win_du, by + uy * win_du, z0, win_h, win_w, nx, ny, ux, uy, ang, is_lit=is_lit)
-                            # Preserve the room apertures while matching the opposite plaza wing.
-                            if plaza_wing and i == plaza_wing[0] and fl > 0:
+                            # Preserve the room apertures while matching the opposite plaza wing across e07+e08 / e16+e15.
+                            if plaza_wing and i in plaza_wing[:2] and fl > 0:
                                 wx, wy = bx + ux * win_du, by + uy * win_du
                                 for side in (-1, 1):
                                     u = side * (win_w/2 + 0.09)
@@ -1128,7 +1128,7 @@ def build_detailed_building(
             pw, pd, ph = 5.0, 4.4, 2.6
             rz = base_z + total_h + roof_z_off
             if tower_edge is not None:
-                pw, pd, ph = best_len * 0.66, 4.4, 4.62
+                pw, pd, ph = best_len * 0.64, 3.8, 3.65
             # Low stone curb + recessed dark stairwell shaft core + glazed curtain lantern walls
             add_box(bm, lx, ly, rz + 0.18, pw + 0.16, pd + 0.16, 0.36, mat_idx=9, rot_z=ang_e)
             add_box(bm, lx, ly, rz + 1.05, pw - 1.2, pd - 1.2, 1.45, mat_idx=6, rot_z=ang_e)
