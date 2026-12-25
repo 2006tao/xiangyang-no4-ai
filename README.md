@@ -22,8 +22,10 @@
 
 **第一次来**可以按 `1` 看南门，按 `2` 到校徽岛，按 `3` 站在明德楼二楼外廊，按 `4` 进入高三（29）班。想看屋顶和连廊，按 `F` 进入飞行模式，再按住空格升高。
 
-| 南大门 | 明德楼 |
+| 从学海看至美楼 | 体育馆与游泳馆 |
 | --- | --- |
+| ![至美楼临水立面与前后楼高差](docs/images/campus-zhimei.jpg) | ![体育馆南立面和游泳馆屋顶](docs/images/campus-arena.jpg) |
+| **南大门** | **明德楼** |
 | ![南门实机画面](docs/images/campus-gate.jpg) | ![明德楼实机画面](docs/images/campus-mingde.jpg) |
 
 ## 操作按键
@@ -60,7 +62,7 @@
 <details>
 <summary>开发者选读 · 重建日常模型</summary>
 
-在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK 字体。以下命令会重新生成模型和传送点。
+在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK，南门校名优先使用文鼎楷书（Linux 软件包 `fonts-arphic-ukai`）。以下命令会重新生成模型和传送点。
 
 ```sh
 python3 src/bake_pbr_textures.py

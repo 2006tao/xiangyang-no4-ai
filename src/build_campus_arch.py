@@ -6,11 +6,13 @@ Zhishan Rotunda, entrance colonnades, 3D gold plaques, and banners.
 """
 import math
 import random
+from pathlib import Path
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
 from geom import (
+    FONT_SERIF,
     add_box,
     add_cyl_along,
     build_detailed_building,
@@ -640,11 +642,22 @@ def _build_south_gate(gate_b, mats, col, *, daytime):
             nx_p = lx_p + seg_w
             _add_local_beam(bm, cx, cy, ang, lx_p, 0.32, nx_p, 1.44, 0.0, 0.05, 0.045, 3)
             _add_local_beam(bm, cx, cy, ang, lx_p, 1.44, nx_p, 0.32, 0.0, 0.05, 0.045, 3)
+    if daytime:
+        mat_list.append(_get_or_make_simple_mat("gate_tablet", (0.195, 0.037, 0.028), rough=0.64))
+        _lbox(bm, cx, cy, ang, 0, -4.89, 9.93, 14.22, .06, 2.12, len(mat_list)-1)
     finish_bmesh_object(bm, "SouthGate_Main", mat_list, col)
 
     if daytime:
-        px, py = _l2w(cx, cy, ang, 0, -4.88)
-        create_image_quad("SouthGate_Plaque_S", px, py, 9.93, 14.20, 2.10, ang, mats["sign_south_gate_plaque"], col)
+        # 7102683617737887013 opening shot: raised gold characters on a recessed red tablet.
+        px, py = _l2w(cx, cy, ang, 0, -4.957)
+        gilt = _get_or_make_simple_mat("gate_gilt", (.89, .6, .22), rough=.32, metal=.48)
+        kai = Path("/usr/share/fonts/truetype/arphic/ukai.ttc")
+        title = create_3d_text("SouthGate_Plaque_S", "湖北襄阳四中", px, py, 9.93, 2.6, ang, gilt, col,
+                               extrude=.048, font_path=str(kai) if kai.is_file() else FONT_SERIF)
+        title.data.space_character = 1.22
+        bpy.context.view_layer.update()
+        title.scale.x = 11.42 / title.dimensions.x
+        title.scale.y = 1.53 / title.dimensions.y
         # Campus-facing inscription, step_25_shot_4.
         px, py = _l2w(cx, cy, ang, 0, 4.90)
         motto = create_3d_text("SouthGate_Motto_N", "成就最好的自己　　服务祖国和人民",
@@ -1041,7 +1054,140 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, *, daytime):
     return gym_info
 
 
-def _build_zhimei_facade(mats, col):
+# Edge 7 is also the atrium's datum. Dimensions below are rounded from the
+# footprint in that frame. Douyin 7102683617737887013 00:19/00:28, BV17841137KZ 00:35.
+def _build_zhimei_shell(mats, col, cx, cy, ang):
+    bm = bmesh.new()
+    stone, base, pane, frame, deck, cap = range(6)
+    palette = [
+        mats["stucco_cream"], mats["granite_grey"],
+        _get_or_make_simple_mat("zhimei_spandrel", (0.038, 0.085, 0.114), rough=0.19, metal=0.36),
+        mats["dark_metal"], mats["roof_blue_waterproof"], mats["white_marble"],
+    ]
+
+    def box(x0, x1, y0, y1, z0, z1, mat):
+        assert x1 > x0 and y1 > y0 and z1 > z0
+        # Keep every exterior component outside the full double-height reading room.
+        assert x1 <= -13.9 or x0 >= 13.9 or y1 <= .5 or y0 >= 21.8 or z1 <= 1.15 or z0 >= 8.55
+        _zbox(bm, cx, cy, ang, (x0+x1)/2, (y0+y1)/2, z0, z1, x1-x0, y1-y0, mat)
+
+    # The front reading hall sits one module below the five-storey north bar.
+    # Keep the original double-height hall clear below its ceiling plenum.
+    for x0, x1, y0, y1, top in ((-18, 18, 0, 33, 15.2), (-47.6, 18, 39, 62.1, 19.0),
+                                (-2.47, 15.52, 33, 39, 14.2)):
+        front = y0 == 0
+        link = y0 == 33
+        box(x0, x1, y0, y1, top-.34, top-.06, stone)
+        box(x0+.25, x1-.25, y0+.25, y1-.25, top-.06, top, deck)
+        for x in (x0, x1-.32):
+            box(x, x+.32, y0, y1, top-.06, top+.92, stone)
+        for y in (y0, y1-.32):
+            box(x0+.32, x1-.32, y, y+.32, top-.06, top+.92, stone)
+        for i in range(1, math.ceil((x1-x0)/5)):
+            x = x0+5*i
+            box(x, x+.08, y0+.32, y1-.32, top, top+.04, cap)
+        for y in range(y0+5, int(y1), 5):
+            box(x0+.32, x1-.32, y, y+.08, top, top+.035, cap)
+        # Continuous recessed ribbon under the projecting upper volumes.
+        box(x0, x1, y0, y1, 0, .19, base)
+        if not link:
+            for y in (y0, y1-.5):
+                box(x0-.02, x0+.52, y-.01, y+.51, .19, top-.34, stone)
+        for z in (3.8, 7.6):
+            for x in (x0-.24, x1-1.1):
+                box(x, x+1.34, y0, y1, z-.16, z+.34, stone)
+        for y, sign in (() if link else ((y0, 1), (y1, -1))):
+            if front and y == y0:
+                for x in (-18, 10.7):
+                    box(x, x+7.3, 0, .48, .19, 8.58, base)
+                continue
+            wall = y + sign*.45
+            bays = round((x1-x0)/2)
+            for z in range(round(top/3.8)):
+                low = z*3.8
+                box(x0+.2, x1-.8, wall-.24, wall+.24, low+.19, low+3.8, pane)
+                box(x0+.2, x1-.8, wall-.44, wall+.44, low-.05, low+1.02, base if not z else stone)
+                for k in range(1, bays):
+                    x = x0 + k*(x1-x0)/bays
+                    w = .21 if k % 4 == 0 else .045
+                    box(x-w, x+w, wall-.35, wall+.35, low+1.02, low+3.8, stone if w>.1 else frame)
+        # West side and the recessed link between the two wings.
+        for x in (x0+.36, x1-.36) if link else (x0+.36,):
+            box(x-.15, x+.15, y0, y1, .19, top, pane)
+            for k in range(round(top/3.8)):
+                box(x-.32, x+.32, y0, y1, k*3.8, k*3.8+1.0, stone)
+            for y in range(y0+2, int(y1), 2):
+                box(x-.27, x+.27, y, y+.13, .2, top, frame)
+
+    # Lake elevation. Fill the intervals BETWEEN openings to give the stone
+    # actual reveals. The north window has a transom across two storeys.
+    def row(start, end, bottom, top, openings, material=stone, recess=.32):
+        cursor = start
+        for a, b in openings:
+            assert cursor <= a < b <= end
+            if cursor < a:
+                box(17.18, 18, cursor, a, bottom, top, material)
+            box(17.12, 18-recess, a, b, bottom, top, pane)
+            count = max(1, round((b-a)/1.55))
+            for i in range(1, count):
+                y = a+(b-a)*i/count
+                box(18-recess, 18.07-recess, y-.045, y+.045, bottom, top, frame)
+            cursor = b
+        if cursor < end:
+            box(17.18, 18, cursor, end, bottom, top, material)
+
+    for a, b in ((0, 33), (39, 62.1)):
+        slots = [(a+2+i*2, a+2.76+i*2) for i in range(6 if a==0 else 10)]
+        if a == 0:
+            slots.append((15, 30))
+        row(a, b, .19, .94, [], base)
+        row(a, b, .94, 3.12, slots, base)
+        row(a, b, 3.12, 3.64, [], base)
+        row(a, b, 4.14, 7.44, [(a+.45, b-.45)], recess=.72)
+        for y in range(a+3, int(b), 6):
+            box(17.25, 17.83, y, y+.48, 4.14, 7.44, stone)
+    slots = [(7+i*2, 7.82+i*2) for i in range(12)]
+    row(0, 33, 7.94, 8.78, [])
+    row(0, 33, 8.78, 11.08, [(2.4, 4.2)] + slots[:5] + [(18, 33)])
+    row(0, 33, 11.08, 12.48, [(2.4, 4.2)])
+    row(0, 33, 12.48, 14.9, [(2.4, 4.2)] + slots)
+    row(0, 33, 14.9, 15.2, [])
+    box(17.68, 17.8, 2.4, 4.2, 11.48, 11.68, frame)
+    row(39, 62.1, 7.94, 10.5, [(39, 61.7)], recess=.66)
+    row(39, 62.1, 10.5, 11.7, [])
+    row(39, 62.1, 11.7, 18.05, [(41.7, 43), (45.5, 46.8), (49, 59.8)])
+    box(17.65, 17.96, 49, 59.8, 14.68, 15.05, frame)
+    row(39, 62.1, 18.05, 19, [])
+
+    # Skylight and rear rooftop service volumes, clear of both parapets.
+    for x, y, z, w, d in ((0, 15, 15.2, 15, 12), (-15, 50, 19, 20, 8)):
+        box(x-w/2-.25, x+w/2+.25, y-d/2-.25, y+d/2+.25, z, z+.46, frame)
+        for i in range(10):
+            u = x-w/2+i*w/10
+            for j in range(4):
+                v = y-d/2+j*d/4
+                box(u, u+w/10-.09, v, v+d/4-.09, z+.46, z+.52, pane)
+    for x in (-37, 6):
+        box(x-4, x+4, 44, 49, 19, 21.2, stone)
+        box(x-4.1, x+4.1, 43.9, 49.1, 21.2, 21.34, frame)
+
+    # The plaza elevation frames a broad central window, not a solid fin field.
+    box(-18, 18, -.48, 0, 8.96, 15.2, pane)
+    box(-18, 18, -2.1, 0, 14.96, 16.12, cap)
+    box(-18, 18, -2.1, 0, 8.58, 9.03, cap)
+    for x in range(-10, 11):
+        box(x-.04, x+.04, -.64, -.46, 9.03, 14.96, frame)
+    box(-10.5, 10.5, -.76, -.46, 11.49, 11.8, frame)
+    for side in (-1, 1):
+        for i in range(16):
+            x = side*(10.46+i*.49)
+            box(x-.19, x+.19, -2.09, -.48, 9.03, 14.96, cap)
+        x = side*17.85
+        box(x-.15, x+.15, -2.1, 0, 9.03, 14.96, cap)
+    finish_bmesh_object(bm, "Campus_789741119_至美楼（A4）", palette, col)
+
+
+def _build_zhimei_facade(mats, col, *, daytime):
     """Hero Central Admin / Library Hall (至美楼 789741119) South Facade on Edge 7 midpoint (3.12, 15.72, 0.154):
     - Broad stepped granite podium stairs (clearing Flagpole_Podium cleanly!)
     - Deeply recessed double-height dark-glazed grand atrium entrance (ZERO white glow!)
@@ -1073,6 +1219,13 @@ def _build_zhimei_facade(mats, col):
     for lx_s in (-7.5, -2.5, 2.5, 7.5):
         _zbox(bm, cx, cy, ang, lx_s, -2.25, 8.08, 8.14, 0.65, 0.30, 6)
 
+    facade_mats = [mats[k] for k in ("white_marble", "granite_grey", "paver_dark", "dark_metal",
+                                     "arch_glass", "dark_interior", "corridor_led_warm")]
+    if daytime:
+        finish_bmesh_object(bm, "Zhimei_Louvered_Facade", facade_mats, col)
+        _build_zhimei_shell(mats, col, cx, cy, ang)
+        return
+
     # 3. Signature 32m wide white vertical-louvered cantilevered screen facade (z=8.60..19.55m)
     # Dark shadow backing + recessed ribbon glass behind fins
     _zbox(bm, cx, cy, ang, 0.0, -0.65, 9.05, 18.95, 31.2, 0.22, 5)
@@ -1092,11 +1245,7 @@ def _build_zhimei_facade(mats, col):
         fin_x += 0.90
     # Sleek protruding lower white fascia nameplate band for crisp 3D "至美楼" lettering
     _zbox(bm, cx, cy, ang, 0.0, -3.14, 8.62, 10.22, 10.6, 0.26, 0)
-    finish_bmesh_object(
-        bm, "Zhimei_Louvered_Facade",
-        [mats["white_marble"], mats["granite_grey"], mats["paver_dark"],
-         mats["dark_metal"], mats["arch_glass"], mats["dark_interior"], mats["corridor_led_warm"]], col
-    )
+    finish_bmesh_object(bm, "Zhimei_Louvered_Facade", facade_mats, col)
     tx, ty = _l2w(cx, cy, ang, 0.0, -3.32)
     create_3d_text("Plaque_Zhimei", "至美楼", tx, ty, 9.42, 1.18, ang, mats["crimson_metal"], col, extrude=0.06)
 
@@ -1200,6 +1349,8 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col, *, daytime):
     # Mats: 0=granite_grey, 1=dark_metal, 2=dark_roof, 3=steel_brushed, 4=ac_white, 5=solar_pv_panel
     bm = bmesh.new()
     target_ids = {789741119, 1123911308, 1124148384, 1124148387, 1124148390, 1124148392}
+    if daytime:
+        target_ids.remove(789741119)  # Roof details are local to the stepped wings.
     tilt_rad = math.radians(26.0)
     ang = 0.153
     placed_pv = 0
@@ -1456,12 +1607,14 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
         _zbox(bm_ap, md_x, md_y, md_r, side_x, -9.56, 0.015, 0.115, 0.28, 8.32, 1)
     finish_bmesh_object(bm_ap, "Mingde_Entrance_Apron", [mats["paver_plaza"], mats["granite_grey"]], col)
 
-    # 3 Multi-Story Elevated Covered Skybridges (二至四层连廊)
+    # Multi-Story Elevated Covered Skybridges (二至四层连廊)
     skybridges = [
         (-48.0, -68.0, 0.155, 4.4, 24.0),   # 明德楼 ↔ 至真楼
         (76.0,  -58.0, 0.150, 4.4, 26.0),   # 立德楼 ↔ 至善楼
-        (46.0,   44.0, 0.145, 22.0, 4.4),   # 至美楼 ↔ 厚德楼
     ]
+    # No upper bridge over the lake at 00:28. The generic span ended in midair.
+    if not daytime:
+        skybridges.append((46.0, 44.0, 0.145, 22.0, 4.4))
     for sx, sy, sang, sw, sd in skybridges:
         for fl in (1, 2, 3):
             zf = fl * 3.8
@@ -1866,8 +2019,8 @@ def build_campus_arch(osm_data, mats, *, daytime):
             _build_south_gate(b, mats, col, daytime=daytime)
             _build_open_book(_norm_ang(poly_longest_angle(pts)), mats, col)
             continue
-        if daytime and bid == 1124148388:
-            # This footprint is the one-storey Mingde lobby, built with the entrance below.
+        if daytime and bid in (1124148388, 789741119):
+            # Mingde lobby and the stepped Zhimei envelope are assembled separately.
             bldg_count += 1
             continue
         if bid in hero_ids:
@@ -1921,7 +2074,7 @@ def build_campus_arch(osm_data, mats, *, daytime):
 
     finish_bmesh_object(bm_solar, "Dorm_Rooftop_Solar_Heaters", [mats["ac_white"], mats["arch_glass"]], col)
     gym_info = _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, daytime=daytime)
-    _build_zhimei_facade(mats, col)
+    _build_zhimei_facade(mats, col, daytime=daytime)
     _build_teaching_rooftop_equipment(osm_data, mats, col, daytime=daytime)
     _build_colonnades_plaques_banners(osm_data, mats, col, daytime=daytime)
     crest_plaques = _build_corner_stair_crest_plaques(osm_data, mats, col, daytime=daytime)

@@ -119,7 +119,9 @@ def build_gymnasium(mats, col, *, daytime=False):
     if daytime:
         # BV17841137KZ 00:07 / 00:17 / 00:40. Retain the court and podium datum.
         xt0 = -17.8
-        margin = 1.75
+        margin = 2.08
+        mat_list[2] = _make_mat("gym_recess_red", (.38, .038, .038), rough=.59)
+        mat_list.append(_make_mat("gym_ribbon", (.028, .055, .075), rough=.2, metal=.32))
         mat_list[3] = _make_mat("gym_blue_deck", (0.074, 0.195, 0.34), rough=0.66)
 
     # Broad stepped granite podium base + ceremonial south entrance plaza stairs facing 创举路
@@ -153,7 +155,7 @@ def build_gymnasium(mats, col, *, daytime=False):
             return xb0 + (xt0 - xb0) * t, xb1 + (xt1 - xb1) * t
 
         # The recessed glazing below remains open from x=10.6 to 15.4.
-        base, sill, step, head = 4.40, 6.1, 7.55, 10.85
+        base, sill, step, head = 4.40, 5.96, 7.75, 11.42
         left, right = span(base)
         panel(south(xb0, z_floor), south(-1.5, z_floor), south(-1.5, base), south(left, base))
         panel(south(28, z_floor), south(xb1, z_floor), south(right, base), south(28, base))
@@ -164,15 +166,31 @@ def build_gymnasium(mats, col, *, daytime=False):
         panel(south(span(head)[0], head), south(span(head)[1], head), south(xt1, z_top), south(xt0, z_top))
 
         # A low west slit steps up along a diagonal into the clay-red east recess.
-        for z0, z1, x0, x1, mi in ((sill, step, -11, -11, 1), (step, head, 5, 6.5, 2)):
+        # 7154387259112934686 00:19 and 7535431630330006793 00:22.
+        # The red infill cuts diagonally across the dark ribbon behind the reveal.
+        back = yb0 + .15
+        for z0, z1, x0, x1, red0, red1 in ((sill, step, -12, -12, 7, 9.8),
+                                            (step, head, 4, 5.9, 9.8, 15.5)):
             panel(south(span(z0)[0], z0), south(x0, z0), south(x1, z1), south(span(z1)[0], z1))
             panel(south(32, z0), south(span(z0)[1], z0), south(span(z1)[1], z1), south(32, z1))
-            back = yb0 + 0.9
-            panel((x0, back, z0), (32, back, z0), (32, back, z1), (x1, back, z1), mi)
+            panel((x0, back, z0), (red0, back, z0), (red1, back, z1), (x1, back, z1), 17)
+            panel((red0, back, z0), (32, back, z0), (32, back, z1), (red1, back, z1), 2)
             for a, b in ((x0, x1), (32, 32)):
                 panel(south(a, z0), south(b, z1), (b, back, z1), (a, back, z0), 1)
-        for a, b, z in ((-11, 32, sill), (-11, 5, step), (6.5, 32, head)):
+        for a, b, z in ((-12, 32, sill), (-12, 4, step), (5.9, 32, head)):
             panel(south(a, z), south(b, z), (b, back, z), (a, back, z), 1)
+        for x in range(-11, 8, 2):
+            high = head if x >= 6 else step
+            _lbox(bm, gx, gy, gang, x, back-.05, (sill+high)/2, .09, .12, high-sill, 1)
+        # Narrow cladding joints follow the sloping face, stopping at the recess.
+        def joint(x0, x1, z0, z1):
+            def point(x, z):
+                return (x, south(x, z)[1]-.014, z)
+            panel(point(x0, z0), point(x1, z0), point(x1, z1), point(x0, z1), 1)
+        for x in range(-13, 41, 3):
+            joint(x, x+.025, head if x < 32 and x > -12 else sill, z_top)
+        for z in (12.8, 14.3):
+            joint(*span(z), z, z+.026)
     else:
         # ICONIC SOUTH FACADE (facing 创举路 / West Gate — exact match to step_25_shot_2.png!):
         # Left & Right bold slanted triangular gunmetal-grey wing piers framing the horizontal terracotta undercut!
@@ -253,6 +271,10 @@ def build_gymnasium(mats, col, *, daytime=False):
     # Underside dark acoustic ceiling cap
     _quad_w(bm, gx, gy, gang, (ri_x0, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y0, z_roof_deck - 0.35), (ri_x0, ri_y0, z_roof_deck - 0.35), 1)
     if daytime:
+        for i in range(1, 116):
+            x = ri_x0 + i*(ri_x1-ri_x0)/116
+            _lbox(bm, gx, gy, gang, x, (ri_y0+ri_y1)/2, z_roof_deck+.024,
+                  .04, ri_y1-ri_y0, .048, 1)
         _lbox(bm, gx, gy, gang, (ri_x0+ri_x1)/2, (ri_y0+ri_y1)/2,
               z_roof_deck+0.04, ri_x1-ri_x0, 0.28, 0.08, 16)
     else:
