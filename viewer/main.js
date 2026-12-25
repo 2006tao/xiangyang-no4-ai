@@ -38,15 +38,15 @@ const SEASON_PRESETS = {
     skyTop: 0x3b82d6,
     skyMid: 0x8cc0f2,
     skyBottom: 0xeaf4ff,
-    sunColor: 0xfff3dc,
-    sunIntensity: 2.65,
-    sunPos: [140, 195, 110],
+    sunColor: 0xffe7c5,
+    sunIntensity: 3.55,
+    sunPos: [168, 158, 98],
     hemiSky: 0xd9ebff,
     hemiGround: 0x6b7058,
-    hemiIntensity: 1.05,
-    fogColor: 0xd7e7f7,
-    fogDensity: 0.00145,
-    exposure: 1.05,
+    hemiIntensity: 0.82,
+    fogColor: 0xc1d5e2,
+    fogDensity: 0.00118,
+    exposure: 1.0,
     snow: false,
   },
   sunset: {
@@ -590,6 +590,8 @@ class CampusWalkthrough {
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);
     this.hemiLight.intensity = p.hemiIntensity;
+    this.fillLight.intensity = seasonKey === 'sunny' ? 0.24 : 0.45;
+    this.scene.environmentIntensity = seasonKey === 'sunny' ? 0.52 : 0.78;
 
     this.scene.fog.color.setHex(p.fogColor);
     this.scene.fog.density = p.fogDensity;
@@ -768,7 +770,7 @@ class CampusWalkthrough {
         return;
       }
       if (code.startsWith('Digit')) {
-        const idx = Number(code.slice(5)) - 1;
+        const idx = this.teleports.findIndex(tp => String(tp.key) === code.slice(5));
         if (idx >= 0 && idx < this.teleports.length) {
           this.teleportTo(idx);
           return;

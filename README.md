@@ -1,96 +1,71 @@
-# 湖北省襄阳市第四中学（环城南路新校区）↔ 冠通·水云墅三期 · AI 1:1 3D 校园还原
+# 襄阳四中 · 3D 校园漫游
 
-> 基于真实 OSM 地理底图、官方《襄阳四中校园平面图》、B站航拍/宣传片实景与抖音素材，由 AI 驱动 **Blender 4.5 + Cycles 光追** 1:1 米制重建，并配套 **Three.js 第一人称实时漫游客户端（支持按 `M` 举起手机切入 YesPlayMusic 网易云扫码听歌与本地离线音乐）** 与 **Linux / Windows 桌面安装包**。
+从南大门出发，绕过至善广场的校徽花坛，沿林荫路走进明德楼，顺着楼梯上二楼。也可以飞到空中俯瞰教学楼群、体育馆和学海，或从西门出发前往冠通·水云墅三期。
 
-## 实景光追预览
+**[下载最新版 ZIP](https://github.com/Tao20060602/xiangyang-no4-ai/archive/refs/heads/main.zip)** · [桌面客户端下载](https://github.com/Tao20060602/xiangyang-no4-ai/releases/latest) · [操作按键](#操作按键)
 
-| 全校路网与双食堂鸟瞰 | 至善广场与至美楼 |
-| :---: | :---: |
-| ![校园鸟瞰](docs/images/01_campus_aerial.jpg) | ![至善广场](docs/images/02_zhishan_plaza.jpg) |
+![从至善广场看立德楼、内庭院和东运动场，WebGL 实机画面](docs/images/campus-lide.jpg)
 
-| 明德楼高三(29)班真实教室 | 百味轩（一食堂）开放餐厅 |
-| :---: | :---: |
-| ![真实教室](docs/images/03_classroom_interior.jpg) | ![百味轩食堂](docs/images/04_canteen_dining.jpg) |
+## 启动最新版
 
-| 至美楼双层挑高中庭图书馆 | 雪后学海与劝学长廊（冬日版） |
-| :---: | :---: |
-| ![至美楼中庭](docs/images/05_zhimei_atrium.jpg) | ![冬雪学海](docs/images/06_winter_xuehai.jpg) |
+适合电脑端 Chrome 或 Edge，需要支持 WebGL 2。主分支包含日常版校园模型和传送点，无需安装 Blender。
 
-| 外倾梯形深灰体育馆（含游泳馆） | 体育馆室内可进入枫木篮球馆 |
-| :---: | :---: |
-| ![体育馆外景](docs/images/07_gym_exterior.jpg) | ![室内篮球馆](docs/images/08_gym_interior.jpg) |
+1. 安装 [Node.js LTS](https://nodejs.org/zh-cn/download)，解压上方 ZIP。
+2. 在包含 `README.md` 的文件夹打开终端，依次执行以下两条命令。首次安装依赖需要联网。
 
-| 明德楼银灰平檐方柱门厅与单廊外墙 | 全校 6F 宿舍区（楚玉/抱玉/荆玉/兰质楼） |
-| :---: | :---: |
-| ![明德楼门厅](docs/images/09_mingde_portal.jpg) | ![校园鸟瞰](docs/images/01_campus_aerial.jpg) |
+   ```sh
+   npm --prefix viewer ci
+   npm --prefix viewer start
+   ```
 
----
+3. 打开 [本机校园漫游](http://127.0.0.1:5173/viewer/)，等待模型加载，点击画面后用鼠标转向。再次启动只需第二条命令，按 `Ctrl+C` 关闭服务。
 
-## 核心特性
+**第一次来**可以按 `1` 看南门，按 `2` 到校徽岛，按 `3` 站在明德楼二楼外廊，按 `4` 进入高三（29）班。想看屋顶和连廊，按 `F` 进入飞行模式，再按住空格升高。
 
-- **1:1 官方平面图全校总平、路网与实景建筑考据重制**：
-  - **西大门外倾梯形体育馆（T1）与阶梯式游泳馆**：严格对照航拍重制外倾 ~17° 深枪灰金属立面、南向赤陶红凹槽格栅入口、蓝防水凹顶与可步行进入的室内枫木篮球馆（红蓝阶梯看台、钢桁架、记分牌与玻璃篮板）；
-  - **教学楼（明德/立德/厚德/至善/至真楼）真实 4 层与单廊逻辑**：连续 1F 银灰干挂花岗岩基座、银灰平檐方柱门厅与直接红字招牌（无假罗马柱）、内庭院无玻璃开放外廊与外街立面横向赤陶饰条严格区分、高出屋面的银灰转角穿孔格栅楼梯塔，并在明德楼内建有贯通 1F–4F 的双向折返步行楼梯；
-  - **宿舍区（楚玉/抱玉/荆玉/兰质/兰蕙/兰心楼）真实 6 层**：配深炭灰穿孔端头楼梯塔、横向白板阳台与屋顶太阳能集热阵列；
-  - **全校路网与水云墅三期延伸**：完整还原南大门（含双侧阶梯立柱）、校徽石圆环广场、至善广场（8 根顶部金色浮雕文化柱、升旗台、LED 屏）、学海、劝学长廊、彩虹桥、东西运动场，以及 **迎宾路 / 聚智路 / 创举路 / 沐阳路 / 培英路 / 畅新路 / 拓末路**，并一路延伸出西门经鱼梁坪大道抵达 **冠通·水云墅三期**。
-- **全校 112 间可进入室内 + 双地标食堂 + 至美楼中庭 + 室内篮球馆**：
-  - `明德楼 / 立德楼 / 厚德楼 / 至善楼 / 至真楼` 单廊贯通 **76 间真实高三教室**（水磨石、蓝边课桌椅与书本水杯、推拉黑板与希沃一体机、6 吊扇、后黑板报/高考横幅、立式空调）、**22 间教师办公室** 与 **14 间物理化学实验室**；
-  - 重建 **百味轩（一食堂，含西南弧形玻璃大厅）** 与 **思味轩（二食堂）**，内置打饭窗口、发光菜单灯箱与餐桌椅；
-  - 打造 **至美楼双层挑高中庭图书馆**（仪式木楼梯、玻璃夹层、3,861 册立体藏书）。
-- **独立冬日初雪版本**：3D 起伏积雪、至善广场铲雪湿石主道与雪堤、41 栋屋顶积雪帽、劝学长廊坡顶积雪、学海锯齿薄冰岸线、顶面法线常绿树积雪与 3000K 暖黄走廊内透。
-- **第一人称漫游 + 按 `M` 举起手机听歌（YesPlayMusic）**：
-  - `WASD` 步行、`Shift` 冲刺、`Space` 跳跃、双击 `Space` 飞行、`1–9 / 0` 一键传送全校核心点位与室内；
-  - 按 **`M` 键** 播放 3D 右手举起钛金属手机动画并平滑切入 **YesPlayMusic** 界面，支持 **网易云音乐真实二维码登录 / 歌单 / 搜歌 / 滚动歌词**，同时支持 **100% 离线本地音乐（预置 4 首校园原声 MP3，并支持导入/拖拽本地 `.mp3/.flac/.wav/.ogg` 文件或文件夹）**。
+| 南大门 | 明德楼 |
+| --- | --- |
+| ![南门实机画面](docs/images/campus-gate.jpg) | ![明德楼实机画面](docs/images/campus-mingde.jpg) |
 
----
+## 操作按键
 
-## 快速开始
+| 按键 | 功能 |
+| --- | --- |
+| `W A S D` / `Shift` / 空格 | 移动 / 加速 / 跳跃 |
+| `F` 或双击空格 | 切换步行与飞行。飞行时空格上升，`C` 下降 |
+| `Esc` / `T` | 释放鼠标或收起手机 / 展开或收起传送栏 |
+| `1` `2` `3` `4` | 南门、校徽岛、明德楼外廊、教室 |
+| `5` `6` `7` | 教师办公室、理化实验室、至美楼图书馆 |
+| `8` `9` `0` | 百味轩、体育馆、水云墅三期 |
+| `M` / `K` / `B` `N` | 举起或收起手机 / 播放或暂停 / 上一首、下一首 |
 
-### 1. 直接运行桌面客户端（推荐）
-- **Linux**：从 `desktop/dist/` 或 GitHub Releases 下载 `.deb`（`sudo apt install ./xiangyang-no4-campus_*.deb`）或直接双击 `.AppImage` 运行。
-- **Windows**：下载 `XiangyangNo4-5.0.0-win.zip` 解压后双击 `XiangyangNo4.exe` 运行（内置离线服务器与网易云 API，无需安装 Node/Python）。
+漫游与本地音乐可独立使用。需要在线音乐时，在项目根目录另开终端，依次运行 `npm --prefix music-server ci` 和 `npm --prefix music-server start`，再刷新页面。
 
-### 2. 从源码重建 Blender 场景与导出漫游模型
-需安装 **Blender 4.5 LTS** 与 Python（`numpy` / `pillow`）：
-```bash
-# 1. 生成 1K glTF-ready PBR 贴图与零黑边植叶簇
+## 桌面客户端
+
+[安装包 v6.1.0](https://github.com/Tao20060602/xiangyang-no4-ai/releases/tag/v6.1.0) 内置独立场景。要体验本页截图中的模型，请使用上方主分支 ZIP。安装包文件名中的版本号为 `5.0.0`，每个平台只需下载对应格式的 **4 个分卷**，放在同一文件夹。
+
+- **Windows x64** 下载 `XiangyangNo4-5.0.0-win.zip.001` 到 `.004`，用 7-Zip 打开 `.001` 并解压，再运行 `XiangyangNo4.exe`。
+- **Linux x64** 下载 `XiangyangNo4-5.0.0.AppImage.part1` 到 `.part4`，在下载目录用 Bash 执行以下命令。
+
+  ```bash
+  cat XiangyangNo4-5.0.0.AppImage.part{1..4} > XiangyangNo4.AppImage
+  chmod +x XiangyangNo4.AppImage
+  ./XiangyangNo4.AppImage
+  ```
+
+## 模型说明
+
+本项目根据襄阳四中环城南路新校区的平面图、[公开航拍](https://www.bilibili.com/video/BV17841137KZ/) 和实景资料制作。建筑尺寸与室内陈设包含估算，仅供虚拟漫游。日常版可切换晴日和日落，独立冬景模型未随 ZIP 提供。
+
+<details>
+<summary>开发者选读 · 重建日常模型</summary>
+
+在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK 字体。以下命令会重新生成模型和传送点。
+
+```sh
 python3 src/bake_pbr_textures.py
-
-# 2. 装配晴日常规版与独立冬日初雪版 .blend 主工程
-blender -b --python src/assemble.py -- --season normal
-blender -b --python src/assemble.py -- --season winter
-
-# 3. 导出 WebGL 1K PBR Draco 压缩漫游模型
-blender -b xiangyang_no4_shuiyunshu.blend --python src/export_glb.py -- --out export/campus_normal.glb
-blender -b xiangyang_no4_winter.blend --python src/export_glb.py -- --out export/campus_winter.glb --winter
+blender -b --python-exit-code 1 -P src/assemble.py -- --season normal
+blender -b xiangyang_no4_shuiyunshu.blend --python-exit-code 1 -P src/export_glb.py -- --out export/campus_normal.glb
 ```
 
-### 3. 本地网页开发模式运行
-```bash
-# 启动网易云音乐扫码后端 (127.0.0.1:5174)
-cd music-server && npm install && node server.mjs
-
-# 另开终端启动静态服务 (127.0.0.1:5173)
-python3 -m http.server 5173 --bind 127.0.0.1
-# 浏览器打开 http://127.0.0.1:5173/viewer/
-```
-
-### 4. 重新打包桌面安装包（Linux + Windows）
-```bash
-cd desktop && npm install
-npm run build:linux   # 生成 .deb + .AppImage
-npm run build:win     # 生成 Windows x64 便携压缩包 (含 XiangyangNo4.exe)
-```
-
----
-
-## 项目结构
-```text
-├── src/                # Blender 4.5 Python 程序化建模、材质、气象、室内、食堂与冬雪模块
-├── viewer/             # Three.js 1:1 第一人称漫游器、3D 举手机视模与 YesPlayMusic 界面
-├── music-server/       # YesPlayMusic 同源网易云音乐 API 后端 (@neteasecloudmusicapienhanced/api)
-├── desktop/            # Electron 桌面客户端与 Linux/Windows 安装包打包配置
-├── audio/              # 4 首离线校园氛围原声 MP3 与生成脚本
-├── assets/             # 校徽、招牌、教室黑板报、食堂菜单灯箱与 1K 透明叶簇
-└── data/               # 襄阳四中及水云墅三期 OSM 地理轮廓数据
-```
+</details>

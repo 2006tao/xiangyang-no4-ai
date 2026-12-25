@@ -351,6 +351,26 @@ def create_3d_text(name, text, cx, cy, cz, size, rot_z, mat, col, extrude=0.06, 
     return obj
 
 
+def _roof_panel_seams(bm, outline, z, angle):
+    """Clip pale roof joints to each wing, including the two courtyard cutouts."""
+    for axis in (angle, angle + math.pi / 2):
+        c, s = math.cos(axis), math.sin(axis)
+        local = [(x*c+y*s, y*c-x*s) for x, y in outline]
+        lo, hi = min(y for _, y in local), max(y for _, y in local)
+        spans = max(1, round((hi-lo) / 5.6))
+        for j in range(1, spans):
+            v = lo + (hi-lo)*j/spans
+            crossings = sorted(x + (v-y)*(xx-x)/(yy-y)
+                               for (x, y), (xx, yy) in zip(local, local[1:]+local[:1])
+                               if (y <= v) != (yy <= v))
+            for start, end in zip(crossings[::2], crossings[1::2]):
+                if end-start < 0.3:
+                    continue
+                u = (start+end)/2
+                add_box(bm, u*c-v*s, u*s+v*c, z+0.008, end-start-0.12, 0.10,
+                        0.022, mat_idx=15, rot_z=axis)
+
+
 def build_detailed_building(
     name,
     pts_xy,
@@ -365,6 +385,8 @@ def build_detailed_building(
     add_penthouse=True,
     base_z=0.0,
     walkable_court=False,
+    plaza_wing=None,
+    tower_edge=None,
 ):
     """Builds a TRUE 3D architectural building directly from an OSM footprint polygon:
     - Recessed physical window alcoves (0.38m deep!) with dark mullions & reflective glass
@@ -536,6 +558,8 @@ def build_detailed_building(
                     f_rim = bm.faces.new((r_bot[i], r_bot[j], r_top[j], r_top[i]))
                     f_rim.material_index = 13
                 roof_z_off = 0.08
+                if plaza_wing:
+                    _roof_panel_seams(bm, roof_pts, rz_mem_top, poly_longest_angle(pts))
             except ValueError:
                 pass
 
@@ -585,6 +609,9 @@ def build_detailed_building(
         mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
 
         has_open_corridor, is_stairwell_end, is_dorm_stair_end = edge_flags[i]
+        if plaza_wing and i in plaza_wing:
+            # The short edges here split one straight elevation, not separate towers.
+            is_stairwell_end = False
 
         # Stone base plinth along bottom of edge (grey dry-hung granite for Xiangyang No.4!)
         if walkable_court and has_open_corridor:
@@ -671,7 +698,7 @@ def build_detailed_building(
                     p_dist_b = 1.2 + (b + 1) * step
                     px = x1 + ux * p_dist_b
                     py = y1 + uy * p_dist_b
-                    p_mat = 2 if (b % 2 == 0) else 0
+                    p_mat = 2 if not plaza_wing and b % 2 == 0 else 0
                     add_box(bm, px - nx * 0.22, py - ny * 0.22, base_z + total_h * 0.5, 0.52, 0.58, total_h, mat_idx=p_mat, rot_z=ang)
                     # Exterior aluminum rain downspout mounted cleanly on outward pilaster face (every 2nd pilaster)
                     if nbays >= 4 and (b % 2 == 1) and floors >= 2:
@@ -829,6 +856,29 @@ def build_detailed_building(
                         ay = by + uy * (bay_clear * 0.34) - ny * 1.56
                         add_box(bm, ax, ay, z_sof_fl - 0.56, 0.78, 0.30, 0.54, mat_idx=8, rot_z=ang)
 
+        elif plaza_wing and i == plaza_wing[2]:
+            # A2 and A5: paired slim vertical lights in the solid end (00:17, 00:23).
+            # Preserve the first-storey base and align the recesses to existing floors.
+            def wall(u, z, width, height, depth=0.44, inset=0.19, material=0):
+                add_box(bm, mx + ux*u - nx*inset, my + uy*u - ny*inset, base_z+z,
+                        width, depth, height, mat_idx=material, rot_z=ang)
+
+            wall(0, floor_h/2, edge_len, floor_h, material=9)
+            slot, gap = 0.66, 0.38
+            cheek = (edge_len - 2*slot - gap)/2
+            for fl in range(1, floors):
+                bottom = fl*floor_h
+                z = bottom + floor_h/2
+                wall(0, bottom+0.24, edge_len, 0.48)
+                wall(0, bottom+floor_h-0.24, edge_len, 0.48)
+                wall(0, z, gap, floor_h-0.96)
+                for side in (-1, 1):
+                    wall(side*(edge_len-cheek)/2, z, cheek, floor_h-0.96)
+                    u = side*(slot+gap)/2
+                    wall(u, z, slot, floor_h-0.96, 0.04, 0.34, 6)
+                    wall(u, z, slot, floor_h-0.96, 0.03, 0.27, 5)
+                    wall(u, z+0.52, slot, 0.05, 0.09, 0.22, 3)
+
         elif is_stairwell_end or is_dorm_stair_end:
             # ICONIC PHOTO-EXACT CORNER STAIR TOWER:
             # Teaching buildings: tall cool silver-grey granite tower (mat 9) + full-height slim vertical glass slot + 5x16 perforated lattice!
@@ -908,6 +958,20 @@ def build_detailed_building(
                     add_box(bm, lx_m - nx * 0.34, ly_m - ny * 0.34, fz, gw - 0.08, 0.10, 0.30, mat_idx=3, rot_z=ang)
             # Crisp perforated square lattice grid (silver-grey on teaching towers, crisp white on dark charcoal dorm towers!)
             lat_bar_mat = 15 if is_dorm_stair_end else 9
+            if plaza_wing:
+                # BV17841137KZ 00:18.9: deep square perforations in stone, not a glazed grid.
+                pitch = gw / 6
+                rows = round(open_h / pitch)
+                row_h = open_h / rows
+                hole = 0.44 * min(pitch, row_h)
+                for k in range(rows + 1):
+                    add_box(bm, lx_m - nx*0.10, ly_m - ny*0.10, open_z0+k*row_h,
+                            gw, 0.26, row_h-hole, mat_idx=lat_bar_mat, rot_z=ang)
+                for k in range(7):
+                    u = (k-3)*pitch
+                    add_box(bm, lx_m + ux*u - nx*0.11, ly_m + uy*u - ny*0.11,
+                            open_zc, pitch-hole, 0.26, open_h, mat_idx=lat_bar_mat, rot_z=ang)
+                continue
             n_bars = max(6, int(open_h / 0.78))
             for k in range(1, n_bars):
                 gz = open_z0 + k * (open_h / n_bars)
@@ -988,8 +1052,8 @@ def build_detailed_building(
                             _add_stepped_ext_window(bm, bx, by, base_z + 0.95, floor_h - 1.38, slit_w, nx, ny, ux, uy, ang, is_lit=is_lit)
                         elif is_teaching_ext:
                             _add_stepped_ext_window(bm, bx + ux * win_du, by + uy * win_du, z0, win_h, win_w, nx, ny, ux, uy, ang, is_lit=is_lit)
-                            # Mingde plaza wing, same east edge as Banner_Mingde. Fit to the existing openings.
-                            if walkable_court and i == 16 and fl > 0:
+                            # Preserve the room apertures while matching the opposite plaza wing.
+                            if plaza_wing and i == plaza_wing[0] and fl > 0:
                                 wx, wy = bx + ux * win_du, by + uy * win_du
                                 for side in (-1, 1):
                                     u = side * (win_w/2 + 0.09)
@@ -1046,6 +1110,10 @@ def build_detailed_building(
                 el = math.hypot(ex2 - ex1, ey2 - ey1)
                 if el > best_len:
                     best_len, best_i = el, ei
+            if tower_edge is not None:
+                # The 00:18.9/20.9 skylight sits on the stair tower, not the longest wing.
+                best_i = tower_edge
+                best_len = math.dist(pts[best_i], pts[(best_i + 1) % n])
             ex1, ey1 = pts[best_i]
             ex2, ey2 = pts[(best_i + 1) % n]
             el_inv = 1.0 / max(1e-4, best_len)
@@ -1053,12 +1121,14 @@ def build_detailed_building(
             nx0, ny0 = (ey2 - ey1) * el_inv, -(ex2 - ex1) * el_inv
             ang_e = math.atan2(uy0, ux0)
             # Tuck cleanly near the wing corner (pts[0] inset toward wing interior, avoiding concave courtyard voids)
-            in_u = min(3.8, best_len * 0.28)
+            in_u = best_len / 2 if tower_edge is not None else min(3.8, best_len * 0.28)
             in_d = 3.5
             lx = ex1 + ux0 * in_u - nx0 * in_d
             ly = ey1 + uy0 * in_u - ny0 * in_d
             pw, pd, ph = 5.0, 4.4, 2.6
             rz = base_z + total_h + roof_z_off
+            if tower_edge is not None:
+                pw, pd, ph = best_len * 0.66, 4.4, 4.62
             # Low stone curb + recessed dark stairwell shaft core + glazed curtain lantern walls
             add_box(bm, lx, ly, rz + 0.18, pw + 0.16, pd + 0.16, 0.36, mat_idx=9, rot_z=ang_e)
             add_box(bm, lx, ly, rz + 1.05, pw - 1.2, pd - 1.2, 1.45, mat_idx=6, rot_z=ang_e)
@@ -1076,6 +1146,10 @@ def build_detailed_building(
                 py_l = ly + ox * sa
                 add_box(bm, px_l, py_l, rz + 0.36 + (ph - 0.36) * 0.5, 0.14, 0.10, ph - 0.36, mat_idx=3, rot_z=ang_e)
             add_box(bm, lx, ly, rz + ph + 0.11, pw + 0.36, pd + 0.36, 0.22, mat_idx=3, rot_z=ang_e)
+            if tower_edge is not None:
+                for side in (-1, 1):
+                    add_box(bm, lx-side*sa*pd/2, ly+side*ca*pd/2, rz+ph-0.95,
+                            pw, 0.13, 0.075, mat_idx=3, rot_z=ang_e)
             # Small adjacent rooftop mechanical bulkhead (granite_grey)
             if best_len >= 13.5:
                 mx_b = ex1 + ux0 * (in_u + 4.9) - nx0 * 3.3

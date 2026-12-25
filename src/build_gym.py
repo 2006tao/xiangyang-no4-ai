@@ -62,7 +62,7 @@ def _lbox(bm, ox, oy, ang, lx, ly, cz, sx, sy, sz, mi, rz_off=0.0):
     geom.add_box(bm, wx, wy, cz, sx, sy, sz, mat_idx=mi, rot_z=ang + rz_off)
 
 
-def build_gymnasium(mats, col):
+def build_gymnasium(mats, col, *, daytime=False):
     """Build photo-exact slanted trapezoidal Gymnasium + Natatorium + Walkable Basketball Arena."""
     gx, gy, gang = -182.0, -16.0, 0.143
 
@@ -116,6 +116,11 @@ def build_gymnasium(mats, col):
     z_top = 15.80
     z_roof_deck = 14.65
     margin = 2.6
+    if daytime:
+        # BV17841137KZ 00:07 / 00:17 / 00:40. Retain the court and podium datum.
+        xt0 = -17.8
+        margin = 1.75
+        mat_list[3] = _make_mat("gym_blue_deck", (0.074, 0.195, 0.34), rough=0.66)
 
     # Broad stepped granite podium base + ceremonial south entrance plaza stairs facing 创举路
     _lbox(bm, gx, gy, gang, 13.5, -4.0, 0.28, 54.0, 44.0, 0.56, 5)
@@ -134,29 +139,64 @@ def build_gymnasium(mats, col):
     # West upper wall above Natatorium (-X)
     _quad_w(bm, gx, gy, gang, (xb0, yb1, z_floor), (xb0, yb0, z_floor), (xt0, yt0, z_top), (xt0, yt1, z_top), 0)
 
-    # ICONIC SOUTH FACADE (facing 创举路 / West Gate — exact match to step_25_shot_2.png!):
-    # Left & Right bold slanted triangular gunmetal-grey wing piers framing the horizontal terracotta undercut!
-    z_slot_bot = 4.40
-    z_slot_top = 8.20
-    # Left south slanted pier (lx in [-12..0] bottom -> [-14.2..-1.5] top)
-    _quad_w(bm, gx, gy, gang, (xb0, yb0, z_floor), (-1.5, yb0, z_floor), (-2.2, yt0, z_top), (xt0, yt0, z_top), 0)
-    # Right south slanted pier (lx in [28..38] bottom -> [29.5..43.2] top)
-    _quad_w(bm, gx, gy, gang, (28.0, yb0, z_floor), (xb1, yb0, z_floor), (xt1, yt0, z_top), (29.5, yt0, z_top), 0)
-    # Upper overhanging slanted gunmetal beam above the terracotta slot (z = 8.20..15.80)
-    y_slot_t = yb0 + (yt0 - yb0) * ((z_slot_top - z_floor) / (z_top - z_floor))
-    _quad_w(bm, gx, gy, gang, (-2.0, y_slot_t, z_slot_top), (29.2, y_slot_t, z_slot_top), (29.8, yt0, z_top), (-2.4, yt0, z_top), 0)
-    # Horizontal architectural seam ribs on slanted gunmetal shell
-    for zr in (9.8, 12.2, 14.5):
-        fr = (zr - z_floor) / (z_top - z_floor)
-        yr = yb0 + (yt0 - yb0) * fr - 0.08
-        _lbox(bm, gx, gy, gang, 13.8, yr, zr, 54.0, 0.14, 0.16, 1)
+    if daytime:
+        # Stepped reveal on the south face. Sample the same flared plane at each
+        # break so the piers, lintel and jamb returns meet without overlaps.
+        def south(x, z):
+            return (x, yb0 + (yt0 - yb0) * (z - z_floor) / (z_top - z_floor), z)
 
-    # BOLD HORIZONTAL RECESSED TERRACOTTA-RED ENTRANCE UNDERCUT GALLERY (z=4.4..8.2m, recessed inward!)
-    _lbox(bm, gx, gy, gang, 13.2, yb0 + 1.4, z_slot_top - 0.15, 31.8, 4.4, 0.30, 2)  # terracotta soffit ceiling
-    _lbox(bm, gx, gy, gang, 13.2, yb0 + 3.2, (z_slot_bot + z_slot_top) * 0.5, 31.4, 0.35, z_slot_top - z_slot_bot, 2)  # terracotta back fascia!
-    # Vertical dark-metal louver fins across upper terracotta gallery
-    for fx in range(-1, 28, 2):
-        _lbox(bm, gx, gy, gang, float(fx), yb0 + 2.8, (z_slot_bot + z_slot_top) * 0.5, 0.10, 0.42, z_slot_top - z_slot_bot - 0.2, 1)
+        def panel(a, b, c, d, material=0):
+            _quad_w(bm, gx, gy, gang, a, b, c, d, material)
+
+        def span(z):
+            t = (z - z_floor) / (z_top - z_floor)
+            return xb0 + (xt0 - xb0) * t, xb1 + (xt1 - xb1) * t
+
+        # The recessed glazing below remains open from x=10.6 to 15.4.
+        base, sill, step, head = 4.40, 6.1, 7.55, 10.85
+        left, right = span(base)
+        panel(south(xb0, z_floor), south(-1.5, z_floor), south(-1.5, base), south(left, base))
+        panel(south(28, z_floor), south(xb1, z_floor), south(right, base), south(28, base))
+        for x in (-1.5, 28):
+            panel(south(x, z_floor), south(x, base), (x, yb0+2.4, base), (x, yb0+2.4, z_floor), 1)
+        panel(south(-1.5, base), south(28, base), (28, yb0+2.4, base), (-1.5, yb0+2.4, base), 1)
+        panel(south(left, base), south(right, base), south(span(sill)[1], sill), south(span(sill)[0], sill))
+        panel(south(span(head)[0], head), south(span(head)[1], head), south(xt1, z_top), south(xt0, z_top))
+
+        # A low west slit steps up along a diagonal into the clay-red east recess.
+        for z0, z1, x0, x1, mi in ((sill, step, -11, -11, 1), (step, head, 5, 6.5, 2)):
+            panel(south(span(z0)[0], z0), south(x0, z0), south(x1, z1), south(span(z1)[0], z1))
+            panel(south(32, z0), south(span(z0)[1], z0), south(span(z1)[1], z1), south(32, z1))
+            back = yb0 + 0.9
+            panel((x0, back, z0), (32, back, z0), (32, back, z1), (x1, back, z1), mi)
+            for a, b in ((x0, x1), (32, 32)):
+                panel(south(a, z0), south(b, z1), (b, back, z1), (a, back, z0), 1)
+        for a, b, z in ((-11, 32, sill), (-11, 5, step), (6.5, 32, head)):
+            panel(south(a, z), south(b, z), (b, back, z), (a, back, z), 1)
+    else:
+        # ICONIC SOUTH FACADE (facing 创举路 / West Gate — exact match to step_25_shot_2.png!):
+        # Left & Right bold slanted triangular gunmetal-grey wing piers framing the horizontal terracotta undercut!
+        z_slot_bot = 4.40
+        z_slot_top = 8.20
+        # Left south slanted pier (lx in [-12..0] bottom -> [-14.2..-1.5] top)
+        _quad_w(bm, gx, gy, gang, (xb0, yb0, z_floor), (-1.5, yb0, z_floor), (-2.2, yt0, z_top), (xt0, yt0, z_top), 0)
+        # Right south slanted pier (lx in [28..38] bottom -> [29.5..43.2] top)
+        _quad_w(bm, gx, gy, gang, (28.0, yb0, z_floor), (xb1, yb0, z_floor), (xt1, yt0, z_top), (29.5, yt0, z_top), 0)
+        # Upper overhanging slanted gunmetal beam above the terracotta slot (z = 8.20..15.80)
+        y_slot_t = yb0 + (yt0 - yb0) * ((z_slot_top - z_floor) / (z_top - z_floor))
+        _quad_w(bm, gx, gy, gang, (-2.0, y_slot_t, z_slot_top), (29.2, y_slot_t, z_slot_top), (29.8, yt0, z_top), (-2.4, yt0, z_top), 0)
+        # Horizontal architectural seam ribs on slanted gunmetal shell
+        for zr in (9.8, 12.2, 14.5):
+            fr = (zr - z_floor) / (z_top - z_floor)
+            yr = yb0 + (yt0 - yb0) * fr - 0.08
+            _lbox(bm, gx, gy, gang, 13.8, yr, zr, 54.0, 0.14, 0.16, 1)
+
+        # BOLD HORIZONTAL RECESSED TERRACOTTA-RED ENTRANCE UNDERCUT GALLERY (z=4.4..8.2m, recessed inward!)
+        _lbox(bm, gx, gy, gang, 13.2, yb0 + 1.4, z_slot_top - 0.15, 31.8, 4.4, 0.30, 2)  # terracotta soffit ceiling
+        _lbox(bm, gx, gy, gang, 13.2, yb0 + 3.2, (z_slot_bot + z_slot_top) * 0.5, 31.4, 0.35, z_slot_top - z_slot_bot, 2)  # terracotta back fascia!
+        # Vertical dark-metal louver fins across upper terracotta gallery
+        for fx in range(-1, 28, 2):
+            _lbox(bm, gx, gy, gang, float(fx), yb0 + 2.8, (z_slot_bot + z_slot_top) * 0.5, 0.10, 0.42, z_slot_top - z_slot_bot - 0.2, 1)
 
     # Ground-floor recessed dark-mullioned glazed entrance lobby (leaving central 4.8m walk-in portal OPEN!)
     for side_x0, side_x1 in ((-1.5, 10.6), (15.4, 28.0)):
@@ -169,16 +209,32 @@ def build_gymnasium(mats, col):
     # Transom above central walk-in entrance portal (lx in [10.6, 15.4], open height z=0.56..3.2m!)
     _lbox(bm, gx, gy, gang, 13.0, yb0 + 2.36, 3.25, 4.9, 0.18, 0.12, 1)
     _lbox(bm, gx, gy, gang, 13.0, yb0 + 2.40, 3.82, 4.8, 0.08, 1.10, 4)
-    # Bold gold 3D Gym Title mounted cleanly & flush in front of the outward-flaring slanted south fascia!
-    z_sign = 11.6
-    fr_sign = (z_sign - z_floor) / (z_top - z_floor)
-    y_sign = yb0 + (yt0 - yb0) * fr_sign - 0.52
-    tx_g, ty_g = _l2w(gx, gy, gang, 13.4, y_sign)
-    t_gym = geom.create_3d_text("Sign_Gymnasium_Main", "体  育  馆", tx_g, ty_g, z_sign, 1.65, gang, mats["gold_metal"], col, extrude=0.06)
-    t_gym.data.space_character = 1.25
-    # Top flares toward -Y, so positive flare_angle pitches text top outward toward -Y (matching wall slope!)
-    flare_angle = math.atan2(yb0 - yt0, z_top - z_floor)
-    t_gym.rotation_euler = (math.pi * 0.5 + flare_angle, 0.0, gang)
+    if daytime:
+        # Court-facing ribbon and red lettering on the east wall (00:17).
+        slope = (xt1 - xb1) / (z_top - z_floor)
+        def east(y, z, offset=0.035):
+            return (xb1 + slope * (z - z_floor) + offset, y, z)
+        for k in range(17):
+            y = -23.0 + k * 2.1
+            panel(east(y, 8.85), east(y+2.1, 8.85), east(y+2.1, 11.2), east(y, 11.2), 1)
+            panel(east(y, 8.91, 0.06), east(y+2.02, 8.91, 0.06),
+                  east(y+2.02, 11.14, 0.06), east(y, 11.14, 0.06), 4)
+        sx, sy, sz = east(-5.2, 13.2, 0.09)
+        tx, ty = _l2w(gx, gy, gang, sx, sy)
+        title = geom.create_3d_text("Sign_Gymnasium_Main", "体  育  馆", tx, ty, sz, 2.8,
+                                    gang + math.pi/2, mats["crimson_metal"], col, extrude=0.045)
+        title.rotation_euler.x += math.atan(slope)
+    else:
+        # Bold gold 3D Gym Title mounted cleanly & flush in front of the outward-flaring slanted south fascia!
+        z_sign = 11.6
+        fr_sign = (z_sign - z_floor) / (z_top - z_floor)
+        y_sign = yb0 + (yt0 - yb0) * fr_sign - 0.52
+        tx_g, ty_g = _l2w(gx, gy, gang, 13.4, y_sign)
+        t_gym = geom.create_3d_text("Sign_Gymnasium_Main", "体  育  馆", tx_g, ty_g, z_sign, 1.65, gang, mats["gold_metal"], col, extrude=0.06)
+        t_gym.data.space_character = 1.25
+        # Top flares toward -Y, so positive flare_angle pitches text top outward toward -Y (matching wall slope!)
+        flare_angle = math.atan2(yb0 - yt0, z_top - z_floor)
+        t_gym.rotation_euler = (math.pi * 0.5 + flare_angle, 0.0, gang)
 
     # Chamfered dark-grey roof parapet ring framing RECESSED BRIGHT SKY-BLUE ROOF BAY!
     ri_x0, ri_x1, ri_y0, ri_y1 = xt0 + margin, xt1 - margin, yt0 + margin, yt1 - margin
@@ -196,15 +252,20 @@ def build_gymnasium(mats, col):
     _quad_w(bm, gx, gy, gang, (ri_x0, ri_y0, z_roof_deck), (ri_x1, ri_y0, z_roof_deck), (ri_x1, ri_y1, z_roof_deck), (ri_x0, ri_y1, z_roof_deck), 3)
     # Underside dark acoustic ceiling cap
     _quad_w(bm, gx, gy, gang, (ri_x0, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y1, z_roof_deck - 0.35), (ri_x1, ri_y0, z_roof_deck - 0.35), (ri_x0, ri_y0, z_roof_deck - 0.35), 1)
-    for rx in range(int(ri_x0) + 4, int(ri_x1), 5):
-        _lbox(bm, gx, gy, gang, float(rx), (ri_y0 + ri_y1) * 0.5, z_roof_deck + 0.14, 0.24, ri_y1 - ri_y0 - 0.2, 0.26, 1)
+    if daytime:
+        _lbox(bm, gx, gy, gang, (ri_x0+ri_x1)/2, (ri_y0+ri_y1)/2,
+              z_roof_deck+0.04, ri_x1-ri_x0, 0.28, 0.08, 16)
+    else:
+        for rx in range(int(ri_x0) + 4, int(ri_x1), 5):
+            _lbox(bm, gx, gy, gang, float(rx), (ri_y0 + ri_y1) * 0.5, z_roof_deck + 0.14, 0.24, ri_y1 - ri_y0 - 0.2, 0.26, 1)
 
     # =========================================================================
     # 2. STEPPED LOWER WEST NATATORIUM (`游泳馆`: lx ∈ [-44.0, -12.0], ly ∈ [-24.0, +33.0])
     # =========================================================================
     nx0, nx1, ny0, ny1 = -43.5, -12.0, -23.5, 32.5
-    nz_top = 10.60
-    nz_deck = 9.85
+    # Relative silhouette only, not a surveyed height. Preserve the glazing sill.
+    nz_top = z_top * 0.52 if daytime else 10.60
+    nz_deck = nz_top - 0.75
     # Podium & sleek lower dark-grey/silver horizontal massing
     _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.28, nx1 - nx0 + 1.0, ny1 - ny0 + 1.0, 0.56, 5)
     # Lower grey granite plinth + tall ribbon glass windows + upper slanted dark-grey parapet!
@@ -215,7 +276,8 @@ def build_gymnasium(mats, col):
     ):
         _lbox(bm, gx, gy, gang, wx, wy, 1.55, wl, 0.45, 2.00, 5, rz_off=wang)
         _lbox(bm, gx, gy, gang, wx, wy, 4.65, wl - 0.6, 0.14, 4.20, 4, rz_off=wang)
-        _lbox(bm, gx, gy, gang, wx, wy, 8.70, wl + 0.4, 0.55, 3.80, 0, rz_off=wang)
+        bottom = 6.75 if daytime else 6.80
+        _lbox(bm, gx, gy, gang, wx, wy, (nz_top + bottom)/2, wl + 0.4, 0.55, nz_top-bottom, 0, rz_off=wang)
         # Vertical aluminum mullions along Natatorium ribbon glass
         nm = max(4, int(wl / 3.6))
         for k in range(nm + 1):
@@ -225,6 +287,12 @@ def build_gymnasium(mats, col):
             _lbox(bm, gx, gy, gang, mx, my, 4.65, 0.14, 0.28, 4.30, 1, rz_off=wang)
     # Natatorium sky-blue recessed roof + parapet coping
     _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, nz_deck, nx1 - nx0 - 1.6, ny1 - ny0 - 1.6, 0.22, 3)
+    if daytime:
+        # Close the gap to the coping and the exposed north return above the pool.
+        _lbox(bm, gx, gy, gang, (nx0+nx1)/2, (ny0+ny1)/2, nz_deck-0.13,
+              nx1-nx0, ny1-ny0, 0.08, 1)
+        _lbox(bm, gx, gy, gang, nx1, (yb1+ny1)/2, (nz_top+0.56)/2,
+              0.32, ny1-yb1, nz_top-0.56, 0)
     # Indoor heated swimming pool water visible through Natatorium ribbon glass!
     _lbox(bm, gx, gy, gang, (nx0 + nx1) * 0.5, (ny0 + ny1) * 0.5, 0.65, 21.0, 38.0, 0.18, 15)
 

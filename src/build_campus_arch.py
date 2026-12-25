@@ -994,7 +994,7 @@ def _add_faceted_roof_frame(bm, ox, oy, ang, x0, x1, y0, y1, margin, ov, z_eave,
             _lbox(bm, ox, oy, ang, icx, ry, z_deck + 0.08, iw - 0.2, 0.16, 0.16, mat_rib)
 
 
-def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
+def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, *, daytime):
     # 至善楼 Circular Glazed Pavilion at (78.0, -108.5): orthogonal rectilinear sky-blue skylight grid!
     cx, cy, rot_a = 78.0, -108.5, 0.147
     bm = bmesh.new()
@@ -1037,7 +1037,7 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col):
     # Photo-exact sculptural outward-leaning trapezoidal Gymnasium (`体育馆 T1`) + Natatorium (`游泳馆`) + Walkable Basketball Arena!
     gym_info = None
     if r_gym:
-        gym_info = build_gymnasium(mats, col)
+        gym_info = build_gymnasium(mats, col, daytime=daytime)
     return gym_info
 
 
@@ -1193,7 +1193,7 @@ def _create_wavy_banner_quad(name, cx, cy, cz, width, height, rot_z, banner_mat,
     return finish_bmesh_object(bm, name, [banner_mat, trim_mat], col, recalc_normals=False)
 
 
-def _build_teaching_rooftop_equipment(osm_data, mats, col):
+def _build_teaching_rooftop_equipment(osm_data, mats, col, *, daytime):
     """Adds compact stairwell bulkheads, exhaust vents, HVAC condensers, and south-tilted
     solar PV panel arrays strictly INSIDE 至美楼 (789741119) and main teaching building roofs."""
     pv_mat = _get_or_make_simple_mat("solar_pv_panel", (0.022, 0.042, 0.095), rough=0.14, metal=0.32, coat=0.88, coat_rough=0.05, spec=0.65)
@@ -1266,6 +1266,9 @@ def _build_teaching_rooftop_equipment(osm_data, mats, col):
                         _cyl(bm, vx_w, vy_w, rz + 0.55, 0.22, 0.22, 1.10, 10, 3)
                         _cyl(bm, vx_w, vy_w, rz + 1.16, 0.36, 0.14, 0.18, 10, 1)
 
+        # Low, uninterrupted decks on the two plaza wings at 00:17 and 00:23.
+        if daytime and bid in PLAZA_WINGS:
+            continue
         # 2. South-facing angled solar PV panel arrays (neat 3-module rows, 26° tilt facing South!)
         max_rows = 8 if is_zhimei else 5
         rows_placed = 0
@@ -1341,6 +1344,7 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
     ]
     for lname, x, y, r_z, txt, has_c, pz, tsz in landmarks:
         walk_in = daytime and lname == "Mingde"
+        plaza_entry = daytime and lname in ("Mingde", "Lide")
         if has_c:
             # Photo-exact sleek flat cantilevered silver-grey dry-hung granite entrance portal (step_57_shot_4.png!)
             # ZERO classical round Greek columns — crisp square silver-grey granite end piers + recessed entrance bay!
@@ -1353,7 +1357,20 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
                 _zbox(bm_col, x, y, r_z, px, -3.55, 0.54, 3.62, 0.96, 0.96, 11 if walk_in else 0)
             # Continuous flat silver-grey dry-hung granite cantilevered fascia beam (z=3.62..5.16m) + dark coping cap
             _lbox(bm_col, x, y, r_z, 0.0, -2.15, 4.39, 18.4, 4.5, 1.54, 10 if walk_in else 0)
-            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 5)
+            _lbox(bm_col, x, y, r_z, 0.0, -2.15, 5.22, 18.6, 4.7, 0.12, 10 if plaza_entry else 5)
+            if plaza_entry:
+                # The canopy returns from the tower to the south gable (00:16.8–20.9).
+                # Limits are the existing footprint corners projected into each portal frame.
+                left, right = (-56.8, 15.4) if walk_in else (-11.5, 60.7)
+                for a, b in ((left, -9.2), (9.2, right)):
+                    mid, span = (a+b)/2, b-a
+                    _zbox(bm_col, x, y, r_z, mid, -1.10, 3.64, 4.02, span, 3.04, 10)
+                    _zbox(bm_col, x, y, r_z, mid, -2.55, 3.62, 4.56, span, 0.22, 10)
+                    _zbox(bm_col, x, y, r_z, mid, -2.55, 4.56, 4.63, span, 0.29, 11)
+                    joints = max(1, round(span / 1.2))
+                    for j in range(1, joints):
+                        _zbox(bm_col, x, y, r_z, a+j*span/joints, -2.665,
+                              3.64, 4.55, 0.012, 0.014, 11)
             # Subtle recessed linear ceiling downlights inside the shaded portal soffit
             for lx in (-4.2, 0.0, 4.2):
                 _lbox(bm_col, x, y, r_z, lx, -2.25, 3.60, 0.60, 0.32, 0.05, 6)
@@ -1483,24 +1500,24 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
                 return (x1 + ux * dc + nx * norm_out, y1 + uy * dc + ny * norm_out, math.atan2(uy, ux), st - 0.56)
         return None
 
-    m_info = _bay_mount(1124148387, 16, 2, norm_out=0.18)
+    m_info = _bay_mount(1124148387, 16, 2, norm_out=3.20 if daytime else 0.18)
     if m_info:
         bx_m, by_m, rot_m, clear_w = m_info
         bw_m = min(4.18, max(3.2, clear_w - 0.16))
-        _create_wavy_banner_quad("Banner_Mingde", bx_m, by_m, 4.72, bw_m, 0.78, rot_m, mats["sign_banner_mingde"], mats["gold_metal"], col, folds=3.5, amp=0.045, double_sided=True)
+        _create_wavy_banner_quad("Banner_Mingde", bx_m, by_m, 4.10 if daytime else 4.72, bw_m, 0.78, rot_m, mats["sign_banner_mingde"], mats["gold_metal"], col, folds=3.5, amp=0.045, double_sided=True)
     else:
         _create_wavy_banner_quad("Banner_Mingde", -41.91, -35.70, 4.72, 4.18, 0.78, math.pi * 0.5 + 0.155, mats["sign_banner_mingde"], mats["gold_metal"], col, folds=3.5, amp=0.045, double_sided=True)
 
-    l_info = _bay_mount(1124148384, 7, 2, norm_out=0.18)
+    l_info = _bay_mount(1124148384, 7, 2, norm_out=3.20 if daytime else 0.18)
     if l_info:
         bx_l, by_l, rot_l, _ = l_info
-        _create_wavy_banner_quad("Banner_Lide", bx_l, by_l, 4.65, 16.0, 1.45, rot_l, mats["sign_banner_lide"], mats["gold_metal"], col, folds=4.0, amp=0.055, double_sided=True)
+        _create_wavy_banner_quad("Banner_Lide", bx_l, by_l, 4.10 if daytime else 4.65, 16.0, 0.80 if daytime else 1.45, rot_l, mats["sign_banner_lide"], mats["gold_metal"], col, folds=4.0, amp=0.055, double_sided=True)
     else:
         create_image_quad("Banner_Lide", 55.6, -24.0, 4.6, 16.0, 1.65, -math.pi * 0.5 + 0.153, mats["sign_banner_lide"], col, double_sided=True)
     create_image_quad("Banner_Sports", 158.0, -54.0, 5.2, 18.0, 1.85, -math.pi * 0.5 + 0.140, mats["sign_banner_sports"], col, double_sided=True)
 
 
-def _build_corner_stair_crest_plaques(osm_data, mats, col):
+def _build_corner_stair_crest_plaques(osm_data, mats, col, *, daytime):
     """Mounts crisp 1.5m x 1.5m square crimson-bordered white-marble school-crest emblem plaques
     high near the top of flanking corner stair tower gables on 明德楼, 立德楼, 厚德楼, and 至善楼."""
     bm = bmesh.new()
@@ -1574,6 +1591,8 @@ def _build_corner_stair_crest_plaques(osm_data, mats, col):
                 x1, y1 = pts[ei]
                 x2, y2 = pts[(ei + 1) % n]
                 el = math.hypot(x2 - x1, y2 - y1)
+                if daytime and bid in PLAZA_WINGS and ei in PLAZA_WINGS[bid]:
+                    continue
                 if not (10.5 <= el < 18.0):
                     continue
                 ux, uy = (x2 - x1) / el, (y2 - y1) / el
@@ -1825,6 +1844,12 @@ def _build_campus_trash_stations(mats, col):
     return len(stations)
 
 
+# CCW edges: plaza window bays, intermediate return, solid southern end.
+PLAZA_WINGS = {1124148384: (7, 8, 9), 1124148387: (16, 15, 14)}
+# North stair-tower end faces in the same CCW footprint order.
+PLAZA_TOWERS = {1124148384: 0, 1124148387: 23}
+
+
 def build_campus_arch(osm_data, mats, *, daytime):
     col = get_collection("Campus_Arch")
     _build_grounds_and_fence(osm_data, mats, col)
@@ -1862,12 +1887,18 @@ def build_campus_arch(osm_data, mats, *, daytime):
             # 至美楼 keeps 5F (19.0m) matching Zhimei_Louvered_Facade & Grand Atrium!
             floors, fh, st = 5, 3.8, "campus_teaching"
         elif is_teach:
-            # Photo-exact 4-floor teaching buildings (step_57_shot_1.png & step_57_shot_4.png: 4 x 3.8m = 15.2m)
+            # Four modeled levels. The extent of Mingde’s fifth storey is unverified.
             floors, fh, st = 4, 3.8, "campus_teaching"
         else:
             floors, fh, st = int(b.get("levels") or 1), 3.6, "campus_teaching"
 
-        obj = build_detailed_building(f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st, walkable_court=daytime and bid == 1124148387, seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4)
+        obj = build_detailed_building(
+            f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st,
+            walkable_court=daytime and bid == 1124148387,
+            plaza_wing=PLAZA_WINGS.get(bid) if daytime else None,
+            tower_edge=PLAZA_TOWERS.get(bid) if daytime else None,
+            seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4,
+        )
         if obj:
             bldg_count += 1
             if is_dorm and floors >= 4:
@@ -1889,11 +1920,11 @@ def build_campus_arch(osm_data, mats, *, daytime):
             create_ground_polygon(f"Campus_Track_{rid}", poly_osm_to_bl(r["outers"][0]), 0.035, mats["track_red"], col)
 
     finish_bmesh_object(bm_solar, "Dorm_Rooftop_Solar_Heaters", [mats["ac_white"], mats["arch_glass"]], col)
-    gym_info = _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col)
+    gym_info = _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, daytime=daytime)
     _build_zhimei_facade(mats, col)
-    _build_teaching_rooftop_equipment(osm_data, mats, col)
+    _build_teaching_rooftop_equipment(osm_data, mats, col, daytime=daytime)
     _build_colonnades_plaques_banners(osm_data, mats, col, daytime=daytime)
-    crest_plaques = _build_corner_stair_crest_plaques(osm_data, mats, col)
+    crest_plaques = _build_corner_stair_crest_plaques(osm_data, mats, col, daytime=daytime)
     campus_bikes = _build_campus_bike_racks(mats, col)
     kiosks = _build_campus_wayfinding_kiosks(mats, col, daytime)
     trash_stations = _build_campus_trash_stations(mats, col)
