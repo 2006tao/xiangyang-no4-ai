@@ -251,6 +251,58 @@ kbd {
   box-shadow: 0 8px 20px rgba(51, 94, 234, 0.4);
 }
 
+#campus-clock, #time-panel { font-variant-numeric: tabular-nums; }
+#time-panel {
+  position: fixed;
+  inset: 58px min(15vw, 224px) auto auto;
+  margin: 0;
+  width: min(328px, 94vw);
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  color: var(--text);
+  background: rgba(12, 19, 31, .92);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 12px 36px #06132442;
+  font-size: 12px;
+}
+.time-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.time-row + .time-row { margin-top: 8px; }
+#time-value { font-size: 19px; letter-spacing: .02em; }
+#solar-hours { color: #d1dcea; }
+#time-range {
+  appearance: none;
+  display: block;
+  margin: 18px 0;
+  width: 100%;
+  height: 8px;
+  background: linear-gradient(to right, #344569, #ffb47a var(--rise), #8dcfff 52%, #ff9460 var(--set), #344569);
+  border-radius: 8px;
+  cursor: pointer;
+  accent-color: white;
+}
+.time-row button {
+  flex: 1;
+  padding: 8px 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: #ffffff0d;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.time-row button:hover { background: #ffffff21; }
+.time-row button[aria-pressed="true"] { color: #ffd398; border-color: #f0b66080; background: #f0b66018; }
+@media (max-width: 850px) {
+  #time-panel { right: 3vw; }
+  .hud-brand, .hud-pill { display: none; }
+}
+@media (max-width: 610px) {
+  .hud-left, .hud-btn span { display: none; }
+  .hud-btn, .season-btn { padding-inline: 7px; }
+  .hud-right { gap: 4px; }
+}
+
 /* Teleport bar */
 .teleport-bar {
   position: fixed;

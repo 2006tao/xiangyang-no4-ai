@@ -1,3 +1,5 @@
+import { detailSurfaces, grainTexture, lakeReflections } from './surfaces.js';
+import { CampusClock } from './campus-clock.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -33,38 +35,6 @@ const DEFAULT_TELEPORTS = [
 ];
 
 const SEASON_PRESETS = {
-  sunny: {
-    label: '晴日校园',
-    skyTop: 0x3b82d6,
-    skyMid: 0x8cc0f2,
-    skyBottom: 0xeaf4ff,
-    sunColor: 0xffe7c5,
-    sunIntensity: 3.55,
-    sunPos: [168, 158, 98],
-    hemiSky: 0xd9ebff,
-    hemiGround: 0x6b7058,
-    hemiIntensity: 0.82,
-    fogColor: 0xc1d5e2,
-    fogDensity: 0.00118,
-    exposure: 1.0,
-    snow: false,
-  },
-  sunset: {
-    label: '日落晚霞',
-    skyTop: 0x2c325a,
-    skyMid: 0xde7a54,
-    skyBottom: 0xf9cf8d,
-    sunColor: 0xffa65e,
-    sunIntensity: 2.85,
-    sunPos: [-220, 48, 95],
-    hemiSky: 0xf5b18c,
-    hemiGround: 0x3b303a,
-    hemiIntensity: 0.85,
-    fogColor: 0xe8a47c,
-    fogDensity: 0.0019,
-    exposure: 1.12,
-    snow: false,
-  },
   winter: {
     label: '冬日初雪',
     skyTop: 0x5c738f,
@@ -82,6 +52,20 @@ const SEASON_PRESETS = {
     snow: true,
   },
 };
+
+// Palette stops in degrees above the horizon. Interpolate in linear light.
+const DAYLIGHT = [
+  // height, zenith, middle, horizon, sun, ambient sky, ground, haze, direct, ambient, reflection
+  [-10, 0x071026, 0x132749, 0x354768, 0xff9662, 0x99b4ec, 0x656988, 0x1f3457, 0, .53, .06],
+  [-5,  0x152752, 0x4a517b, 0xd59380, 0xff935d, 0xa2b3e8, 0x5a5167, 0x535376, 0, .57, .084],
+  [0,   0x2a5493, 0x93829c, 0xffbf83, 0xff8842, 0xffdbce, 0x79555a, 0xc49286, .12, .63, .16],
+  [6,   0x3969aa, 0x9faace, 0xffdb9f, 0xffac62, 0xffe2d0, 0x805f51, 0xf5ba8c, 2.65, .77, .32],
+  [20,  0x377bc2, 0x8ebcea, 0xffeed2, 0xffdbac, 0xe1eaff, 0x706954, 0xdad4c3, 3.3, .8, .48],
+  [90,  0x2264ae, 0x7fb6ec, 0xe4f2ff, 0xfff2df, 0xd9ebff, 0x6b7058, 0xbdd4e7, 3.55, .82, .52],
+].map(([height, ...values]) => ({
+  height, colors: values.slice(0, 7).map(c => new THREE.Color(c)),
+  direct: values[7], ambient: values[8], reflection: values[9],
+}));
 
 function blToThree(arr) {
   return [Number(arr[0]) || 0, Number(arr[2]) || 0, -(Number(arr[1]) || 0)];
@@ -184,9 +168,12 @@ class CampusWalkthrough {
 
     this.teleports = [...DEFAULT_TELEPORTS];
 
+    this.nightLights = new Map();
+    this.night = { value: 0 };
+    this.campusClock = new CampusClock(sun => this._setDaylight(sun));
     this._bindEvents();
     this._renderTeleportButtons();
-    this.applySeason('sunny', false);
+    this.campusClock.set('live');
     this.teleportTo(0, true);
 
     this.clock = new THREE.Clock();
@@ -204,6 +191,10 @@ class CampusWalkthrough {
       bottomColor: { value: new THREE.Color(0xeaf4ff) },
       sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
       sunColor: { value: new THREE.Color(0xfff3dc) },
+      daylight: { value: 0 }, // Keep the static reflection map free of a second sun.
+      twilight: { value: 0 },
+      grain: { value: grainTexture() },
+      drift: { value: 0 },
     };
     const skyGeo = new THREE.SphereGeometry(2200, 32, 20);
     const skyMat = new THREE.ShaderMaterial({
@@ -224,14 +215,39 @@ class CampusWalkthrough {
         uniform vec3 bottomColor;
         uniform vec3 sunDir;
         uniform vec3 sunColor;
+        uniform float daylight;
+        uniform float twilight;
+        uniform sampler2D grain;
+        uniform float drift;
         varying vec3 vWorldDir;
         void main() {
           float h = clamp(vWorldDir.y, -0.2, 1.0);
           vec3 col = mix(bottomColor, midColor, smoothstep(-0.05, 0.24, h));
           col = mix(col, topColor, smoothstep(0.18, 0.85, h));
           float sunAmt = max(dot(normalize(vWorldDir), normalize(sunDir)), 0.0);
-          col += sunColor * (pow(sunAmt, 380.0) * 1.4 + pow(sunAmt, 14.0) * 0.18);
+          if (daylight < 0.0) {
+            col += sunColor * (pow(sunAmt, 380.0) * 1.4 + pow(sunAmt, 14.0) * 0.18);
+            gl_FragColor = vec4(col, 1.0);
+            return;
+          }
+          float glow = pow(sunAmt, 5.0) * twilight;
+          col = mix(col, vec3(1.0, 0.31, 0.1), glow * 0.68);
+          // Project the sky onto a high, wind-stretched cloud layer.
+          vec3 ray = normalize(vWorldDir);
+          vec2 uv = ray.xz / max(.04, ray.y + .03) * vec2(.009, .018) + vec2(drift, .23);
+          float vapour = 0.;
+          for (int i = 0; i < 5; i++) {
+            vapour += (texture2D(grain, uv).r - .5) * exp2(-.72 * float(i));
+            uv = mat2(1.69, 1.15, -1.15, 1.69) * uv;
+          }
+          float cloud = smoothstep(.045, .49, vapour) * smoothstep(.01, .19, ray.y);
+          vec3 silver = mix(vec3(.93, .96, 1.), vec3(1., .53, .32), twilight);
+          vec3 shade = mix(midColor * .76, silver, .78 - .43 * cloud + glow * .26);
+          col = mix(col, shade, cloud * (.58 * daylight + .12 * twilight));
+          float disc = smoothstep(0.99996, 0.999985, sunAmt);
+          col += daylight * sunColor * (disc * 4.0 + pow(sunAmt, 700.0) * 0.63 + pow(sunAmt, 36.0) * 0.24);
           gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
         }
       `,
     });
@@ -536,7 +552,11 @@ class CampusWalkthrough {
     if (hasNormal) {
       try {
         const normal = await this._loadGlb(GLB_NORMAL_URL, '襄阳四中校园主场景');
+        this._prepareNightLighting(normal);
+        detailSurfaces(normal, this.skyUniforms, this.renderer);
+        await lakeReflections(normal).catch(err => console.warn('Lake reflection unavailable', err));
         this.loadedModels.normal = normal;
+        this.campusClock.update(true);
         this._setMainModel(normal);
         this.teleportTo(0, true);
         this.statusBanner.classList.add('hidden');
@@ -570,14 +590,85 @@ class CampusWalkthrough {
     this.statusBanner.classList.remove('hidden');
   }
 
-  async applySeason(seasonKey, trySwapGlb = true) {
-    const p = SEASON_PRESETS[seasonKey] || SEASON_PRESETS.sunny;
-    this.currentSeason = seasonKey;
-
-    document.querySelectorAll('.season-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.season === seasonKey);
+  _prepareNightLighting(root) {
+    const gains = { lamp_warm: 2.5, corridor_led_warm: 1.6, warm_interior_lit: 32 };
+    root.traverse(obj => {
+      let m = obj.material;
+      if (!m?.emissive) return;
+      if (gains[m.name]) this.nightLights.set(m, { base: m.emissiveIntensity, gain: gains[m.name] });
+      const pillar = obj.parent?.name === 'Zhishan_Culture_Pillars';
+      const gate = obj.parent?.name === 'SouthGate_Main';
+      const plaza = ['Zhishan_Plaza_Stone', 'Zhishan_Plaza_Inlays'].includes(obj.name);
+      if (m.name === 'gate_gilt' || (pillar && m.name === 'gold_metal')) {
+        m = obj.material = m.clone();
+        m.emissive.setHex(0xffbc68);
+        this.nightLights.set(m, { base: 0, gain: pillar ? 2.5 : .78 });
+      } else if (pillar || gate || plaza) {
+        // Match the lamp rows in build_campus_arch.py without adding a light pass per post.
+        m = obj.material = m.clone();
+        m.onBeforeCompile = shader => {
+          shader.uniforms.night = this.night;
+          shader.vertexShader = 'varying vec3 vCampus;\n' + shader.vertexShader.replace(
+            '#include <project_vertex>', '#include <project_vertex>\nvCampus = (modelMatrix * vec4(transformed, 1.)).xyz;');
+          shader.fragmentShader = 'varying vec3 vCampus; uniform float night;\n' + shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+            if (night > 0.) {
+              vec2 local = mat2(.98994, -.14152, .14152, .98994) * (vec2(vCampus.x, -vCampus.z) - vec2(20.83, -106.08));
+              float row = clamp(floor((local.y - 29.) / 21. + .5), 0., 3.);
+              vec2 delta = vec2(abs(local.x) - 21.2, local.y - 29. - 21. * row);
+              float pool = .68 * exp(-dot(delta, delta) / 39.) * exp(-.18 * vCampus.y);
+              vec2 gate = vec2(abs(local.x) - 10., local.y + 51.);
+              float uplight = exp(-dot(gate,gate) / 54.) * (.22 + .58 * smoothstep(0., 9., vCampus.y));
+              totalEmissiveRadiance += night * diffuseColor.rgb * vec3(1., .57, .24) * (pool + uplight);
+            }`);
+        };
+      }
     });
+  }
 
+  _setDaylight({ x, y, z, elevation }) {
+    if (this.currentSeason === 'winter') return;
+    const sky = this.skyUniforms;
+    const i = Math.max(1, DAYLIGHT.findIndex(stop => elevation <= stop.height));
+    const a = DAYLIGHT[i-1], b = DAYLIGHT[i];
+    const t = THREE.MathUtils.smoothstep(elevation, a.height, b.height);
+    const mix = (u, v) => THREE.MathUtils.lerp(u, v, t);
+    const night = 1 - THREE.MathUtils.smoothstep(elevation, -6, 4);
+    const twilight = THREE.MathUtils.smoothstep(elevation, -9, -1) *
+      (1 - THREE.MathUtils.smoothstep(elevation, 2, 15));
+    const targets = [sky.topColor.value, sky.midColor.value, sky.bottomColor.value, sky.sunColor.value,
+      this.hemiLight.color, this.hemiLight.groundColor, this.scene.fog.color];
+    targets.forEach((color, j) => color.lerpColors(a.colors[j], b.colors[j], t));
+    sky.sunDir.value.set(x, y, z);
+    sky.daylight.value = THREE.MathUtils.smoothstep(elevation, -1, 1);
+    sky.twilight.value = twilight;
+    sky.drift.value = this.campusClock.minute / 3600;
+    // A cooler eastern dawn, deeper amber in the west.
+    if (x > 0) {
+      sky.sunColor.value.g += .13 * twilight;
+      sky.sunColor.value.b += .12 * twilight;
+      this.scene.fog.color.b += .16 * twilight;
+    }
+    this.sunLight.color.copy(sky.sunColor.value);
+    this.sunLight.intensity = mix(a.direct, b.direct);
+    this.hemiLight.intensity = mix(a.ambient, b.ambient);
+    this.fillLight.position.set(-x, .6, -z);
+    this.fillLight.intensity = .24 - .18 * night;
+    this.scene.environmentIntensity = mix(a.reflection, b.reflection);
+    this.scene.fog.density = .00142 + .0004 * twilight + .0006 * night;
+    this.renderer.toneMappingExposure = 1 + .10 * twilight;
+    this.night.value = night;
+    for (const [m, light] of this.nightLights) {
+      m.emissiveIntensity = light.base + night * light.gain;
+    }
+  }
+
+  _winterLight() {
+    const p = SEASON_PRESETS.winter;
+    this.skyUniforms.daylight.value = -1;
+    this.night.value = 0;
+    this.fillLight.position.set(-120, 75, -100);
+    for (const [m, light] of this.nightLights) m.emissiveIntensity = light.base;
     this.skyUniforms.topColor.value.setHex(p.skyTop);
     this.skyUniforms.midColor.value.setHex(p.skyMid);
     this.skyUniforms.bottomColor.value.setHex(p.skyBottom);
@@ -590,13 +681,22 @@ class CampusWalkthrough {
     this.hemiLight.color.setHex(p.hemiSky);
     this.hemiLight.groundColor.setHex(p.hemiGround);
     this.hemiLight.intensity = p.hemiIntensity;
-    this.fillLight.intensity = seasonKey === 'sunny' ? 0.24 : 0.45;
-    this.scene.environmentIntensity = seasonKey === 'sunny' ? 0.52 : 0.78;
+    this.fillLight.intensity = 0.45;
+    this.scene.environmentIntensity = 0.78;
 
     this.scene.fog.color.setHex(p.fogColor);
     this.scene.fog.density = p.fogDensity;
     this.renderer.toneMappingExposure = p.exposure;
-    this.snowPoints.visible = p.snow;
+  }
+
+  async applySeason(seasonKey, trySwapGlb = true) {
+    this.currentSeason = seasonKey;
+    const winter = seasonKey === 'winter';
+    this.campusClock.toggle.classList.toggle('active', !winter);
+    document.querySelector('[data-season="winter"]').classList.toggle('active', winter);
+    this.snowPoints.visible = winter;
+    if (winter) this._winterLight();
+    else this.campusClock.update(true);
 
     if (!trySwapGlb) return;
     if (seasonKey === 'winter') {
@@ -735,6 +835,7 @@ class CampusWalkthrough {
 
     // Keyboard controls
     window.addEventListener('keydown', (e) => {
+      if (e.target?.closest?.('#time-panel') && e.code === 'Space') return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -800,7 +901,8 @@ class CampusWalkthrough {
     });
 
     // HUD buttons
-    document.querySelectorAll('.season-btn').forEach((btn) => {
+    this.campusClock.toggle.onclick = () => this.applySeason('sunny');
+    document.querySelectorAll('[data-season]').forEach((btn) => {
       btn.addEventListener('click', () => this.applySeason(btn.dataset.season, true));
     });
     document.getElementById('btn-teleport-toggle').addEventListener('click', () => {
@@ -911,16 +1013,13 @@ class CampusWalkthrough {
 
     this.camera.position.set(this.playerPos.x, this.playerPos.y + EYE_HEIGHT + bobY, this.playerPos.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+  }
 
-    // Keep sky dome & shadow frustum centered around player for crisp shadows everywhere
+  _positionSun() {
     this.skyDome.position.copy(this.camera.position);
-    const preset = SEASON_PRESETS[this.currentSeason] || SEASON_PRESETS.sunny;
-    this.sunLight.target.position.set(this.playerPos.x, this.playerPos.y, this.playerPos.z);
-    this.sunLight.position.set(
-      this.playerPos.x + preset.sunPos[0] * 0.75,
-      this.playerPos.y + preset.sunPos[1] * 0.75,
-      this.playerPos.z + preset.sunPos[2] * 0.75
-    );
+    this.sunLight.target.position.copy(this.playerPos);
+    const distance = this.currentSeason === 'winter' ? Math.hypot(...SEASON_PRESETS.winter.sunPos) * .75 : 270;
+    this.sunLight.position.copy(this.playerPos).addScaledVector(this.skyUniforms.sunDir.value, distance);
   }
 
   _updateSnow(dt) {
@@ -954,7 +1053,9 @@ class CampusWalkthrough {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
 
+    this.campusClock.update();
     this._updateMovement(dt);
+    this._positionSun();
     this._updateSnow(dt);
 
     const trackState = this.musicApp.getState();

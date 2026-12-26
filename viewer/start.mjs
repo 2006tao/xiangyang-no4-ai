@@ -15,6 +15,7 @@ function asset(path) {
   if (/^\/export\/(campus_normal\.glb|teleport_points\.json)$/.test(path) ||
       /^\/audio\/[^/\\]+\.(json|mp3)$/.test(path)) return '..' + path;
   const three = './node_modules/three/';
+  if (path === '/viewer/vendor/addons/objects/Reflector.js') return three + 'examples/jsm/objects/Reflector.js';
   if (/^\/viewer\/vendor\/three\.(module|core)\.js$/.test(path))
     return three + 'build/' + path.split('/').pop();
   if (/^\/viewer\/vendor\/addons\/(loaders|utils)\/\w+\.js$/.test(path))

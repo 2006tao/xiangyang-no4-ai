@@ -4,11 +4,11 @@
 
 **[下载最新版 ZIP](https://github.com/Tao20060602/xiangyang-no4-ai/archive/refs/heads/main.zip)** · [桌面客户端下载](https://github.com/Tao20060602/xiangyang-no4-ai/releases/latest) · [操作按键](#操作按键)
 
-![从至善广场看立德楼、内庭院和东运动场，WebGL 实机画面](docs/images/campus-lide.jpg)
+![傍晚从至善广场向西看，WebGL 实机画面](docs/images/campus-sunset.jpg)
 
 ## 启动最新版
 
-适合电脑端 Chrome 或 Edge，需要支持 WebGL 2。主分支包含日常版校园模型和传送点，无需安装 Blender。
+推荐使用支持 WebGL 2 的桌面版 Chrome 或 Edge。实时漫游使用 Three.js。主分支包含日常版校园模型和传送点，无需安装 Blender。
 
 1. 安装 [Node.js LTS](https://nodejs.org/zh-cn/download)，解压上方 ZIP。
 2. 在包含 `README.md` 的文件夹打开终端，依次执行以下两条命令。首次安装依赖需要联网。
@@ -22,6 +22,8 @@
 
 **第一次来**可以按 `1` 看南门，按 `2` 到校徽岛，按 `3` 站在明德楼二楼外廊，按 `4` 进入高三（29）班。想看屋顶和连廊，按 `F` 进入飞行模式，再按住空格升高。
 
+**想看日出和晚霞？** 按 `Esc` 释放鼠标，点右上角「襄阳时间」。默认跟随北京时间，也可以拖动滑条、选择清晨、正午、傍晚或夜晚，或点「播放一天」用 60 秒看完一个昼夜。点「跟随北京时间」恢复实时光照。
+
 | 从学海看至美楼 | 体育馆与游泳馆 |
 | --- | --- |
 | ![至美楼临水立面与前后楼高差](docs/images/campus-zhimei.jpg) | ![体育馆南立面和游泳馆屋顶](docs/images/campus-arena.jpg) |
@@ -29,6 +31,8 @@
 | ![南门实机画面](docs/images/campus-gate.jpg) | ![明德楼实机画面](docs/images/campus-mingde.jpg) |
 | **校徽岛** | **至善广场** |
 | ![校徽石浮雕与弧形石阶](docs/images/campus-crest.jpg) | ![从南向北俯瞰至善广场](docs/images/campus-plaza.jpg) |
+| **立德楼与东运动场** | **学海倒影** |
+| ![从至善广场看立德楼、内庭院和东运动场](docs/images/campus-lide.jpg) | ![学海岸边的柳树和至美楼倒影](docs/images/campus-lake.jpg) |
 
 ## 操作按键
 
@@ -59,7 +63,7 @@
 
 ## 模型说明
 
-本项目根据襄阳四中环城南路新校区的平面图、[公开航拍](https://www.bilibili.com/video/BV17841137KZ/) 和实景资料制作。建筑尺寸与室内陈设包含估算，仅供虚拟漫游。日常版可切换晴日和日落，独立冬景模型未随 ZIP 提供。
+本项目根据襄阳四中环城南路新校区的平面图、[公开航拍](https://www.bilibili.com/video/BV17841137KZ/) 和实景资料制作。建筑尺寸与室内陈设包含估算，仅供虚拟漫游。太阳方向和日出日落时刻按新校区经纬度及当天日期用 [NOAA 近似公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) 计算。楼宇和树木会遮挡阳光，天色与夜间灯光为美术模拟。独立冬景模型未随 ZIP 提供。
 
 <details>
 <summary>开发者选读 · 重建日常模型</summary>

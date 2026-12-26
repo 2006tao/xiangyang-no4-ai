@@ -58,14 +58,28 @@
 
     <div class="hud-right">
       <div class="season-group" role="group" aria-label="气象与季节">
-        <button class="season-btn active" data-season="sunny" type="button">☀ 晴日校园</button>
-        <button class="season-btn" data-season="sunset" type="button">🌇 日落晚霞</button>
+        <button class="season-btn active" id="time-toggle" type="button" popovertarget="time-panel" title="调整襄阳时间">襄阳时间 <span id="campus-clock"></span> ▾</button>
         <button class="season-btn" data-season="winter" type="button">❄ 冬日初雪</button>
       </div>
-      <button id="btn-teleport-toggle" class="hud-btn" type="button" title="展开/收起传送点 [T]">传送 [T]</button>
-      <button id="btn-raise-phone" class="hud-btn primary" type="button" title="举起手机播放音乐 [M]">📱 举起手机 [M]</button>
+      <button id="btn-teleport-toggle" class="hud-btn" type="button" title="展开/收起传送点 [T]">传送<span> [T]</span></button>
+      <button id="btn-raise-phone" class="hud-btn primary" type="button" title="举起手机播放音乐 [M]">📱<span> 举起手机 [M]</span></button>
     </div>
   </header>
+
+  <section id="time-panel" popover aria-label="校园时间">
+    <div class="time-row"><strong id="time-value"></strong><span id="solar-hours"></span></div>
+    <input type="range" id="time-range" aria-label="北京时间" min="0" max="1439" step="1" />
+    <div class="time-row">
+      <button type="button" data-hour="morning">清晨</button>
+      <button type="button" data-hour="noon">正午</button>
+      <button type="button" data-hour="evening">傍晚</button>
+      <button type="button" data-hour="night">夜晚</button>
+    </div>
+    <div class="time-row">
+      <button id="time-live" type="button">跟随北京时间</button>
+      <button id="time-play" type="button">播放一天 · 60 秒</button>
+    </div>
+  </section>
 
   <!-- Quick Teleport Bar (Hotkeys 1-9) -->
   <nav id="teleport-bar" class="teleport-bar">
