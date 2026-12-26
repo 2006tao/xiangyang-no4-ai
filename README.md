@@ -24,6 +24,8 @@
 
 **想看日出和晚霞？** 按 `Esc` 释放鼠标，点右上角「襄阳时间」。默认跟随北京时间，也可以拖动滑条、选择清晨、正午、傍晚或夜晚，或点「播放一天」用 60 秒看完一个昼夜。点「跟随北京时间」恢复实时光照。
 
+**看学海夜景**可以按 `7` 到至美楼，按 `F` 飞到楼外，绕到临水一侧，找到湖心的柳树。切到夜晚，树池灯带和分区亮起的窗灯会映入水面。固定时间后水波仍会流动。
+
 | 从学海看至美楼 | 体育馆与游泳馆 |
 | --- | --- |
 | ![至美楼临水立面与前后楼高差](docs/images/campus-zhimei.jpg) | ![体育馆南立面和游泳馆屋顶](docs/images/campus-arena.jpg) |
@@ -33,6 +35,8 @@
 | ![校徽石浮雕与弧形石阶](docs/images/campus-crest.jpg) | ![从南向北俯瞰至善广场](docs/images/campus-plaza.jpg) |
 | **立德楼与东运动场** | **学海倒影** |
 | ![从至善广场看立德楼、内庭院和东运动场](docs/images/campus-lide.jpg) | ![学海岸边的柳树和至美楼倒影](docs/images/campus-lake.jpg) |
+| **广场林荫道** | **学海夜色** |
+| ![林荫道的阔叶树与银杏](docs/images/campus-canopy.jpg) | ![学海树岛和至美楼窗灯](docs/images/campus-night.jpg) |
 
 ## 操作按键
 
@@ -64,6 +68,8 @@
 ## 模型说明
 
 本项目根据襄阳四中环城南路新校区的平面图、[公开航拍](https://www.bilibili.com/video/BV17841137KZ/) 和实景资料制作。建筑尺寸与室内陈设包含估算，仅供虚拟漫游。太阳方向和日出日落时刻按新校区经纬度及当天日期用 [NOAA 近似公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) 计算。楼宇和树木会遮挡阳光，天色与夜间灯光为美术模拟。独立冬景模型未随 ZIP 提供。
+
+阔叶和柳叶贴图使用 [Poly Haven · Tree Small 02](https://polyhaven.com/a/tree_small_02) 的叶面颜色样本（[CC0](https://polyhaven.com/license)）。枝叶、树皮、石材、窗灯和水面细节由 `viewer/` 加载，单独打开 GLB 只能看到基础材质。
 
 <details>
 <summary>开发者选读 · 重建日常模型</summary>

@@ -1,4 +1,5 @@
-import { detailSurfaces, grainTexture, lakeReflections } from './surfaces.js';
+import { detailSurfaces, grainTexture } from './surfaces.js';
+import { lakeReflections } from './water.js';
 import { CampusClock } from './campus-clock.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -553,8 +554,8 @@ class CampusWalkthrough {
       try {
         const normal = await this._loadGlb(GLB_NORMAL_URL, '襄阳四中校园主场景');
         this._prepareNightLighting(normal);
-        detailSurfaces(normal, this.skyUniforms, this.renderer);
-        await lakeReflections(normal).catch(err => console.warn('Lake reflection unavailable', err));
+        await detailSurfaces(normal, this.skyUniforms, this.renderer, this.night);
+        await lakeReflections(normal, this.night).catch(err => console.warn('Lake reflection unavailable', err));
         this.loadedModels.normal = normal;
         this.campusClock.update(true);
         this._setMainModel(normal);
@@ -599,10 +600,10 @@ class CampusWalkthrough {
       const pillar = obj.parent?.name === 'Zhishan_Culture_Pillars';
       const gate = obj.parent?.name === 'SouthGate_Main';
       const plaza = ['Zhishan_Plaza_Stone', 'Zhishan_Plaza_Inlays'].includes(obj.name);
-      if (m.name === 'gate_gilt' || (pillar && m.name === 'gold_metal')) {
+      if (m.name === 'lakeside_led_gold' || m.name === 'gate_gilt' || (pillar && m.name === 'gold_metal')) {
         m = obj.material = m.clone();
         m.emissive.setHex(0xffbc68);
-        this.nightLights.set(m, { base: 0, gain: pillar ? 2.5 : .78 });
+        this.nightLights.set(m, { base: 0, gain: pillar ? 2.5 : m.name === 'lakeside_led_gold' ? 3.1 : .78 });
       } else if (pillar || gate || plaza) {
         // Match the lamp rows in build_campus_arch.py without adding a light pass per post.
         m = obj.material = m.clone();

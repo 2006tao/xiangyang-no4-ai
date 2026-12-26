@@ -6,12 +6,12 @@ import { extname } from 'node:path';
 const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
   '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.json': 'application/json',
-  '.mp3': 'audio/mpeg',
+  '.webp': 'image/webp', '.mp3': 'audio/mpeg',
 };
 
 function asset(path) {
   if (path === '/viewer/') return './index.html';
-  if (/^\/viewer\/[\w.-]+\.(html|js|css)$/.test(path)) return './' + path.slice(8);
+  if (/^\/viewer\/[\w.-]+\.(html|js|css|webp)$/.test(path)) return './' + path.slice(8);
   if (/^\/export\/(campus_normal\.glb|teleport_points\.json)$/.test(path) ||
       /^\/audio\/[^/\\]+\.(json|mp3)$/.test(path)) return '..' + path;
   const three = './node_modules/three/';
