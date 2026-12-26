@@ -140,7 +140,7 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     s_arch = build_campus_arch(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Campus_Arch: {s_arch}", flush=True)
 
-    s_grounds = build_campus_grounds(osm_data, mats)
+    s_grounds = build_campus_grounds(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Campus_Grounds: {s_grounds}", flush=True)
 
     # Build bespoke landmark canteens & enterable interiors AFTER Campus_Arch so portals carve cleanly!

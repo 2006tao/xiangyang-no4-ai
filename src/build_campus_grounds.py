@@ -447,7 +447,7 @@ def _build_lakes(osm_data, mats, col):
     return lake_count
 
 
-def _build_pergolas_and_bridges(osm_data, mats, col):
+def _build_pergolas_and_bridges(osm_data, mats, col, *, daytime=False):
     """Builds photo-exact 劝学长廊, 彩虹桥 arched footbridge & 梦想乐章 pergola."""
     roads = {r["id"]: r for r in osm_data.get("campusRoads", [])}
 
@@ -523,21 +523,51 @@ def _build_pergolas_and_bridges(osm_data, mats, col):
                 add_box(bm_q, bx, by, 0.78, 1.76, 0.48, 0.06, mat_idx=1, rot_z=ang)
                 add_box(bm_q, bx, by, 0.56, 0.12, 0.40, 0.40, mat_idx=0, rot_z=ang)
 
-        # Foreground 学海 South Lakeside Granite Viewing Terrace & Low Cantilevered Stone Bench Railing (step_39_shot_1!)
-        add_box(bm_q, 23.0, 52.0, 0.24, 15.0, 7.0, 0.36, mat_idx=6, rot_z=0.14)
-        # Low dark-grey granite bench railing along north & east edges overlooking 学海 water
-        add_box(bm_q, 22.5, 55.3, 0.72, 14.8, 0.46, 0.14, mat_idx=7, rot_z=0.14)
-        add_box(bm_q, 30.2, 52.8, 0.72, 0.46, 6.8, 0.14, mat_idx=7, rot_z=0.14)
-        for px in (-6.0, -2.0, 2.0, 6.0):
-            add_box(bm_q, 22.5 + px, 55.3 + px * 0.14, 0.48, 0.26, 0.34, 0.42, mat_idx=7, rot_z=0.14)
-        # Dusk warm golden edge strip beneath viewing terrace overhang (step_81_shot_1!)
-        add_box(bm_q, 22.5, 55.55, 0.34, 14.6, 0.07, 0.06, mat_idx=5, rot_z=0.14)
+        if not daytime:
+            # Foreground 学海 South Lakeside Granite Viewing Terrace & Low Cantilevered Stone Bench Railing (step_39_shot_1!)
+            add_box(bm_q, 23.0, 52.0, 0.24, 15.0, 7.0, 0.36, mat_idx=6, rot_z=0.14)
+            # Low dark-grey granite bench railing along north & east edges overlooking 学海 water
+            add_box(bm_q, 22.5, 55.3, 0.72, 14.8, 0.46, 0.14, mat_idx=7, rot_z=0.14)
+            add_box(bm_q, 30.2, 52.8, 0.72, 0.46, 6.8, 0.14, mat_idx=7, rot_z=0.14)
+            for px in (-6.0, -2.0, 2.0, 6.0):
+                add_box(bm_q, 22.5 + px, 55.3 + px * 0.14, 0.48, 0.26, 0.34, 0.42, mat_idx=7, rot_z=0.14)
+            # Dusk warm golden edge strip beneath viewing terrace overhang (step_81_shot_1!)
+            add_box(bm_q, 22.5, 55.55, 0.34, 14.6, 0.07, 0.06, mat_idx=5, rot_z=0.14)
 
         finish_bmesh_object(bm_q, "Quanxue_Corridor_Structure", [
             mats["dark_metal"], mats["wood_slat"], mats["sign_pergola_wood_inscribed"],
             mats["arch_glass"], mats["corridor_led_warm"], mats["lakeside_led_gold"],
             mats["granite_grey"], mats["paver_dark"],
         ], col)
+
+        if daytime:
+            # Douyin 7102683617737887013 00:28 & 7535431630330006793 00:17:
+            # Stepped light-grey waterfront plaza & cascading floating white-coped stone planter islands in 学海.
+            bm_t = bmesh.new()
+            # 0=paver_plaza, 1=white_marble, 2=granite_grey, 3=hedge_olive, 4=hedge_purple
+            ang_t = 0.14
+            # Main light-grey waterfront plaza deck (seats existing lakeside benches cleanly at z=0.42)
+            add_box(bm_t, 22.0, 49.5, 0.24, 14.6, 5.6, 0.36, mat_idx=0, rot_z=ang_t)
+            add_box(bm_t, 22.0, 49.5, 0.435, 14.9, 5.9, 0.04, mat_idx=1, rot_z=ang_t)
+            # Stepped waterside stone promenade along Zhimei east shore
+            add_box(bm_t, 19.6, 59.5, 0.22, 3.4, 11.2, 0.32, mat_idx=0, rot_z=ang_t)
+            add_box(bm_t, 19.6, 59.5, 0.395, 3.6, 11.4, 0.04, mat_idx=1, rot_z=ang_t)
+            # Five interlocking stepped geometric stone planter islands projecting into Xuehai
+            islands = [
+                (20.6, 53.5, 5.2, 3.2, 0.38, 3),
+                (26.2, 54.3, 5.6, 3.6, 0.36, 4),
+                (31.4, 52.1, 4.8, 3.4, 0.34, 3),
+                (24.0, 57.5, 4.4, 2.6, 0.30, 3),
+                (29.8, 56.7, 4.2, 2.6, 0.28, 4),
+            ]
+            for ix, iy, iw, idp, iz, hmat in islands:
+                add_box(bm_t, ix, iy, iz * 0.5, iw, idp, iz, mat_idx=2, rot_z=ang_t)
+                add_box(bm_t, ix, iy, iz + 0.025, iw + 0.24, idp + 0.24, 0.05, mat_idx=1, rot_z=ang_t)
+                add_box(bm_t, ix, iy, iz + 0.26, iw - 1.1, idp - 0.9, 0.44, mat_idx=hmat, rot_z=ang_t)
+            finish_bmesh_object(bm_t, "Xuehai_Waterfront_Terraces", [
+                mats["paver_plaza"], mats["white_marble"], mats["granite_grey"],
+                mats["hedge_olive"], mats["hedge_purple"],
+            ], col)
 
     # 2. 彩虹桥 (id=823115614): arched timber-and-steel footbridge rising to z=1.65m
     if 823115614 in roads:
@@ -600,13 +630,19 @@ def _build_pergolas_and_bridges(osm_data, mats, col):
         finish_bmesh_object(bm_m, "Mengxiang_Pergola_823115619", [mats["dark_metal"], mats["wood_slat"]], col)
 
 
-def _build_sports(osm_data, mats, col):
+def _build_sports(osm_data, mats, col, *, daytime=False):
     """Builds 东西 400m stadiums (tracks, lane lines, soccer fields, 3D goals, 18m towers) & 31 courts."""
     bm_lines = bmesh.new()
     bm_goals = bmesh.new()
     bm_towers = bmesh.new()
+    bm_courts = bmesh.new()
+    if daytime:
+        # Four Douyin aerials confirm terracotta-red court aprons + forest-green play areas + teal hoops.
+        m_apron_red = _car_simple_mat("court_apron_red", (0.52, 0.13, 0.11), rough=0.82)
+        m_play_grn = _car_simple_mat("court_play_green", (0.12, 0.34, 0.19), rough=0.80)
+        m_hoop_teal = _car_simple_mat("hoop_stanchion_teal", (0.07, 0.44, 0.36), rough=0.40, metal=0.25)
     # tower mats: 0=dark_metal, 1=lamp_warm
-    # goal/stanchion mats: 0=steel_brushed, 1=dark_metal, 2=arch_glass, 3=terracotta_red
+    # goal/stanchion mats: 0=steel_brushed, 1=dark_metal, 2=arch_glass, 3=terracotta_red[, 4=hoop_stanchion_teal]
 
     # 1. Track multipolygons (15030685 West, 15034905 East)
     for rel in osm_data.get("campusRelations", []):
@@ -757,28 +793,94 @@ def _build_sports(osm_data, mats, col):
                     for pod in (-1.2, 0.0, 1.2):
                         add_box(bm_towers, tx + vx * pod, ty + vy * pod, 18.35, 0.38, 0.52, 0.32, mat_idx=1, rot_z=ang)
         else:
-            court_mat = mats["track_red"] if sport in ("badminton", "beachvolleyball") else mats["court_blue"]
-            create_ground_polygon(f"Court_{p['id']}", pts, 0.10, court_mat, col)
-            for i in range(len(pts)):
-                p1, p2 = pts[i], pts[(i + 1) % len(pts)]
-                dx, dy = p2[0] - p1[0], p2[1] - p1[1]
-                elen = math.hypot(dx, dy)
-                if elen > 0.2:
-                    add_box(bm_lines, (p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5, 0.112, elen, 0.06, 0.014, mat_idx=0, rot_z=math.atan2(dy, dx))
-            if sport == "basketball":
-                # 1:1 3D basketball stanchions at both ends (3.05m rim, clear arch_glass backboard)
-                ext = max(abs((pt[0] - cx) * ux + (pt[1] - cy) * uy) for pt in pts)
-                for sgn in (-1.0, 1.0):
-                    px, py = cx + ux * sgn * (ext + 0.6), cy + uy * sgn * (ext + 0.6)
-                    bx, by = cx + ux * sgn * (ext - 1.1), cy + uy * sgn * (ext - 1.1)
-                    _add_cyl(bm_goals, (px, py, 0.10), (px, py, 3.45), 0.085, segs=8, mat_idx=1)
-                    _add_cyl(bm_goals, (px, py, 3.42), (bx, by, 3.42), 0.075, segs=8, mat_idx=1)
-                    add_box(bm_goals, bx, by, 3.42, 0.05, 1.80, 1.05, mat_idx=2, rot_z=ang)
-                    rx, ry = bx - ux * sgn * 0.35, by - uy * sgn * 0.35
-                    add_box(bm_goals, rx, ry, 3.05, 0.45, 0.45, 0.04, mat_idx=3, rot_z=ang)
+            if daytime and sport in ("basketball", "tennis", "volleyball"):
+                create_ground_polygon(f"Court_{p['id']}", pts, 0.100, m_apron_red, col)
+                us = [(pt[0] - cx) * ux + (pt[1] - cy) * uy for pt in pts]
+                vs = [(pt[0] - cx) * vx + (pt[1] - cy) * vy for pt in pts]
+                cu, cv = 0.5 * (min(us) + max(us)), 0.5 * (min(vs) + max(vs))
+                rcx, rcy = cx + ux * cu + vx * cv, cy + uy * cu + vy * cv
+                span_l, span_w = max(us) - min(us), max(vs) - min(vs)
+                c_ux, c_uy, c_vx, c_vy, c_ang = ux, uy, vx, vy, ang
+                if span_w > span_l:
+                    span_l, span_w = span_w, span_l
+                    c_ux, c_uy, c_vx, c_vy, c_ang = vx, vy, -ux, -uy, ang + math.pi * 0.5
+                if sport == "basketball":
+                    in_l = min(span_l - 2.4, 24.4) if span_l >= 22.0 else max(0.0, span_l - 2.0)
+                    in_w = min(span_w - 2.0, 13.0) if span_w >= 11.0 else max(0.0, span_w - 1.6)
+                elif sport == "tennis":
+                    in_l = min(span_l - 5.2, 23.8)
+                    in_w = min(span_w - 4.0, 11.0)
+                else:
+                    in_l = min(span_l - 2.8, 18.0)
+                    in_w = min(span_w - 2.2, 9.0)
+                if in_l > 5.0 and in_w > 3.5:
+                    add_box(bm_courts, rcx, rcy, 0.105, in_l, in_w, 0.008, mat_idx=0, rot_z=c_ang)
+                    for sx in (-in_l * 0.5, 0.0, in_l * 0.5):
+                        add_box(bm_lines, rcx + c_ux * sx, rcy + c_uy * sx, 0.116, 0.07, in_w, 0.010, mat_idx=0, rot_z=c_ang)
+                    for sy in (-in_w * 0.5, in_w * 0.5):
+                        add_box(bm_lines, rcx + c_vx * sy, rcy + c_vy * sy, 0.116, in_l, 0.07, 0.010, mat_idx=0, rot_z=c_ang)
+                    if sport == "basketball" and in_l >= 13.5 and in_w >= 8.0:
+                        _add_cyl(bm_courts, (rcx, rcy, 0.105), (rcx, rcy, 0.111), min(1.65, in_w * 0.14), segs=16, mat_idx=1)
+                        key_l, key_w = min(4.8, in_l * 0.21), min(4.4, in_w * 0.34)
+                        for sgn in (-1.0, 1.0):
+                            kx = rcx + c_ux * sgn * (in_l * 0.5 - key_l * 0.5)
+                            ky = rcy + c_uy * sgn * (in_l * 0.5 - key_l * 0.5)
+                            add_box(bm_courts, kx, ky, 0.109, key_l, key_w, 0.006, mat_idx=1, rot_z=c_ang)
+                            add_box(bm_lines, rcx + c_ux * sgn * (in_l * 0.5 - key_l),
+                                    rcy + c_uy * sgn * (in_l * 0.5 - key_l), 0.116, 0.06, key_w, 0.010, mat_idx=0, rot_z=c_ang)
+                            for sy in (-key_w * 0.5, key_w * 0.5):
+                                add_box(bm_lines, kx + c_vx * sy, ky + c_vy * sy, 0.116, key_l, 0.06, 0.010, mat_idx=0, rot_z=c_ang)
+                            px, py = rcx + c_ux * sgn * (in_l * 0.5 + 0.95), rcy + c_uy * sgn * (in_l * 0.5 + 0.95)
+                            bx, by = rcx + c_ux * sgn * (in_l * 0.5 - 0.55), rcy + c_uy * sgn * (in_l * 0.5 - 0.55)
+                            add_box(bm_goals, px, py, 0.42, 0.80, 0.60, 0.64, mat_idx=4, rot_z=c_ang)
+                            _add_cyl(bm_goals, (px, py, 0.72), (px, py, 3.45), 0.085, segs=8, mat_idx=4)
+                            _add_cyl(bm_goals, (px, py, 3.42), (bx, by, 3.42), 0.075, segs=8, mat_idx=4)
+                            add_box(bm_goals, bx, by, 3.42, 0.05, 1.80, 1.05, mat_idx=2, rot_z=c_ang)
+                            add_box(bm_goals, bx - c_ux * sgn * 0.35, by - c_uy * sgn * 0.35, 3.05, 0.45, 0.45, 0.04, mat_idx=3, rot_z=c_ang)
+                    elif sport == "tennis" and in_w >= 7.5:
+                        for sy in (-in_w * 0.38, in_w * 0.38):
+                            add_box(bm_lines, rcx + c_vx * sy, rcy + c_vy * sy, 0.116, in_l, 0.06, 0.010, mat_idx=0, rot_z=c_ang)
+                        for sx in (-in_l * 0.27, in_l * 0.27):
+                            add_box(bm_lines, rcx + c_ux * sx, rcy + c_uy * sx, 0.116, 0.06, in_w * 0.76, 0.010, mat_idx=0, rot_z=c_ang)
+                        add_box(bm_lines, rcx, rcy, 0.116, in_l * 0.54, 0.06, 0.010, mat_idx=0, rot_z=c_ang)
+                        for sy in (-in_w * 0.54, in_w * 0.54):
+                            _add_cyl(bm_goals, (rcx + c_vx * sy, rcy + c_vy * sy, 0.10),
+                                     (rcx + c_vx * sy, rcy + c_vy * sy, 1.07), 0.045, segs=6, mat_idx=1)
+                        add_box(bm_goals, rcx, rcy, 0.62, 0.04, in_w * 1.08, 0.88, mat_idx=1, rot_z=c_ang)
+                        add_box(bm_lines, rcx, rcy, 1.04, 0.05, in_w * 1.08, 0.06, mat_idx=0, rot_z=c_ang)
+                    elif sport == "volleyball" and in_l >= 12.0:
+                        for sx in (-in_l * 0.17, in_l * 0.17):
+                            add_box(bm_lines, rcx + c_ux * sx, rcy + c_uy * sx, 0.116, 0.06, in_w, 0.010, mat_idx=0, rot_z=c_ang)
+            else:
+                court_mat = mats["track_red"] if sport in ("badminton", "beachvolleyball") else mats["court_blue"]
+                create_ground_polygon(f"Court_{p['id']}", pts, 0.10, court_mat, col)
+                for i in range(len(pts)):
+                    p1, p2 = pts[i], pts[(i + 1) % len(pts)]
+                    dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+                    elen = math.hypot(dx, dy)
+                    if elen > 0.2:
+                        add_box(bm_lines, (p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5, 0.112, elen, 0.06, 0.014, mat_idx=0, rot_z=math.atan2(dy, dx))
+                if sport == "basketball":
+                    # 1:1 3D basketball stanchions at both ends (3.05m rim, clear arch_glass backboard)
+                    ext = max(abs((pt[0] - cx) * ux + (pt[1] - cy) * uy) for pt in pts)
+                    for sgn in (-1.0, 1.0):
+                        px, py = cx + ux * sgn * (ext + 0.6), cy + uy * sgn * (ext + 0.6)
+                        bx, by = cx + ux * sgn * (ext - 1.1), cy + uy * sgn * (ext - 1.1)
+                        _add_cyl(bm_goals, (px, py, 0.10), (px, py, 3.45), 0.085, segs=8, mat_idx=1)
+                        _add_cyl(bm_goals, (px, py, 3.42), (bx, by, 3.42), 0.075, segs=8, mat_idx=1)
+                        add_box(bm_goals, bx, by, 3.42, 0.05, 1.80, 1.05, mat_idx=2, rot_z=ang)
+                        rx, ry = bx - ux * sgn * 0.35, by - uy * sgn * 0.35
+                        add_box(bm_goals, rx, ry, 3.05, 0.45, 0.45, 0.04, mat_idx=3, rot_z=ang)
 
+    if daytime and len(bm_courts.verts) > 0:
+        finish_bmesh_object(bm_courts, "Sports_Court_Surfaces", [m_play_grn, m_apron_red], col)
+    else:
+        bm_courts.free()
     finish_bmesh_object(bm_lines, "Sports_Court_Markings", [mats["road_white"]], col)
-    finish_bmesh_object(bm_goals, "Sports_Goals_Stanchions", [mats["steel_brushed"], mats["dark_metal"], mats["arch_glass"], mats["terracotta_red"]], col)
+    goal_mats = [mats["steel_brushed"], mats["dark_metal"], mats["arch_glass"], mats["terracotta_red"]]
+    if daytime:
+        goal_mats.append(m_hoop_teal)
+    finish_bmesh_object(bm_goals, "Sports_Goals_Stanchions", goal_mats, col)
     finish_bmesh_object(bm_towers, "Stadium_Floodlight_Towers", [mats["dark_metal"], mats["lamp_warm"]], col)
     return pitch_count
 
@@ -1482,12 +1584,12 @@ def _build_roads_and_props(osm_data, mats, col):
     return {"roads": road_count, "streetlamps": len(lamp_pts)}
 
 
-def build_campus_grounds(osm_data, mats):
+def build_campus_grounds(osm_data, mats, *, daytime=False):
     """Builds 学海 lake, 劝学长廊, 彩虹桥, 梦想乐章, 400m stadiums, 31 courts, crest island details, roads, cars & props."""
     col = get_collection("Campus_Grounds")
     lakes = _build_lakes(osm_data, mats, col)
-    _build_pergolas_and_bridges(osm_data, mats, col)
-    pitches = _build_sports(osm_data, mats, col)
+    _build_pergolas_and_bridges(osm_data, mats, col, daytime=daytime)
+    pitches = _build_sports(osm_data, mats, col, daytime=daytime)
     _build_crest_island_details(mats, col)
     road_stats = _build_roads_and_props(osm_data, mats, col)
     parked_cars = _build_parked_cars(mats, col)

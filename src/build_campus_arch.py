@@ -524,11 +524,12 @@ def _build_south_gate(gate_b, mats, col, *, daytime):
             _lbox(bm, cx, cy, ang, jamb_out, fy, 4.10, 0.56, 0.14, 8.20, 1)
             _lbox(bm, cx, cy, ang, bx, fy, 7.96, 8.20, 0.14, 0.52, 1)
         if daytime:
-            # Rectangular return under the projecting lintel.
+            # Rectangular fired-clay return framing BOTH outer & inner piers of side portals (7114457821168536845 00:06).
             for face in (-1, 1):
-                _zbox(bm, cx, cy, ang, side*21.14, face*1.66, 0.16, 8.2, 0.82, 0.16, 10)
-                _lbox(bm, cx, cy, ang, side*21.14, face*3.44, 8.17, 0.82, 3.66, 0.10, 10)
-                _lbox(bm, cx, cy, ang, side*16.25, face*5.22, 8.60, 10.60, 0.10, 0.80, 10)
+                for rx_p in (side * 21.14, side * 12.14):
+                    _zbox(bm, cx, cy, ang, rx_p, face*1.66, 0.16, 8.2, 0.82, 0.16, 10)
+                    _lbox(bm, cx, cy, ang, rx_p, face*3.44, 8.17, 0.82, 3.66, 0.10, 10)
+                _lbox(bm, cx, cy, ang, side*16.64, face*5.22, 8.60, 9.82, 0.10, 0.80, 10)
                 # Advance the wings, leaving the inscription in the shallower centre bay.
                 _lbox(bm, cx, cy, ang, side*20.45, face*4.96, 9.45, 18.90, 0.47, 2.50, 0)
             # Staggered shadow holes on both faces of the recessed clay transom.
@@ -1018,34 +1019,39 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, *, daytime):
     _cyl(bm, cx, cy, 5.10, 2.85, 2.85, 7.90, 32, 4)
     # Clean hollow curved glass curtain wall (r=10.52..10.60, z=1.10..8.95)
     _add_flat_ring(bm, cx, cy, 10.52, 10.60, 1.10, 8.95, 64, 1)
-    # Mid-level granite spandrel drum band + horizontal dark transom rings
-    _add_flat_ring(bm, cx, cy, 10.45, 11.15, 4.65, 5.25, 64, 0)
+    # Mid-level transom rings (omit heavy mid granite band in daytime for sleek full-height glass per 7114457821168536845 00:01)
+    if not daytime:
+        _add_flat_ring(bm, cx, cy, 10.45, 11.15, 4.65, 5.25, 64, 0)
+    else:
+        _add_flat_ring(bm, cx, cy, 10.52, 10.82, 4.85, 5.02, 64, 2)
     _add_flat_ring(bm, cx, cy, 10.55, 10.84, 3.05, 3.16, 64, 2)
     _add_flat_ring(bm, cx, cy, 10.55, 10.84, 7.10, 7.21, 64, 2)
     # Crisp vertical dark_metal curtain-wall mullions
     for i in range(36):
         a = 2.0 * math.pi * i / 36.0
         add_box(bm, cx + math.cos(a) * 10.68, cy + math.sin(a) * 10.68, 5.02, 0.24, 0.16, 7.86, 2, a)
-    # Sleek granite_grey circular drum parapet (z=8.90..9.95m) + dark metal coping cap
-    _add_flat_ring(bm, cx, cy, 10.40, 11.30, 8.90, 9.95, 64, 0)
-    _add_flat_ring(bm, cx, cy, 10.35, 11.36, 9.95, 10.08, 64, 2)
-    # Flat recessed sky-blue waterproof deck + arch_glass skylight plane + 5x6 orthogonal steel_brushed grid (NO radial spokes!)
+    # Sleek circular drum parapet (light cream/white coping in daytime per 7154387259112934686 00:05)
+    _add_flat_ring(bm, cx, cy, 10.40, 11.25 if daytime else 11.30, 8.90, 9.95, 64, 6 if daytime else 0)
+    _add_flat_ring(bm, cx, cy, 10.35, 11.34 if daytime else 11.36, 9.95, 10.08, 64, 7 if daytime else 2)
+    # Flat recessed sky-blue waterproof deck + crisp orthogonal skylight grid
     _cyl(bm, cx, cy, 9.12, 10.42, 10.42, 0.18, 64, 3)
-    _cyl(bm, cx, cy, 9.25, 10.36, 10.36, 0.04, 64, 1)
+    if not daytime:
+        _cyl(bm, cx, cy, 9.25, 10.36, 10.36, 0.04, 64, 1)
     r_clip = 10.36
+    grid_mat = 7 if daytime else 5
     for ly in (-6.8, -3.4, 0.0, 3.4, 6.8):
         chord = 2.0 * math.sqrt(max(0.0, r_clip * r_clip - ly * ly)) - 0.06
         if chord > 0.4:
-            _lbox(bm, cx, cy, rot_a, 0.0, ly, 9.32, chord, 0.20, 0.14, 5)
+            _lbox(bm, cx, cy, rot_a, 0.0, ly, 9.28 if daytime else 9.32, chord, 0.22, 0.14, grid_mat)
     for lx in (-7.5, -4.5, -1.5, 1.5, 4.5, 7.5):
         chord = 2.0 * math.sqrt(max(0.0, r_clip * r_clip - lx * lx)) - 0.06
         if chord > 0.4:
-            _lbox(bm, cx, cy, rot_a, lx, 0.0, 9.32, 0.20, chord, 0.14, 5)
-    finish_bmesh_object(
-        bm, "Zhishan_Circular_Rotunda",
-        [mats["granite_grey"], mats["arch_glass"], mats["dark_metal"],
-         mats["roof_blue_waterproof"], mats["dark_interior"], mats["steel_brushed"]], col
-    )
+            _lbox(bm, cx, cy, rot_a, lx, 0.0, 9.28 if daytime else 9.32, 0.22, chord, 0.14, grid_mat)
+    rot_mats = [mats["granite_grey"], mats["arch_glass"], mats["dark_metal"],
+                mats["roof_blue_waterproof"], mats["dark_interior"], mats["steel_brushed"]]
+    if daytime:
+        rot_mats.extend([mats["stucco_cream"], mats["white_marble"]])
+    finish_bmesh_object(bm, "Zhishan_Circular_Rotunda", rot_mats, col)
 
     # Photo-exact sculptural outward-leaning trapezoidal Gymnasium (`体育馆 T1`) + Natatorium (`游泳馆`) + Walkable Basketball Arena!
     gym_info = None
@@ -1120,28 +1126,45 @@ def _build_zhimei_shell(mats, col, cx, cy, ang):
                 box(x0-.24, x0+1.1, y0, y1, z-.16, z+.34, stone)
         for y, sign in (() if link else ((y0, 1), (y1, -1))):
             if front and y == y0:
-                for x in (-18, 10.7):
-                    box(x, x+7.3, 0, .48, .19, 8.58, base)
+                # Advance grey granite piers to y=-0.74 so they fully enclose Zhimei_Atrium_Arch white cheeks (|x|>=11.55).
+                for x0_c, x1_c in ((-18.0, -11.55), (11.55, 18.0)):
+                    box(x0_c, x1_c, -0.74, .48, .19, 8.58, base)
                 continue
             wall = y + sign*.45
+            if not front and y == y0:
+                # North wing south plaza-facing facade: crisp cream gridded square-bay colonnade on 3F..5F (7154387259112934686 00:05).
+                box(x0+.2, -2.47, wall-.24, wall+.24, .19, top, pane)
+                for z_i in range(round(top/3.8)):
+                    low = z_i*3.8
+                    sp_h = 1.02 if z_i < 2 else 1.24
+                    box(x0+.2, -2.47, wall-.46, wall+.46, low-.05, low+sp_h, base if not z_i else stone)
+                    if z_i >= 2:
+                        box(x0+.2, -2.47, wall-.46, wall+.46, low+3.46, low+3.84, stone)
+                    n_b = round((-2.47 - x0)/2.7)
+                    for k in range(1, n_b):
+                        xb = x0 + k*(-2.47 - x0)/n_b
+                        w = .42 if z_i >= 2 else (.24 if k % 2 == 0 else .05)
+                        box(xb-w, xb+w, wall-.42, wall+.42, low+sp_h, low+3.8, stone if w>.1 else frame)
+                continue
             bays = round((x1-x0)/2)
             for z in range(round(top/3.8)):
                 low = z*3.8
-                box(x0+.2, x1-2.5, wall-.24, wall+.24, low+.19, low+3.8, pane)
-                box(x0+.2, x1-2.5, wall-.44, wall+.44, low-.05, low+1.02, base if not z else stone)
+                box(x0+2.0, x1-2.5, wall-.24, wall+.24, low+.19, low+3.8, pane)
+                box(x0+2.0, x1-2.5, wall-.44, wall+.44, low-.05, low+1.02, base if not z else stone)
                 for k in range(1, bays):
                     x = x0 + k*(x1-x0)/bays
-                    if x >= x1 - 2.5:
+                    if x <= x0 + 2.0 or x >= x1 - 2.5:
                         continue
                     w = .21 if k % 4 == 0 else .045
                     box(x-w, x+w, wall-.35, wall+.35, low+1.02, low+3.8, stone if w>.1 else frame)
-        # West elevation of wings and link (link east lakeside elevation built cleanly below).
-        x = x0 + .36
-        box(x-.15, x+.15, y0, y1, .19, top, pane)
-        for k in range(int(top // 3.8)):
-            box(x-.32, x+.32, y0, y1, k*3.8, k*3.8+1.0, stone)
-        for y in range(y0+2, int(y1), 2):
-            box(x-.27, x+.27, y, y+.13, .2, top, frame)
+        # Recessed west wall of link only (front & north west facades are sculpted below per 7154387259112934686 00:08).
+        if link:
+            x = x0 + .36
+            box(x-.15, x+.15, y0, y1, .19, top, pane)
+            for k in range(int(top // 3.8)):
+                box(x-.32, x+.32, y0, y1, k*3.8, k*3.8+1.0, stone)
+            for y in range(y0+2, int(y1), 2):
+                box(x-.27, x+.27, y, y+.13, .2, top, frame)
 
     # Lakeside elevation helper: fills intervals BETWEEN openings with crisp reveals,
     # recessed dark perimeter frames, bottom sill flashing, and vertical mullions.
@@ -1256,6 +1279,68 @@ def _build_zhimei_shell(mats, col, cx, cy, ang):
         hw = 0.055 if i % 2 == 0 else 0.025
         dx = 0.14 if i % 2 == 0 else 0.08
         box(17.52, 17.52 + dx, y_m - hw, y_m + hw, 12.48, 18.10, frame)
+
+    # 7. West Elevation (Douyin 7154387259112934686 00:08 — front wing mirrors lakeside, north wing has 3 tall slits).
+    def row_w(start, end, bottom, top, openings, material=stone, recess=.42,
+              framed=True, wall_x=-18.0, back_x=-17.18):
+        cursor = start
+        for a, b in openings:
+            assert cursor <= a < b <= end
+            if cursor < a:
+                box(wall_x, back_x, cursor, a, bottom, top, material)
+            gx = wall_x + recess
+            box(gx, back_x + .06, a, b, bottom, top, pane)
+            if framed:
+                box(gx-.10, gx, a, b, bottom, min(top, bottom+.07), frame)
+                box(gx-.10, gx, a, b, max(bottom, top-.07), top, frame)
+                box(gx-.10, gx, a, min(b, a+.065), bottom, top, frame)
+                box(gx-.10, gx, max(a, b-.065), b, bottom, top, frame)
+                box(wall_x-.02, gx, a, b, bottom-.03, bottom+.025, frame)
+            cursor = b
+        if cursor < end:
+            box(wall_x, back_x, cursor, end, bottom, top, material)
+
+    # Front wing west (x=-18, y=0..33): strictly x1 <= -15.5 <= -13.9 (clear of atrium).
+    row_w(0, 33.0, .19, 3.64, [(10.0, 26.0)], base, recess=.44, framed=True)
+    box(-18.06, -16.05, 0, 33.0, 3.64, 3.92, base)
+    box(-16.25, -15.95, 0.48, 33.0, 3.92, 6.95, pane)
+    for y_m in range(2, 33, 2):
+        box(-16.32, -16.22, y_m-.04, y_m+.04, 3.92, 6.95, frame)
+    for y_c in (6.5, 13.0, 19.5, 26.0, 32.4):
+        box(-17.10, -16.50, y_c-.28, y_c+.28, 3.92, 6.85, stone)
+    box(-18.0, -15.85, 0.48, 33.0, 6.75, 6.98, stone)
+    box(-18.0, -17.55, 0, 33.0, 6.95, 8.55, stone)
+    box(-18.05, -17.52, 16.5, 33.0, 8.48, 8.60, cap)
+    box(-17.60, -15.85, 16.5, 33.0, 6.95, 7.45, stone)
+    row_w(0, 16.5, 8.55, 8.85, [], stone, framed=False)
+    row_w(0, 16.5, 8.85, 11.08, [(2.2, 4.1)] + slots_4f[:5], stone, recess=.42, framed=True)
+    box(-18.0, -15.85, 16.18, 16.55, 8.55, 11.35, stone)
+    box(-16.15, -15.85, 16.5, 33.0, 7.45, 11.35, pane)
+    for y_m in range(18, 33, 2):
+        box(-16.24, -16.14, y_m-.04, y_m+.04, 7.45, 11.35, frame)
+    box(-18.0, -15.85, 16.5, 33.0, 11.08, 11.40, stone)
+    box(-18.0, -15.85, 32.55, 33.0, 11.08, 16.00, stone)
+    row_w(0, 33.0, 11.08, 12.48, [(2.2, 4.1)], stone, recess=.42, framed=False)
+    row_w(0, 33.0, 12.48, 14.78, [(2.2, 4.1)] + slots_4f, stone, recess=.42, framed=True)
+    row_w(0, 33.0, 14.78, 16.00, [], stone, framed=False)
+    box(-17.84, -17.56, 2.2, 4.1, 11.42, 11.72, cap)
+    # North wing west (x=-47.6, y=39..62.1): recessed dark lower terrace + cantilevered 4F-5F cream box with 3 tall slits.
+    box(-46.30, -45.95, 39.0, 62.1, 0.19, 11.15, pane)
+    for y_m in range(41, 62, 2):
+        box(-46.40, -46.28, y_m-.04, y_m+.04, 0.19, 11.15, frame)
+    for z_b in (3.8, 7.6):
+        box(-47.60, -45.95, 39.0, 62.1, z_b-.25, z_b+.35, stone)
+    box(-47.60, -45.95, 39.0, 62.1, 11.15, 11.45, stone)
+    box(-47.60, -45.95, 39.0, 39.45, 11.15, 19.80, stone)
+    box(-47.60, -45.95, 61.55, 62.1, 11.15, 19.80, stone)
+    nw_slits = [(44.2, 45.5), (47.0, 48.3), (49.8, 51.1)]
+    row_w(39.0, 62.1, 11.15, 12.48, [], stone, framed=False, wall_x=-47.6, back_x=-46.7)
+    row_w(39.0, 62.1, 12.48, 18.10, nw_slits, stone, recess=.48, framed=True, wall_x=-47.6, back_x=-46.7)
+    row_w(39.0, 62.1, 18.10, 19.80, [], stone, framed=False, wall_x=-47.6, back_x=-46.7)
+    for a, b in nw_slits:
+        box(-47.38, -47.08, a, b, 15.18, 15.52, cap)
+        for tz in (14.32, 17.18):
+            box(-47.22, -47.12, a, b, tz-.035, tz+.035, frame)
 
     # Skylight and rear rooftop service volumes, clear of both parapets.
     for x, y, z, w, d in ((0, 15, 15.2, 15, 12), (-15, 50, 19, 20, 8)):
@@ -2134,6 +2219,58 @@ PLAZA_WINGS = {1124148384: (7, 8, 9), 1124148387: (16, 15, 14)}
 PLAZA_TOWERS = {1124148384: 0, 1124148387: 23}
 
 
+def _build_east_grandstand(mats, col):
+    """Photo-faithful open-air 5-section colored tiered stadium grandstand (7154387259112934686 00:18).
+    Aligned to East_Track_Grandstand_Canopy frame (cx=155.0, cy=-52.0, ang=0.14): u=East, v=North."""
+    cx, cy, ang = 155.0, -52.0, 0.14
+    bm = bmesh.new()
+    # 0=granite_grey, 1=stucco_cream, 2=dark_metal, 3=seat_blue, 4=seat_yellow, 5=seat_crimson
+    m_blue = _get_or_make_simple_mat("grandstand_blue", (0.14, 0.36, 0.56), rough=0.68)
+    m_yel = _get_or_make_simple_mat("grandstand_yellow", (0.76, 0.52, 0.14), rough=0.68)
+    m_red = _get_or_make_simple_mat("grandstand_crimson", (0.50, 0.11, 0.13), rough=0.68)
+    v0, v1 = -58.0, 52.0
+    v_mid, v_len = 0.5 * (v0 + v1), v1 - v0
+    # Concrete base plinth + under-bleacher rear/side enclosure cleanly below the white tensile canopy (z=9.6..13.6m)
+    _zbox(bm, cx, cy, ang, 18.3, v_mid, 0.0, 1.15, 13.8, v_len, 0)
+    _zbox(bm, cx, cy, ang, 11.7, v_mid, 1.15, 7.60, 0.85, v_len, 1)
+    _zbox(bm, cx, cy, ang, 11.7, v_mid, 7.60, 7.75, 1.00, v_len + 0.12, 2)
+    # Top concourse deck along rear wall + low front boundary wall facing the running track
+    _zbox(bm, cx, cy, ang, 12.75, v_mid, 6.20, 6.75, 1.45, v_len, 0)
+    _zbox(bm, cx, cy, ang, 25.05, v_mid, 0.0, 1.45, 0.35, v_len, 1)
+    _zbox(bm, cx, cy, ang, 25.05, v_mid, 1.45, 1.85, 0.08, v_len, 2)
+    # Stepped concrete side cheek walls enclosing both north & south ends of the bleachers
+    for v_end in (v0 + 0.25, v1 - 0.25):
+        for k in range(10):
+            uk = 24.4 - k * 1.16
+            zk = 1.15 + (k + 1) * 0.56
+            _zbox(bm, cx, cy, ang, uk, v_end, 1.15, zk + 0.45, 1.24, 0.50, 1)
+    # 5 iconic color-coded seating sections (Blue | Yellow | Crimson Red | Yellow | Blue) across 10 rising tiers
+    sections = [
+        (-57.2, -36.0, 3),
+        (-34.8, -13.0, 4),
+        (-11.8, 11.8, 5),
+        (13.0, 34.8, 4),
+        (36.0, 51.2, 3),
+    ]
+    for k in range(10):
+        uk = 24.4 - k * 1.16
+        z_bot = 1.15 + k * 0.56
+        z_top = z_bot + 0.56
+        # Continuous concrete riser base across aisles & seats
+        _zbox(bm, cx, cy, ang, uk, v_mid, 1.15, z_top, 1.18, v_len - 1.0, 0)
+        for sa, sb, smat in sections:
+            _zbox(bm, cx, cy, ang, uk + 0.06, 0.5 * (sa + sb), z_top, z_top + 0.12, 0.92, sb - sa, smat)
+            _zbox(bm, cx, cy, ang, uk - 0.34, 0.5 * (sa + sb), z_top + 0.12, z_top + 0.38, 0.10, sb - sa, smat)
+    # Concrete aisle dividers separating the 5 seating blocks
+    for v_aisle in (-35.4, -12.4, 12.4, 35.4):
+        for k in range(10):
+            uk = 24.4 - k * 1.16
+            z_top = 1.15 + (k + 1) * 0.56
+            _zbox(bm, cx, cy, ang, uk, v_aisle, 1.15, z_top + 0.08, 1.18, 1.10, 1)
+    finish_bmesh_object(bm, "Campus_1124148442_EastGrandstand",
+                        [mats["granite_grey"], mats["stucco_cream"], mats["dark_metal"], m_blue, m_yel, m_red], col)
+
+
 def build_campus_arch(osm_data, mats, *, daytime):
     col = get_collection("Campus_Arch")
     _build_grounds_and_fence(osm_data, mats, col)
@@ -2152,6 +2289,10 @@ def build_campus_arch(osm_data, mats, *, daytime):
             continue
         if daytime and bid in (1124148388, 1124148385, 789741119):
             # Mingde/Lide lobbies and the stepped Zhimei envelope are assembled separately.
+            bldg_count += 1
+            continue
+        if daytime and bid == 1124148442:
+            _build_east_grandstand(mats, col)
             bldg_count += 1
             continue
         if bid in hero_ids:
