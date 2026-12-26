@@ -87,13 +87,14 @@ def _add_flat_ring(bm, cx, cy, r_in, r_out, z_bot, z_top, segs=72, mat_idx=0):
             bm.faces.new(vs).material_index = mat_idx
 
 
-def _add_hedge_ring(bm, cx, cy, r_in, r_out, z_bot, h_base, segs=72, mat_idx=0, north_rise=0.0, rot_z=0.0, seed=0):
+def _add_hedge_ring(bm, cx, cy, r_in, r_out, z_bot, h_base, segs=72, mat_idx=0, north_rise=0.0, rot_z=0.0, seed=0, open_front=False):
     """Builds a manicured concentric trimmed hedge ring with tapered crown and subtle organic variation."""
     rng = random.Random(seed)
     taper = min(0.11, (r_out - r_in) * 0.14)
     bot_i, bot_o, top_i, top_o = [], [], [], []
-    for k in range(segs):
-        a = 2.0 * math.pi * k / segs
+    # Leave the southern 120 degrees clear for the granite terraces.
+    for k in range(segs+int(open_front)):
+        a = rot_z - math.pi/6 + math.tau*2*k/(3*segs) if open_front else math.tau*k/segs
         ca, sa = math.cos(a), math.sin(a)
         north_fac = max(0.0, math.sin(a - rot_z))
         h = h_base + north_rise * (north_fac ** 1.35)
@@ -103,8 +104,11 @@ def _add_hedge_ring(bm, cx, cy, r_in, r_out, z_bot, h_base, segs=72, mat_idx=0, 
         bot_o.append(bm.verts.new((cx + ca * r_out, cy + sa * r_out, z_bot)))
         top_i.append(bm.verts.new((cx + ca * (r_in + taper + wob_r), cy + sa * (r_in + taper + wob_r), z_bot + h + wob_z)))
         top_o.append(bm.verts.new((cx + ca * (r_out - taper - wob_r), cy + sa * (r_out - taper - wob_r), z_bot + h + wob_z)))
+    if open_front:
+        for i in (0, -1):
+            bm.faces.new((bot_i[i], top_i[i], top_o[i], bot_o[i])).material_index = mat_idx
     for k in range(segs):
-        kn = (k + 1) % segs
+        kn = (k + 1) % len(top_i)
         for vs in (
             (top_i[k], top_o[k], top_o[kn], top_i[kn]),
             (bot_o[k], bot_o[kn], top_o[kn], top_o[k]),
@@ -184,7 +188,7 @@ def _add_curbed_rect_bed(bm_curb, bm_lawn, cx, cy, rot_z, lx, ly, sx, sy, z_base
     _zbox(bm_lawn, cx, cy, rot_z, lx, ly, z_base, lawn_z, max(0.2, sx - 2.0 * curb_w), max(0.2, inner_len), 0)
 
 
-def _build_grounds_and_fence(osm_data, mats, col):
+def _build_grounds_and_fence(osm_data, mats, col, *, daytime):
     areas = osm_data.get("areas", {})
     campus_pts = poly_osm_to_bl(areas["campus"]["points"])
     create_ground_polygon("Campus_Lawn", campus_pts, 0.02, mats["lawn_grass"], col)
@@ -213,18 +217,25 @@ def _build_grounds_and_fence(osm_data, mats, col):
     bm_inlay = bmesh.new()
     for r_in, r_out in ((16.00, 16.55), (19.60, 20.20), (24.40, 25.45)):
         _add_flat_ring(bm_inlay, PLAZA_OX, PLAZA_OY, r_in, r_out, 0.084, 0.092, 96, 0)
-    for k in range(8):
+    for k in range(0 if daytime else 8):
         a = PLAZA_ANG + k * math.pi * 0.25
         rm = (12.88 + 24.40) * 0.5
         add_box(bm_inlay, PLAZA_OX + math.cos(a) * rm, PLAZA_OY + math.sin(a) * rm, 0.088, 11.52, 0.36, 0.008, 0, a)
 
     # Rectangular central plaza longitudinal bands (clipped razor-flush to circular outer ring r=25.45)
-    for lx, bw in ((-19.6, 0.68), (-13.0, 0.42), (-6.5, 0.42), (0.0, 0.50), (6.5, 0.42), (13.0, 0.42), (19.6, 0.68)):
+    bands = ((-19.6, 0.68), (-13.0, 0.42), (-6.5, 0.42), (0.0, 0.50), (6.5, 0.42), (13.0, 0.42), (19.6, 0.68))
+    if daytime:
+        # BV1Ga411x7DX 02:34: clear centre framed by paired side strips.
+        bands = [(side*x, width) for side in (-1, 1) for x, width in ((14.1, .25), (16, 1.1), (19.6, .55))]
+    for lx, bw in bands:
         y0 = math.sqrt(max(0.0, 25.45 * 25.45 - lx * lx))
         y1 = 116.5
         _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, lx, (y0 + y1) * 0.5, 0.084, 0.092, bw, y1 - y0, 0)
     # Rectangular central plaza transverse bands
-    for ly, bw in ((27.0, 0.46), (38.5, 0.42), (50.0, 0.42), (61.5, 0.42), (73.0, 0.42), (84.5, 0.42), (92.0, 0.68), (103.5, 0.42), (116.0, 0.68)):
+    cross_bands = ((27.0, 0.46), (38.5, 0.42), (50.0, 0.42), (61.5, 0.42), (73.0, 0.42), (84.5, 0.42), (92.0, 0.68), (103.5, 0.42), (116.0, 0.68))
+    if daytime:
+        cross_bands = ((27, .42), (29, 1), (48, .2), (70, .2), (90, 1), (92, .42), (116, .48))
+    for ly, bw in cross_bands:
         _zbox(bm_inlay, PLAZA_OX, PLAZA_OY, PLAZA_ANG, 0.0, ly, 0.084, 0.092, 39.88, bw, 0)
     # South throat stone guide lines (between South Gate north exit and circular plaza)
     for lx, bw in ((-20.4, 0.64), (-11.2, 0.42), (0.0, 0.46), (11.2, 0.42), (20.4, 0.64)):
@@ -248,7 +259,9 @@ def _build_grounds_and_fence(osm_data, mats, col):
     for gy in (-4.0, 5.2):
         _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, -29.6, gy, 0.084, 0.092, 44.0, 0.40, 0)
         _zbox(bm_inlay, GATE_OX, GATE_OY, GATE_ANG, 29.8, gy, 0.084, 0.092, 44.0, 0.40, 0)
-    finish_bmesh_object(bm_inlay, "Zhishan_Plaza_Inlays", [mats["paver_dark"]], col, recalc_normals=False)
+    inlay = (_get_or_make_simple_mat("plaza_grey_inlay", (.265, .255, .235), rough=.81)
+             if daytime else mats["paver_dark"])
+    finish_bmesh_object(bm_inlay, "Zhishan_Plaza_Inlays", [inlay], col, recalc_normals=False)
 
     # ── 3. Symmetrical Curbed Lawn Beds (East/West Promenade, Flagpole Flanks, Forecourt Flanks) ──
     bm_curb, bm_bed_lawn = bmesh.new(), bmesh.new()
@@ -268,6 +281,20 @@ def _build_grounds_and_fence(osm_data, mats, col):
     for side in (-1.0, 1.0):
         px = side * 21.2
         for ly in (29.0, 50.0, 71.0, 92.0):
+            if daytime:
+                # Pale square stone piers with a narrow gilded head panel.
+                def pier(z0, z1, width, mat):
+                    _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, z0, z1, width, width, mat)
+                pier(.084, .26, 1.32, 1)
+                pier(.26, 7.16, 1.07, 0)
+                for k in range(1, 10):
+                    pier(.26 + k*.69, .274 + k*.69, 1.077, 1)
+                for dx, dy in ((0, 1), (0, -1), (-1, 0), (1, 0)):
+                    for off, w, mat in ((.55, .73, 5), (.58, .62, 6)):
+                        _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px+dx*off, ly+dy*off,
+                              5.42, 6.88, w if dy else .035, w if dx else .035, mat)
+                pier(7.16, 7.23, 1.11, 1)
+                continue
             # Stepped 3-tier granite plinth base (flush landing pad + wide lower step + chamfered plinth + dark reveal collar)
             _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.085, 0.115, 1.96, 1.96, 2)
             _zbox(bm_pil, PLAZA_OX, PLAZA_OY, PLAZA_ANG, px, ly, 0.115, 0.305, 1.44, 1.44, 1)
@@ -799,34 +826,7 @@ def _build_open_book(ang, mats, col):
     finish_bmesh_object(bm_bk, "SouthGate_OpenBook_Sculpture", [mats["white_marble"], mats["sign_open_book_pages"]], col)
 
 
-def _build_crest_flag_westgate(mats, col):
-    # ── Photo-Exact Circular Horizontal 校徽石 Island at (20.83, -106.08) (step_27_shot_2.png & step_12.png) ──
-    cx, cy, ang = PLAZA_OX, PLAZA_OY, PLAZA_ANG
-    bm_isl = bmesh.new()
-    # Mats: 0=granite_grey, 1=lawn_grass, 2=hedge_olive, 3=hedge_purple, 4=leaf_camphor
-    # Base lawn/soil bed inside 3-tier granite plinth (96 segments, super smooth!)
-    _cyl(bm_isl, cx, cy, 0.16, 12.0, 12.0, 0.16, 96, 1)
-    # Smooth 3-tier concentric stepped granite plinth rings framing the leafy hedge mound
-    _add_flat_ring(bm_isl, cx, cy, 12.48, 12.88, 0.08, 0.19, 96, 0)
-    _add_flat_ring(bm_isl, cx, cy, 12.16, 12.50, 0.08, 0.30, 96, 0)
-    _add_flat_ring(bm_isl, cx, cy, 11.84, 12.18, 0.08, 0.41, 96, 0)
-    # Crisp stepped inner reveal curbs
-    _add_flat_ring(bm_isl, cx, cy, 10.58, 10.75, 0.08, 0.34, 96, 0)
-    _add_flat_ring(bm_isl, cx, cy, 9.28, 9.45, 0.08, 0.44, 96, 0)
-    _add_flat_ring(bm_isl, cx, cy, 7.46, 7.62, 0.08, 0.54, 96, 0)
-
-    # 4 stepped concentric trimmed hedge rings stepping gracefully from 0.45m up to 0.95m (north rises gently)
-    _add_hedge_ring(bm_isl, cx, cy, 10.75, 11.85, 0.08, 0.45, 96, 2, north_rise=0.04, rot_z=ang, seed=31)
-    _add_hedge_ring(bm_isl, cx, cy, 9.45, 10.58, 0.08, 0.60, 96, 3, north_rise=0.08, rot_z=ang, seed=32)
-    _add_hedge_ring(bm_isl, cx, cy, 7.62, 9.28, 0.08, 0.77, 96, 2, north_rise=0.18, rot_z=ang, seed=33)
-    _add_hedge_ring(bm_isl, cx, cy, 3.74, 7.46, 0.08, 0.87, 96, 2, north_rise=0.52, rot_z=ang, seed=34)
-
-    # (Real leafy 3D Topiary_Sphere bushes on Ring 3 are instanced by build_foliage.py!)
-    finish_bmesh_object(
-        bm_isl, "School_Crest_Island",
-        [mats["granite_grey"], mats["lawn_grass"], mats["hedge_olive"], mats["hedge_purple"], mats["leaf_camphor"]], col
-    )
-
+def _build_flat_crest(cx, cy, ang, mats, col):
     # Huge Circular White Marble Carved Emblem Disc (r=3.8m, 0.38m thick, tilted 14° south, UV 0..1)
     bm_d = bmesh.new()
     uv_layer = bm_d.loops.layers.uv.new("UVMap")
@@ -870,6 +870,137 @@ def _build_crest_flag_westgate(mats, col):
             loop[uv_layer].uv = uv
     finish_bmesh_object(bm_d, "School_Crest_Disc", [mats["white_marble"], mats["sign_crest_disc_1954"]], col, recalc_normals=False)
 
+
+def _build_carved_crest(cx, cy, ang, mats, col):
+    """Stone relief tilted towards the south gate. BV17841137KZ, 00:27–28."""
+    bm = bmesh.new()
+    radius = 4.96
+    origin = _l2w(cx, cy, ang, 0, -1.16)
+    tilt = Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(math.radians(19), 4, "X")
+    _cyl(bm, 0, 0, -.24, radius, radius-.06, .36, 128)
+    _add_flat_ring(bm, 0, 0, 3.58, radius-.06, -.06, 0, 128, 0)
+    _add_flat_ring(bm, 0, 0, 3.53, 3.58, -.06, -.005, 128, 1)
+    # A curved stone base down to the planting bed, with no exposed underside.
+    for v in bm.verts:
+        if v.co.z < -.4:
+            v.co.z = (-2.45 - tilt[2][1]*v.co.y)/tilt[2][2]
+
+    # Bend the complete inscription, keeping each font's native kerning.
+    def inscription(text, font, y, height, angle=None):
+        curve = bpy.data.curves.new("Crest_Lettering", "FONT")
+        curve.body = text
+        curve.font = bpy.data.fonts.load(font, check_existing=True)
+        curve.align_x = curve.align_y = 'CENTER'
+        curve.resolution_u = 4
+        curve.extrude = .045
+        obj = bpy.data.objects.new(curve.name, curve)
+        col.objects.link(obj)
+        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        part = mesh.to_mesh()
+        xs = [v.co.x for v in part.vertices]
+        ys = [v.co.y for v in part.vertices]
+        min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+        sx = height/(max_y-min_y)
+        verts = []
+        for vert in part.vertices:
+            x, dy, z = vert.co
+            x -= (min_x+max_x)/2
+            dy = (dy-(min_y+max_y)/2)*sx
+            if angle:
+                a = math.radians(angle)*x/(max_x-min_x)
+                pt = ((abs(y)+math.copysign(1, y)*dy)*math.sin(a), (y+dy)*math.cos(a), z+.04)
+            else:
+                pt = (x*sx, y+dy, z-.02)
+            assert math.hypot(*pt[:2]) < radius-.09
+            verts.append(bm.verts.new(pt))
+        for poly in part.polygons:
+            face = bm.faces.new([verts[j] for j in poly.vertices])
+            face.material_index = 2 if poly.normal.z > .5 else 1
+        mesh.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.curves.remove(curve)
+
+    kai = Path("/usr/share/fonts/truetype/arphic/ukai.ttc")
+    inscription("湖 北 襄 阳 四 中", str(kai) if kai.exists() else FONT_SERIF, 4.22, .76, 81)
+    inscription("NO.4 High School of XiangYang", FONT_SERIF, -4.18, .56, 155)
+    inscription("1954", FONT_SERIF, -3.03, .43)
+
+    # The left fan and right sweep are continuous bands, tapered at the tips.
+    from mathutils.geometry import interpolate_bezier
+    for offset in (-.33, 0, .33):
+        for sign in (-1, 1):
+            _lbox(bm, 0, 0, -.52, offset, sign*1.79, -.012, .16, 2.46, .107, 2)
+
+    def band(start, handle1, handle2, end, w0, w1):
+        path = interpolate_bezier(*(Vector(pt) for pt in (start, handle1, handle2, end)), 49)
+        for i, pt in enumerate(path):
+            tangent = path[min(i+1, 48)] - path[max(0, i-1)]
+            half = Vector((-tangent.y, tangent.x)).normalized() * ((w0 + (w1-w0)*i/48)/2)
+            row = [bm.verts.new((*xy, z)) for xy, z in (
+                (pt-half, -.065), (pt-half, .055), (pt+half, .055), (pt+half, -.065))]
+            if i == 0:
+                bm.faces.new(row).material_index = 1
+            else:
+                for k in range(3):
+                    bm.faces.new((prev[k], row[k], row[k+1], prev[k+1])).material_index = 2 if k == 1 else 1
+            prev = row
+        bm.faces.new(row[::-1]).material_index = 1
+
+    band((-2.36, .10), (-1.5, .77), (-.56, 1.10), (.16, 1.20), .04, .19)
+    band((-2.94, -.48), (-2, .30), (-1.04, .68), (-.09, .84), .04, .19)
+    band((-3.19, -1.11), (-2.34, -.29), (-1.19, .26), (-.36, .43), .045, .19)
+    band((1.19, 1.46), (4.67, 1.34), (2.99, -.62), (.44, -1.45), .13, .055)
+
+    bmesh.ops.transform(bm, matrix=Matrix.Translation((*origin, 2.93)) @ tilt, verts=list(bm.verts))
+    shadow = _get_or_make_simple_mat("crest_reveal", (.29, .275, .255), rough=.78)
+    relief = _get_or_make_simple_mat("crest_relief", (.57, .54, .49), rough=.65)
+    finish_bmesh_object(bm, "School_Crest_Disc", [mats["white_marble"], shadow, relief], col,
+                         recalc_normals=False)
+
+
+def _build_crest_flag_westgate(mats, col, *, daytime):
+    # ── Photo-Exact Circular Horizontal 校徽石 Island at (20.83, -106.08) (step_27_shot_2.png & step_12.png) ──
+    cx, cy, ang = PLAZA_OX, PLAZA_OY, PLAZA_ANG
+    bm_isl = bmesh.new()
+    # Mats: 0=granite_grey, 1=lawn_grass, 2=hedge_olive, 3=hedge_purple, 4=leaf_camphor
+    # Base lawn/soil bed inside 3-tier granite plinth (96 segments, super smooth!)
+    _cyl(bm_isl, cx, cy, 0.16, 12.0, 12.0, 0.16, 96, 1)
+    # Smooth 3-tier concentric stepped granite plinth rings framing the leafy hedge mound
+    _add_flat_ring(bm_isl, cx, cy, 12.48, 12.88, 0.08, 0.19, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 12.16, 12.50, 0.08, 0.30, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 11.84, 12.18, 0.08, 0.41, 96, 0)
+    # Crisp stepped inner reveal curbs
+    _add_flat_ring(bm_isl, cx, cy, 10.58, 10.75, 0.08, 0.34, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 9.28, 9.45, 0.08, 0.44, 96, 0)
+    _add_flat_ring(bm_isl, cx, cy, 7.46, 7.62, 0.08, 0.54, 96, 0)
+
+    if daytime:
+        _add_flat_ring(bm_isl, cx, cy, 10.58, 11.85, .28, .43, 96, 0)
+        _add_flat_ring(bm_isl, cx, cy, 9.28, 10.6, .28, .58, 96, 0)
+    # 4 stepped concentric trimmed hedge rings stepping gracefully from 0.45m up to 0.95m (north rises gently)
+    _add_hedge_ring(bm_isl, cx, cy, 10.75, 11.85, 0.08, 0.45, 96, 2, north_rise=0.04, rot_z=ang, seed=31, open_front=daytime)
+    _add_hedge_ring(bm_isl, cx, cy, 9.45, 10.58, 0.08, 0.60, 96, 3, north_rise=0.08, rot_z=ang, seed=32, open_front=daytime)
+    _add_hedge_ring(bm_isl, cx, cy, 7.62, 9.28, 0.08, 0.77, 96, 2, north_rise=0.18, rot_z=ang, seed=33)
+    _add_hedge_ring(bm_isl, cx, cy, 3.74, 7.46, 0.08, 0.87, 96, 2, north_rise=0.52, rot_z=ang, seed=34)
+
+    if daytime:
+        # Two low, clipped planting bands. The matching instanced leaf clusters
+        # share these materials only within the island.
+        green = mats["island_olive"] = _get_or_make_simple_mat("island_olive", (.064, .115, .025), rough=.86)
+        purple = mats["island_burgundy"] = _get_or_make_simple_mat("island_burgundy", (.064, .016, .027), rough=.88)
+    else:
+        green, purple = mats["hedge_olive"], mats["hedge_purple"]
+    # (Real leafy 3D Topiary_Sphere bushes on Ring 3 are instanced by build_foliage.py!)
+    finish_bmesh_object(
+        bm_isl, "School_Crest_Island",
+        [mats["granite_grey"], mats["lawn_grass"], green, purple, mats["leaf_camphor"]], col
+    )
+
+    if daytime:
+        _build_carved_crest(cx, cy, ang, mats, col)
+    else:
+        _build_flat_crest(cx, cy, ang, mats, col)
+
     # 升旗台 (4.38, 4.5)
     fx, fy, fang = 4.38, 4.50, 0.145
     bm_fl = bmesh.new()
@@ -884,25 +1015,43 @@ def _build_crest_flag_westgate(mats, col):
     for f in bm_fl.faces:
         if f.calc_center_median().z > 16.95:
             f.material_index = 3
-    nx, ny = 24, 12
-    grid = []
-    for j in range(ny + 1):
-        v = j / ny
-        row = []
-        for i in range(nx + 1):
-            u = i / nx
-            # Gentle sinusoidal wind-wave curvature + subtle fly-end droop so the flag reads clearly from aerial distance!
-            wave_y = 0.36 * math.sin(u * 2.25 * math.pi - v * 0.45) * (0.18 + 0.82 * u) + 0.14 * u * u * math.sin(v * math.pi)
-            droop_z = -0.16 * (u ** 1.7) + 0.04 * math.sin(u * 2.25 * math.pi) * u
-            row.append(bm_fl.verts.new((*_l2w(fx, fy, fang, 0.06 + u * 3.60, wave_y), 14.35 + v * 2.40 + droop_z)))
-        grid.append(row)
+    def cloth(u, v, offset=0):
+        wave_y = .36*math.sin(u*2.25*math.pi-v*.45)*(.18+.82*u) + .14*u*u*math.sin(v*math.pi)
+        droop_z = -.16*(u**1.7) + .04*math.sin(u*2.25*math.pi)*u
+        return bm_fl.verts.new((*_l2w(fx, fy, fang, .06+u*3.60, wave_y+offset), 14.35+v*2.40+droop_z))
+
+    nx, ny = (48, 24) if daytime else (24, 12)
+    grid = [[cloth(i/nx, j/ny) for i in range(nx+1)] for j in range(ny+1)]
     for j in range(ny):
         for i in range(nx):
             f_fl = bm_fl.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
-            f_fl.material_index = 3 if (i < 6 and j >= 7) else 4
+            f_fl.material_index = 3 if not daytime and (i < 6 and j >= 7) else 4
             f_fl.smooth = True
+    if daytime:
+        # Stars in the flag's 30 x 20 construction grid. Subdivide the large
+        # star along the cloth so the wave cannot cut through its tips.
+        for x, y in ((5, 15), (10, 18), (12, 16), (12, 13), (10, 11)):
+            radius = 3 if x == 5 else 1
+            angle = math.pi/2 if x == 5 else math.atan2(15-y, 5-x)
+            for side in (-1, 1):
+                center = cloth(x/30, y/20, side*.009)
+                last = None
+                for k in range(11):
+                    a = angle+side*k*math.pi/5
+                    r = radius*(.382 if k%2 else 1)
+                    points = [cloth((x+r*t*math.cos(a))/30, (y+r*t*math.sin(a))/20, side*.009)
+                              for t in (.333, .667, 1)]
+                    if last:
+                        for face in ((center, last[0], points[0]),
+                                     (last[0], last[1], points[1], points[0]),
+                                     (last[1], last[2], points[2], points[1])):
+                            bm_fl.faces.new(face).material_index = 5
+                    last = points
     flag_red_m = _get_or_make_simple_mat("flag_red_fabric", (0.76, 0.055, 0.045), rough=0.76, metal=0.0, spec=0.18)
-    finish_bmesh_object(bm_fl, "Flagpole_Podium", [mats["white_marble"], mats["granite_warm"], mats["steel_brushed"], mats["gold_metal"], flag_red_m], col)
+    flag_mats = [mats["white_marble"], mats["granite_warm"], mats["steel_brushed"], mats["gold_metal"], flag_red_m]
+    if daytime:
+        flag_mats.append(_get_or_make_simple_mat("flag_yellow_fabric", (1., .73, .014), rough=.85))
+    finish_bmesh_object(bm_fl, "Flagpole_Podium", flag_mats, col)
 
     # 西门 (-227.39, -68.6) & monument wall 1123911267 (-226.44, -81.56)
     wx, wy, wang = -227.39, -68.60, -math.pi * 0.5 + 0.155
@@ -2273,8 +2422,8 @@ def _build_east_grandstand(mats, col):
 
 def build_campus_arch(osm_data, mats, *, daytime):
     col = get_collection("Campus_Arch")
-    _build_grounds_and_fence(osm_data, mats, col)
-    _build_crest_flag_westgate(mats, col)
+    _build_grounds_and_fence(osm_data, mats, col, daytime=daytime)
+    _build_crest_flag_westgate(mats, col, daytime=daytime)
 
     hero_ids = {789820714, 789820715, 789820655, 1123911267, 1124148393, 823115634, 823115635}
     dorm_kw = ("玉楼", "兰", "宿舍")

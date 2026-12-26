@@ -27,6 +27,8 @@
 | ![至美楼临水立面与前后楼高差](docs/images/campus-zhimei.jpg) | ![体育馆南立面和游泳馆屋顶](docs/images/campus-arena.jpg) |
 | **南大门** | **明德楼** |
 | ![南门实机画面](docs/images/campus-gate.jpg) | ![明德楼实机画面](docs/images/campus-mingde.jpg) |
+| **校徽岛** | **至善广场** |
+| ![校徽石浮雕与弧形石阶](docs/images/campus-crest.jpg) | ![从南向北俯瞰至善广场](docs/images/campus-plaza.jpg) |
 
 ## 操作按键
 

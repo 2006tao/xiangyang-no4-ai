@@ -1071,15 +1071,30 @@ def build_foliage(osm_data, mats, *, daytime):
     def _north_fac(ang_rad):
         return max(0.0, math.sin(ang_rad - _PLAZA_ANG)) ** 1.35
 
+    # Only the central island is closely clipped. Keep all other planting on
+    # its existing instanced meshes and random stream.
+    if daytime:
+        for key, mat in (("Hedge_Tuft_Green", "island_olive"), ("Hedge_Tuft_Purple", "island_burgundy")):
+            island = key+"_Island"
+            protos[island] = protos[key].copy()
+            protos[island].materials[0] = mats[mat]
+            counts[island] = 0
+
     def _place_circle_tuft_ring(radius, count, key, z_base, north_rise, s_rng, z_scale_rng, r_jitter=0.06, z_jitter=0.06):
         for k in range(count):
-            a = 2.0 * math.pi * k / count + rng.uniform(-0.012, 0.012)
+            jitter = rng.uniform(-.012, .012)
+            a = math.tau*k/count + jitter
+            if daytime and radius > 9.4:
+                # Match the 120-degree opening at the front of the stonework.
+                a = _PLAZA_ANG - math.pi/6 + (k+.5)*math.tau*2/(3*count) + jitter*.25
             rr = radius + rng.uniform(-r_jitter, r_jitter)
             tx = _PLAZA_OX + math.cos(a) * rr
             ty = _PLAZA_OY + math.sin(a) * rr
             tz = z_base + north_rise * _north_fac(a) + rng.uniform(-z_jitter, z_jitter)
-            place(key, tx, ty, mode="ground", min_gap=0.32, z=tz,
-                  s_rng=s_rng, skip_filter=True, z_scale_rng=z_scale_rng)
+            if daytime:
+                tz += .16 if radius < 9.4 else .14
+            place(key+"_Island" if daytime else key, tx, ty, mode="ground", min_gap=.32, z=tz,
+                  s_rng=s_rng, skip_filter=True, z_scale_rng=(.48, .66) if daytime else z_scale_rng)
 
     # Circular 校徽岛 (20.83, -106.08): 1.7x denser velvety overlapping rounded-leaf hedge carpets
     _place_circle_tuft_ring(11.30, 105, "Hedge_Tuft_Green",  0.37, 0.04, (0.85, 1.18), (0.90, 1.12), r_jitter=0.05, z_jitter=0.06)
@@ -1366,6 +1381,19 @@ def build_foliage(osm_data, mats, *, daytime):
             place("Grass_Tuft", float(mp_x) + rng.uniform(-0.4, 0.4), mp_y + rng.uniform(-0.3, 0.3),
                   mode="ground", min_gap=1.10, z=0.03, s_rng=(0.72, 1.04))
 
+    if daytime:
+        # BV1Ga411x7DX 00:11 and 02:34. Offset the evergreen row relative to
+        # the existing trees and keep gaps at the transverse paths.
+        for side in (-1, 1):
+            for centre in (34.5, 57.5, 80.5):
+                for delta in (-7.6, 0, 7.6):
+                    tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side*26.2, centre+delta)
+                    if place("Tree_Camphor", tx, ty, min_gap=3.35, z=.17, s_rng=(.91, 1.09), skip_filter=True):
+                        _add_mulch_mound(tx, ty, 1.2, 1.2, z_base=.173, check_flt=False)
+            for x, y in ((19, 21), (23.5, 15.7), (27.5, 9), (26, -9)):
+                tx, ty = _l2w(_PLAZA_OX, _PLAZA_OY, _PLAZA_ANG, side*x, y)
+                place("Tree_Camphor", tx, ty, min_gap=4.5, z=.02, s_rng=(.69, .84))
+
     mulch_faces = len(bm_mulch.faces)
     if mulch_faces > 0:
         bmesh.ops.recalc_face_normals(bm_mulch, faces=bm_mulch.faces)
@@ -1375,7 +1403,7 @@ def build_foliage(osm_data, mats, *, daytime):
 
     total_trees = sum(count for key, count in counts.items() if key.startswith("Tree_"))
     total_shrubs = sum(counts[k] for k in ("Shrub_Boxwood", "Ornamental_Bush", "Topiary_Sphere", "Purple_Shrub"))
-    total_hedge_tufts = counts["Hedge_Tuft_Green"] + counts["Hedge_Tuft_Purple"]
+    total_hedge_tufts = sum(n for key, n in counts.items() if key.startswith("Hedge_Tuft_"))
     return {
         "collection": col.name,
         "trees": total_trees,
