@@ -1,5 +1,6 @@
 import { detailSurfaces, grainTexture } from './surfaces.js';
 import { lakeReflections } from './water.js';
+import { gpuInfo, DynamicResolution, optimizeScene, QUALITY_PRESETS, SpatialColliderGrid } from './optimize.js';
 import { CampusClock } from './campus-clock.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -93,22 +94,44 @@ class CampusWalkthrough {
     this.modePill = document.getElementById('hud-mode-pill');
     this.crosshair = document.getElementById('crosshair');
     this.pointerPrompt = document.getElementById('pointer-prompt');
-    this.teleportBar = document.getElementById('teleport-bar');
-    this.teleportList = document.getElementById('teleport-list');
+    this.camOverlay = document.getElementById('cam-overlay');
+    this.camFrame = document.getElementById('cam-frame');
+    this.camFlash = document.getElementById('cam-flash');
+    this.camToast = document.getElementById('cam-toast');
+    this.cameraMode = false;
+    this.cameraOrient = 'landscape';
+    this._camToastTimer = null;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const gpu = gpuInfo(this.renderer.getContext());
+    this.lowPower = gpu.lowPower;
+    this._gpuLabel = gpu.label;
+    this._fpsSince = 0;
+    this._frames = 0;
+    this._fps = '';
+    let savedQuality = null;
+    try { savedQuality = localStorage.getItem('campus-quality'); } catch { /* ignore */ }
+    this.quality = QUALITY_PRESETS[savedQuality] ? savedQuality : (this.lowPower ? 'medium' : 'high');
+    this.drs = new DynamicResolution(this.renderer, { lowPower: this.lowPower, dpr: window.devicePixelRatio || 1, quality: this.quality });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.autoClear = false;
+    this._shadowAnchor = new THREE.Vector3(Infinity, Infinity, Infinity);
+    this._shadowSunDir = new THREE.Vector3();
+    this._shadowMoveSq = (QUALITY_PRESETS[this.quality].shadowMoveDist) ** 2;
+    this.waterCtrl = null;
+    this._lastTelemetry = '';
+    this._lastFrameTs = 0;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 2800);
@@ -127,17 +150,27 @@ class CampusWalkthrough {
     // Model cache
     this.loadedModels = { normal: null, winter: null, interiors: null, placeholder: null };
     this.activeMainGroup = null;
+    this.activeOpt = null;
     this.colliders = [];
     this.groundColliders = [];
+    this.colliderGrid = null;
+    this.groundGrid = null;
     this.currentSeason = 'sunny';
 
-    // First-person player state
+    // First-person player state (smooth look, velocity damping & stair step easing)
     this.playerPos = new THREE.Vector3(33.5, 0.0, 196.0);
+    this.smoothY = 0.0;
+    this.velX = 0;
+    this.velZ = 0;
+    this.flyVelY = 0;
     this.velY = 0;
     this.yaw = 0.14;
     this.pitch = -0.02;
+    this.smoothYaw = this.yaw;
+    this.smoothPitch = this.pitch;
     this.isGrounded = true;
     this.flyMode = false;
+    this._isMoving = false;
     this.keys = new Set();
     this.lastSpaceTap = 0;
     this.pointerLocked = false;
@@ -150,6 +183,10 @@ class CampusWalkthrough {
     this.downRay.far = 48;
     this.wallRay = new THREE.Raycaster();
     this.wallRay.far = WALL_CLEARANCE + 0.35;
+    this._rayOrigin = new THREE.Vector3();
+    this._downDir = new THREE.Vector3(0, -1, 0);
+    this._dxDir = new THREE.Vector3();
+    this._dzDir = new THREE.Vector3();
     this._tmpVec = new THREE.Vector3();
     this._tmpFwd = new THREE.Vector3();
     this._tmpRight = new THREE.Vector3();
@@ -157,6 +194,7 @@ class CampusWalkthrough {
     // Music App + 3D Hand/Phone Viewmodel
     this.musicApp = new YesPlayMusicApp({
       onRequestClose: () => this.closePhone(),
+      onOpenCamera: () => this.openCamera(),
     });
     this.phoneVM = new PhoneViewmodel(window.innerWidth / window.innerHeight, 68, {
       onZoomStart: () => {
@@ -171,9 +209,11 @@ class CampusWalkthrough {
 
     this.nightLights = new Map();
     this.night = { value: 0 };
+    this.windTime = { value: 0 };
+    this.snow = { value: 0 };
     this.campusClock = new CampusClock(sun => this._setDaylight(sun));
     this._bindEvents();
-    this._renderTeleportButtons();
+    this._syncQualityButtons();
     this.campusClock.set('live');
     this.teleportTo(0, true);
 
@@ -263,12 +303,15 @@ class CampusWalkthrough {
     this.sunLight = new THREE.DirectionalLight(0xfff3dc, 2.75);
     this.sunLight.position.set(140, 195, 110);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(4096, 4096);
+    const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
+    const wantShadow = QUALITY_PRESETS[this.quality].shadowRes;
+    const shadowRes = Math.min(wantShadow, this.lowPower ? 2048 : maxTex);
+    this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.normalBias = 0.05;
     this.sunLight.shadow.camera.near = 20;
 
-    // Generate lightweight procedural sky environment map via PMREM for authentic WebGL reflections & bounce!
+    // Generate lightweight procedural sky environment map via PMREM for authentic WebGL reflections & metals
     try {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const envScene = new THREE.Scene();
@@ -426,12 +469,12 @@ class CampusWalkthrough {
       const mn = (obj.material?.name || '').toLowerCase();
       // Skip foliage/glass/water/snowflakes/lights from blocking walking
       const isTransparent = obj.material?.transparent && (obj.material?.opacity ?? 1) < 0.65;
-      const isNonSolid = /leaf|leaves|foliage|grass|flower|bush|shrub|glass|window_glass|water|lake|pond|snow|cloud|sky|sign|banner|decal/.test(n) ||
-                         /leaf|foliage|glass|water|alpha|cutout|emissive/.test(mn);
+      const isNonSolid = /leaf|leaves|foliage|grass|flower|bush|shrub|hedge|reed|glass|window_glass|water|lake|pond|snow|cloud|sky|sign|banner|decal/.test(n) ||
+                         /spray_|leaf|foliage|hedge|island_|glass|water|alpha|cutout|emissive/.test(mn);
       if (!isNonSolid && !isTransparent) {
         colliders.push(obj);
       }
-      if (!/leaf|leaves|foliage|cloud|sky|snow/.test(n)) {
+      if (!/leaf|leaves|foliage|cloud|sky|snow|shrub|bush|hedge|reed|proto_tree/.test(n) && !/spray_|leaf|foliage|hedge|island_/.test(mn)) {
         groundColliders.push(obj);
       }
     });
@@ -441,6 +484,7 @@ class CampusWalkthrough {
   _setMainModel(group) {
     if (this.activeMainGroup) this.scene.remove(this.activeMainGroup);
     this.activeMainGroup = group;
+    this.activeOpt = group.userData.opt || null;
     this.scene.add(group);
     const roots = [group];
     if (this.loadedModels.interiors) roots.push(this.loadedModels.interiors);
@@ -451,10 +495,15 @@ class CampusWalkthrough {
       this.colliders.push(...res.colliders);
       this.groundColliders.push(...res.groundColliders);
     });
+    this.colliderGrid = new SpatialColliderGrid(this.colliders, 16);
+    this.groundGrid = new SpatialColliderGrid(this.groundColliders, 16);
+    this._shadowAnchor.set(Infinity, Infinity, Infinity);
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   _prepGltfScene(root) {
-    const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
+    const presetAniso = QUALITY_PRESETS[this.quality]?.aniso || 4;
+    const maxAniso = Math.min(presetAniso, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       const isHuge = obj.geometry?.boundingSphere?.radius > 220;
@@ -538,7 +587,6 @@ class CampusWalkthrough {
           season: pt.season || '',
         };
       });
-      this._renderTeleportButtons();
     } catch {
       // keep defaults
     }
@@ -554,12 +602,31 @@ class CampusWalkthrough {
       try {
         const normal = await this._loadGlb(GLB_NORMAL_URL, '襄阳四中校园主场景');
         this._prepareNightLighting(normal);
-        await detailSurfaces(normal, this.skyUniforms, this.renderer, this.night);
-        await lakeReflections(normal, this.night).catch(err => console.warn('Lake reflection unavailable', err));
-        this.loadedModels.normal = normal;
+        await detailSurfaces(normal, this.skyUniforms, this.renderer, this.night, this.windTime, this.snow);
+        const opt = optimizeScene(normal, { lowPower: this.lowPower });
+        opt.setQuality(this.quality);
+        normal.userData.opt = opt;
+        this.waterCtrl = await lakeReflections(normal, this.night, this.skyUniforms, opt.reflectionHidden, this.snow, this.lowPower).catch(err => { console.warn('Lake reflection unavailable', err); return null; });
+        this.waterCtrl?.setQuality(QUALITY_PRESETS[this.quality]);
         this.campusClock.update(true);
         this._setMainModel(normal);
         this.teleportTo(0, true);
+        this._updateMovement(0);
+        this._positionSun();
+        // Precompile shaders while loading overlay is visible to eliminate first-turn stutters
+        this.loadingText.textContent = '正在预编译着色器…';
+        try {
+          if (typeof this.renderer.compileAsync === 'function') {
+            await this.renderer.compileAsync(this.scene, this.camera);
+          } else {
+            this.renderer.compile(this.scene, this.camera);
+          }
+          this.renderer.clear();
+          this.renderer.render(this.scene, this.camera);
+        } catch {
+          // non-fatal on software WebGL
+        }
+        this.loadedModels.normal = normal;
         this.statusBanner.classList.add('hidden');
         this._dismissLoading();
         return;
@@ -610,7 +677,12 @@ class CampusWalkthrough {
         m.onBeforeCompile = shader => {
           shader.uniforms.night = this.night;
           shader.vertexShader = 'varying vec3 vCampus;\n' + shader.vertexShader.replace(
-            '#include <project_vertex>', '#include <project_vertex>\nvCampus = (modelMatrix * vec4(transformed, 1.)).xyz;');
+            '#include <project_vertex>', `#include <project_vertex>
+            vec4 campusWorld = vec4(transformed, 1.);
+            #ifdef USE_INSTANCING
+              campusWorld = instanceMatrix * campusWorld;
+            #endif
+            vCampus = (modelMatrix * campusWorld).xyz;`);
           shader.fragmentShader = 'varying vec3 vCampus; uniform float night;\n' + shader.fragmentShader.replace(
             '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             if (night > 0.) {
@@ -659,6 +731,7 @@ class CampusWalkthrough {
     this.scene.fog.density = .00142 + .0004 * twilight + .0006 * night;
     this.renderer.toneMappingExposure = 1 + .10 * twilight;
     this.night.value = night;
+    this.snow.value = 0;
     for (const [m, light] of this.nightLights) {
       m.emissiveIntensity = light.base + night * light.gain;
     }
@@ -668,6 +741,7 @@ class CampusWalkthrough {
     const p = SEASON_PRESETS.winter;
     this.skyUniforms.daylight.value = -1;
     this.night.value = 0;
+    this.snow.value = 1;
     this.fillLight.position.set(-120, 75, -100);
     for (const [m, light] of this.nightLights) m.emissiveIntensity = light.base;
     this.skyUniforms.topColor.value.setHex(p.skyTop);
@@ -698,6 +772,8 @@ class CampusWalkthrough {
     this.snowPoints.visible = winter;
     if (winter) this._winterLight();
     else this.campusClock.update(true);
+    this._shadowAnchor.set(Infinity, Infinity, Infinity);
+    this.renderer.shadowMap.needsUpdate = true;
 
     if (!trySwapGlb) return;
     if (seasonKey === 'winter') {
@@ -711,24 +787,12 @@ class CampusWalkthrough {
           if (this.currentSeason === 'winter') this._setMainModel(winter);
           this.statusBanner.classList.add('hidden');
         } catch {
-          this.showBanner('冬日雪景 GLB 暂未就绪，已切换至实时冬日光照与 3D 飘雪');
+          this.statusBanner.classList.add('hidden');
         }
       }
     } else if (this.loadedModels.normal && this.activeMainGroup !== this.loadedModels.normal) {
       this._setMainModel(this.loadedModels.normal);
     }
-  }
-
-  _renderTeleportButtons() {
-    this.teleportList.innerHTML = '';
-    this.teleports.forEach((tp, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'tp-btn';
-      btn.innerHTML = `<span class="tp-key">${tp.key}</span><span>${tp.name}</span>`;
-      btn.addEventListener('click', () => this.teleportTo(idx));
-      this.teleportList.appendChild(btn);
-    });
   }
 
   teleportTo(index, silent = false) {
@@ -750,21 +814,34 @@ class CampusWalkthrough {
     }
 
     // Snap down onto actual floor if standing slightly above/below GLB geometry
+    this.activeOpt?.updateCulling(this.playerPos, true);
     const groundY = this._sampleGroundY(this.playerPos.x, this.playerPos.y + 3.2, this.playerPos.z);
     if (groundY !== null && Math.abs(groundY - this.playerPos.y) < 3.5) {
       this.playerPos.y = groundY;
     }
+    this.smoothY = this.playerPos.y;
+    this.smoothYaw = this.yaw;
+    this.smoothPitch = this.pitch;
+    this.velX = 0;
+    this.velZ = 0;
+    this.flyVelY = 0;
+    this._shadowAnchor.set(Infinity, Infinity, Infinity);
+    this.renderer.shadowMap.needsUpdate = true;
 
     if (tp.season && !silent) this.applySeason(tp.season, true);
-    this.teleportList.querySelectorAll('.tp-btn').forEach((b, i) => b.classList.toggle('active', i === index));
   }
 
   togglePhone() {
+    if (this.cameraMode) {
+      this.closeCamera(false);
+      return;
+    }
     if (this.phoneVM.isOpenOrOpening()) this.closePhone();
     else this.openPhone();
   }
 
   openPhone() {
+    if (this.cameraMode) this.closeCamera(true);
     if (this.pointerLocked) document.exitPointerLock?.();
     this.keys.clear();
     this.phoneVM.raise();
@@ -772,6 +849,143 @@ class CampusWalkthrough {
 
   closePhone() {
     this.phoneVM.lower();
+  }
+
+  openCamera() {
+    this.cameraMode = true;
+    this.musicApp.closeUI();
+    document.body.classList.add('camera-mode');
+    this.camOverlay.classList.remove('hidden');
+    this.camOverlay.setAttribute('aria-hidden', 'false');
+    this.setCameraOrient(this.cameraOrient);
+  }
+
+  closeCamera(returnToPhone = false) {
+    this.cameraMode = false;
+    document.body.classList.remove('camera-mode');
+    this.camOverlay.classList.add('hidden');
+    this.camOverlay.setAttribute('aria-hidden', 'true');
+    if (returnToPhone) {
+      this.musicApp.openUI();
+    } else {
+      this.phoneVM.lower();
+    }
+  }
+
+  setCameraOrient(orient) {
+    this.cameraOrient = orient === 'portrait' ? 'portrait' : 'landscape';
+    this.camFrame.classList.toggle('landscape', this.cameraOrient === 'landscape');
+    this.camFrame.classList.toggle('portrait', this.cameraOrient === 'portrait');
+    document.querySelectorAll('.cam-orient-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.orient === this.cameraOrient);
+    });
+  }
+
+  capturePhoto() {
+    const portrait = this.cameraOrient === 'portrait';
+    const outW = portrait ? 1080 : 1920;
+    const outH = portrait ? 1920 : 1080;
+
+    // Match the exact crop visible inside #cam-frame without distortion or zoom
+    const rect = this.camFrame.getBoundingClientRect();
+    const hFrac = Math.min(1, Math.max(0.1, (rect.height || window.innerHeight) / (window.innerHeight || 1)));
+    const prevAspect = this.camera.aspect;
+    const prevFov = this.camera.fov;
+    const prevPR = this.renderer.getPixelRatio();
+    const prevSize = new THREE.Vector2();
+    this.renderer.getSize(prevSize);
+
+    let dataUrl = '';
+    try {
+      const cropFov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(prevFov * 0.5)) * hFrac) * 180 / Math.PI;
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(outW, outH, false);
+      this.camera.aspect = outW / outH;
+      this.camera.fov = cropFov;
+      this.camera.updateProjectionMatrix();
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+      dataUrl = this.renderer.domElement.toDataURL('image/png');
+    } finally {
+      this.renderer.setPixelRatio(prevPR);
+      this.renderer.setSize(prevSize.x, prevSize.y, false);
+      this.camera.aspect = prevAspect;
+      this.camera.fov = prevFov;
+      this.camera.updateProjectionMatrix();
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    if (!dataUrl) return;
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const filename = `xiangyang-no4-${this.cameraOrient}-${stamp}.png`;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    // Brief shutter flash + confirmation toast
+    this.camFlash.classList.add('active');
+    requestAnimationFrame(() => this.camFlash.classList.remove('active'));
+    this.camToast.textContent = `已保存原图 ${outW}×${outH} (${filename})`;
+    this.camToast.classList.remove('hidden');
+    clearTimeout(this._camToastTimer);
+    this._camToastTimer = setTimeout(() => this.camToast.classList.add('hidden'), 2400);
+    return { filename, width: outW, height: outH };
+  }
+
+  _syncQualityButtons() {
+    document.querySelectorAll('[data-quality]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === this.quality);
+    });
+  }
+
+  setQuality(level, persist = true) {
+    if (!QUALITY_PRESETS[level]) return;
+    this.quality = level;
+    const p = QUALITY_PRESETS[level];
+    if (persist) {
+      try { localStorage.setItem('campus-quality', level); } catch { /* ignore */ }
+    }
+    this._syncQualityButtons();
+    this.drs.setQuality(level, window.devicePixelRatio || 1);
+    this._shadowMoveSq = p.shadowMoveDist * p.shadowMoveDist;
+
+    // Resize directional shadow map cleanly on the fly
+    const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
+    const targetShadow = Math.min(p.shadowRes, this.lowPower ? 2048 : maxTex);
+    if (this.sunLight.shadow.mapSize.width !== targetShadow) {
+      this.sunLight.shadow.mapSize.set(targetShadow, targetShadow);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+
+    // Update texture anisotropy on all loaded campus meshes
+    const maxAniso = Math.min(p.aniso, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
+    for (const grp of Object.values(this.loadedModels)) {
+      if (!grp) continue;
+      grp.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          for (const tx of [m.map, m.normalMap, m.roughnessMap]) {
+            if (tx && tx.anisotropy !== maxAniso) {
+              tx.anisotropy = maxAniso;
+              tx.needsUpdate = true;
+            }
+          }
+        }
+      });
+    }
+
+    this.activeOpt?.setQuality(level, this.camera.position);
+    this.waterCtrl?.setQuality(p);
+    this._shadowAnchor.set(Infinity, Infinity, Infinity);
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   toggleFlyMode(forceState) {
@@ -787,13 +1001,14 @@ class CampusWalkthrough {
       const h = window.innerHeight;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      this.drs.setDpr(window.devicePixelRatio || 1);
       this.renderer.setSize(w, h);
       this.phoneVM.resize(w / h, 68);
     });
 
-    // Pointer lock & click-drag fallback
+    // Pointer lock & click-drag fallback (keep cursor free in camera mode so shutter/orient stay clickable)
     this.canvas.addEventListener('click', () => {
-      if (this.phoneVM.isOpenOrOpening()) return;
+      if (this.phoneVM.isOpenOrOpening() || this.cameraMode) return;
       if (this.canvas.requestPointerLock) {
         try {
           this.canvas.requestPointerLock();
@@ -811,7 +1026,7 @@ class CampusWalkthrough {
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (this.phoneVM.isOpenOrOpening()) return;
+      if (this.phoneVM.isOpenOrOpening() && !this.cameraMode) return;
       const sens = 0.0022;
       if (this.pointerLocked) {
         this.yaw -= e.movementX * sens;
@@ -825,7 +1040,7 @@ class CampusWalkthrough {
       }
     });
     this.canvas.addEventListener('mousedown', (e) => {
-      if (e.button === 0 && !this.phoneVM.isOpenOrOpening()) {
+      if (e.button === 0 && (!this.phoneVM.isOpenOrOpening() || this.cameraMode)) {
         this.dragging = true;
         this.lastMouse = { x: e.clientX, y: e.clientY };
       }
@@ -846,13 +1061,14 @@ class CampusWalkthrough {
         this.togglePhone();
         return;
       }
+      if (code === 'Escape' && this.cameraMode) {
+        e.preventDefault();
+        this.closeCamera(false);
+        return;
+      }
       if (code === 'Escape' && this.phoneVM.isOpenOrOpening()) {
         e.preventDefault();
         this.closePhone();
-        return;
-      }
-      if (code === 'KeyT') {
-        this.teleportBar.classList.toggle('collapsed');
         return;
       }
       if (code === 'KeyK') {
@@ -871,15 +1087,8 @@ class CampusWalkthrough {
         this.toggleFlyMode();
         return;
       }
-      if (code.startsWith('Digit')) {
-        const idx = this.teleports.findIndex(tp => String(tp.key) === code.slice(5));
-        if (idx >= 0 && idx < this.teleports.length) {
-          this.teleportTo(idx);
-          return;
-        }
-      }
 
-      if (this.phoneVM.isOpenOrOpening()) return;
+      if (this.phoneVM.isOpenOrOpening() && !this.cameraMode) return;
 
       if (code === 'Space' && !e.repeat) {
         const now = performance.now();
@@ -906,22 +1115,31 @@ class CampusWalkthrough {
     document.querySelectorAll('[data-season]').forEach((btn) => {
       btn.addEventListener('click', () => this.applySeason(btn.dataset.season, true));
     });
-    document.getElementById('btn-teleport-toggle').addEventListener('click', () => {
-      this.teleportBar.classList.toggle('collapsed');
+    document.querySelectorAll('[data-quality]').forEach((btn) => {
+      btn.addEventListener('click', () => this.setQuality(btn.dataset.quality, true));
     });
     document.getElementById('btn-raise-phone').addEventListener('click', () => this.togglePhone());
     document.getElementById('mini-phone').addEventListener('click', () => this.togglePhone());
     document.getElementById('mini-open-trigger').addEventListener('click', () => this.togglePhone());
+    document.getElementById('cam-back-btn').addEventListener('click', () => this.closeCamera(true));
+    document.getElementById('cam-exit-btn').addEventListener('click', () => this.closeCamera(false));
+    document.getElementById('cam-shutter-btn').addEventListener('click', () => this.capturePhoto());
+    document.querySelectorAll('.cam-orient-btn').forEach((btn) => {
+      btn.addEventListener('click', () => this.setCameraOrient(btn.dataset.orient));
+    });
     document.getElementById('status-retry-btn').addEventListener('click', () => this._bootstrapScene());
     document.getElementById('status-close-btn').addEventListener('click', () => this.statusBanner.classList.add('hidden'));
   }
 
   _sampleGroundY(x, fromY, z) {
     if (!this.groundColliders.length) return 0;
-    this.downRay.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0));
+    this._rayOrigin.set(x, fromY, z);
+    this.downRay.set(this._rayOrigin, this._downDir);
+    if (this.groundGrid) {
+      return this.groundGrid.sampleGroundY(this.downRay, x, fromY, z);
+    }
     const hits = this.downRay.intersectObjects(this.groundColliders, false);
     if (!hits.length) return null;
-    // Choose highest surface below fromY that isn't unreasonably thin ceiling far above feet
     for (const h of hits) {
       if (h.point.y <= fromY - 0.1) return h.point.y;
     }
@@ -930,19 +1148,33 @@ class CampusWalkthrough {
 
   _canMoveHoriz(fromPos, dirNorm, dist) {
     if (!this.colliders.length || this.flyMode) return true;
-    this.wallRay.far = dist + WALL_CLEARANCE;
+    const maxDist = dist + WALL_CLEARANCE;
+    this.wallRay.far = maxDist;
     for (const h of [0.68, 1.32]) {
-      this.wallRay.set(new THREE.Vector3(fromPos.x, fromPos.y + h, fromPos.z), dirNorm);
-      const hits = this.wallRay.intersectObjects(this.colliders, false);
-      if (hits.length > 0 && hits[0].distance < dist + WALL_CLEARANCE) {
-        return false;
+      this._rayOrigin.set(fromPos.x, fromPos.y + h, fromPos.z);
+      this.wallRay.set(this._rayOrigin, dirNorm);
+      if (this.colliderGrid) {
+        if (this.colliderGrid.hasHitWithin(this.wallRay, fromPos.x, fromPos.z, maxDist)) return false;
+      } else {
+        const hits = this.wallRay.intersectObjects(this.colliders, false);
+        if (hits.length > 0 && hits[0].distance < maxDist) return false;
       }
     }
     return true;
   }
 
   _updateMovement(dt) {
-    if (this.phoneVM.isOpenOrOpening()) return;
+    if (this.phoneVM.isOpenOrOpening() && !this.cameraMode) return;
+
+    // Smooth camera look when running live frames; snap immediately when dt === 0
+    if (dt > 0) {
+      const lookK = 1 - Math.exp(-34 * dt);
+      this.smoothYaw += (this.yaw - this.smoothYaw) * lookK;
+      this.smoothPitch += (this.pitch - this.smoothPitch) * lookK;
+    } else {
+      this.smoothYaw = this.yaw;
+      this.smoothPitch = this.pitch;
+    }
 
     const fwdInput = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
                      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
@@ -957,31 +1189,60 @@ class CampusWalkthrough {
       .addScaledVector(this._tmpFwd, fwdInput)
       .addScaledVector(this._tmpRight, sideInput);
 
-    const moving = this._tmpVec.lengthSq() > 0.001;
-    if (moving) {
+    const hasInput = this._tmpVec.lengthSq() > 0.001;
+    const speed = this.flyMode
+      ? (sprint ? FLY_SPRINT_SPEED : FLY_SPEED)
+      : (sprint ? SPRINT_SPEED : WALK_SPEED);
+    let targetVx = 0, targetVz = 0;
+    if (hasInput) {
       this._tmpVec.normalize();
-      const speed = this.flyMode
-        ? (sprint ? FLY_SPRINT_SPEED : FLY_SPEED)
-        : (sprint ? SPRINT_SPEED : WALK_SPEED);
-      const stepDist = speed * dt;
+      targetVx = this._tmpVec.x * speed;
+      targetVz = this._tmpVec.z * speed;
+    }
 
-      // Axis-separated sliding so player glides along walls & straight through doorways!
-      const dxDir = new THREE.Vector3(Math.sign(this._tmpVec.x), 0, 0);
-      const dxAmt = Math.abs(this._tmpVec.x * stepDist);
-      if (dxAmt > 0.0001 && this._canMoveHoriz(this.playerPos, dxDir, dxAmt)) {
-        this.playerPos.x += this._tmpVec.x * stepDist;
+    if (dt > 0) {
+      const rate = hasInput ? 26 : 16;
+      const moveK = 1 - Math.exp(-rate * dt);
+      this.velX += (targetVx - this.velX) * moveK;
+      this.velZ += (targetVz - this.velZ) * moveK;
+      if (!hasInput && this.velX * this.velX + this.velZ * this.velZ < 0.0025) {
+        this.velX = 0;
+        this.velZ = 0;
       }
-      const dzDir = new THREE.Vector3(0, 0, Math.sign(this._tmpVec.z));
-      const dzAmt = Math.abs(this._tmpVec.z * stepDist);
-      if (dzAmt > 0.0001 && this._canMoveHoriz(this.playerPos, dzDir, dzAmt)) {
-        this.playerPos.z += this._tmpVec.z * stepDist;
+    }
+
+    const moving = Math.hypot(this.velX, this.velZ) > 0.05;
+    this._isMoving = moving || Math.abs(this.yaw - this.smoothYaw) > 0.002 || Math.abs(this.pitch - this.smoothPitch) > 0.002;
+    if (moving && dt > 0) {
+      // Axis-separated sliding so player glides along walls & straight through doorways!
+      const dxStep = this.velX * dt;
+      const dxAmt = Math.abs(dxStep);
+      if (dxAmt > 0.0001) {
+        this._dxDir.set(Math.sign(dxStep), 0, 0);
+        if (this._canMoveHoriz(this.playerPos, this._dxDir, dxAmt)) {
+          this.playerPos.x += dxStep;
+        } else {
+          this.velX = 0;
+        }
+      }
+      const dzStep = this.velZ * dt;
+      const dzAmt = Math.abs(dzStep);
+      if (dzAmt > 0.0001) {
+        this._dzDir.set(0, 0, Math.sign(dzStep));
+        if (this._canMoveHoriz(this.playerPos, this._dzDir, dzAmt)) {
+          this.playerPos.z += dzStep;
+        } else {
+          this.velZ = 0;
+        }
       }
     }
 
     if (this.flyMode) {
       const up = (this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyC') || this.keys.has('ControlLeft') ? 1 : 0);
-      this.playerPos.y += up * (sprint ? 16 : 9) * dt;
-      this.playerPos.y = Math.max(-2, this.playerPos.y);
+      const targetVy = up * (sprint ? 16 : 9);
+      const flyK = dt > 0 ? 1 - Math.exp(-16 * dt) : 1;
+      this.flyVelY += (targetVy - this.flyVelY) * flyK;
+      this.playerPos.y = Math.max(-2, this.playerPos.y + this.flyVelY * dt);
       this.isGrounded = false;
     } else if (moving || !this.isGrounded || Math.abs(this.velY) > 0.001) {
       this.velY += GRAVITY * dt;
@@ -1005,22 +1266,46 @@ class CampusWalkthrough {
       }
     }
 
+    // Smooth stair step-ups without delaying jumps or teleports
+    if (dt > 0 && this.isGrounded && !this.flyMode) {
+      const yK = 1 - Math.exp(-18 * dt);
+      this.smoothY += (this.playerPos.y - this.smoothY) * yK;
+      if (Math.abs(this.playerPos.y - this.smoothY) > 0.7) this.smoothY = this.playerPos.y;
+    } else {
+      this.smoothY = this.playerPos.y;
+    }
+
     // Subtle natural walking head-bob
     let bobY = 0;
     if (moving && !this.flyMode && this.isGrounded) {
+      const speedFrac = Math.min(1, Math.hypot(this.velX, this.velZ) / WALK_SPEED);
       this.bobPhase += dt * (sprint ? 12.5 : 8.8);
-      bobY = Math.sin(this.bobPhase) * (sprint ? 0.048 : 0.028);
+      bobY = Math.sin(this.bobPhase) * (sprint ? 0.044 : 0.024) * speedFrac;
     }
 
-    this.camera.position.set(this.playerPos.x, this.playerPos.y + EYE_HEIGHT + bobY, this.playerPos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.camera.position.set(this.playerPos.x, this.smoothY + EYE_HEIGHT + bobY, this.playerPos.z);
+    this.camera.rotation.set(this.smoothPitch, this.smoothYaw, 0, 'YXZ');
   }
 
   _positionSun() {
     this.skyDome.position.copy(this.camera.position);
-    this.sunLight.target.position.copy(this.playerPos);
-    const distance = this.currentSeason === 'winter' ? Math.hypot(...SEASON_PRESETS.winter.sunPos) * .75 : 270;
-    this.sunLight.position.copy(this.playerPos).addScaledVector(this.skyUniforms.sunDir.value, distance);
+    const sunDir = this.skyUniforms.sunDir.value;
+    const moved = this._shadowAnchor.distanceToSquared(this.playerPos) > this._shadowMoveSq;
+    const sunChanged = this._shadowSunDir.dot(sunDir) < 0.99999;
+    if (moved || sunChanged || this.renderer.shadowMap.needsUpdate) {
+      // Snap shadow anchor to 2m grid to avoid texel swimming while moving.
+      this._shadowAnchor.set(
+        Math.round(this.playerPos.x * 0.5) * 2,
+        Math.round(this.playerPos.y * 0.5) * 2,
+        Math.round(this.playerPos.z * 0.5) * 2
+      );
+      this._shadowSunDir.copy(sunDir);
+      this.sunLight.target.position.copy(this._shadowAnchor);
+      this.sunLight.target.updateMatrixWorld();
+      const distance = this.currentSeason === 'winter' ? Math.hypot(...SEASON_PRESETS.winter.sunPos) * .75 : 270;
+      this.sunLight.position.copy(this._shadowAnchor).addScaledVector(sunDir, distance);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   _updateSnow(dt) {
@@ -1051,23 +1336,47 @@ class CampusWalkthrough {
 
   _animate() {
     requestAnimationFrame(this._animate);
+    const now = performance.now();
+    if (this._lastFrameTs > 0 && this.loadedModels.normal) {
+      this.drs.record(now - this._lastFrameTs, this._isMoving);
+    }
+    this._lastFrameTs = now;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     this.elapsed += dt;
+    this.windTime.value = this.elapsed;
 
     this.campusClock.update();
     this._updateMovement(dt);
+    this.activeOpt?.updateCulling(this.camera.position);
     this._positionSun();
     this._updateSnow(dt);
 
-    const trackState = this.musicApp.getState();
-    this.phoneVM.update(dt, this.elapsed, trackState);
+    if (this.phoneVM.isVisible || this.phoneVM.state !== 'idle') {
+      this.phoneVM.update(dt, this.elapsed, this.musicApp.getState());
+    }
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
     this.phoneVM.render(this.renderer);
 
-    // Lightweight telemetry update
-    this.telemetry.textContent = `X: ${this.playerPos.x.toFixed(1)} · Y: ${this.playerPos.y.toFixed(1)} · Z: ${this.playerPos.z.toFixed(1)} · ${this.flyMode ? '飞行' : '步行'}`;
+    if (this.loadedModels.normal) {
+      if (!this._fpsSince || now - this._fpsSince > 2500) {
+        this._fpsSince = now;
+        this._frames = 0;
+      }
+      this._frames++;
+      if (now - this._fpsSince >= 1000) {
+        this._fps = Math.round(this._frames * 1000 / (now - this._fpsSince)) + ' FPS · ';
+        this._fpsSince = now;
+        this._frames = 0;
+      }
+    }
+    // Update telemetry DOM only when displayed coordinates or mode change
+    const tel = `${this._gpuLabel} · ${this._fps}X: ${this.playerPos.x.toFixed(1)} · Y: ${this.playerPos.y.toFixed(1)} · Z: ${this.playerPos.z.toFixed(1)} · ${this.flyMode ? '飞行' : '步行'}`;
+    if (tel !== this._lastTelemetry) {
+      this._lastTelemetry = tel;
+      this.telemetry.textContent = tel;
+    }
   }
 }
 

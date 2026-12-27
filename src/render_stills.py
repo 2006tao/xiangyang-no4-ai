@@ -12,6 +12,8 @@ if str(SRC_DIR) not in sys.path:
 
 from world import setup_cycles_optix
 from weather import setup_weather
+from production import job, render_png, valid_png
+from scene_audit import inspect_scene, render_key
 
 SHOTS = [
     ("01_south_gate_clouds",     "Cam_01_SouthGate",            "golden_clouds"),
@@ -32,17 +34,22 @@ SHOTS = [
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
-    p.add_argument("--mode", choices=["preview", "final"], default="preview")
+    p.add_argument("--mode", choices=["proof", "preview", "final"], default="preview")
     p.add_argument("--samples", type=int, default=0)
     p.add_argument("--only", type=str, default="")
     return p.parse_args(argv)
 
 
-def main():
-    args = parse_args()
+def main(args, report):
+    inspect_scene(report)
     scene = bpy.context.scene
 
-    if args.mode == "final":
+    if args.mode == "proof":
+        width,height,samples=640,360,4
+        out_dir=ROOT / "renders" / "proof"
+        if not args.only:
+            args.only="02"
+    elif args.mode == "final":
         width, height = 1920, 1080
         samples = args.samples or 96
         out_dir = ROOT / "renders" / "final_v2"
@@ -57,29 +64,30 @@ def main():
     scene.cycles.transparent_max_bounces = 24
 
     only_set = {s.strip() for s in args.only.split(",") if s.strip()}
-    active_preset = None
-
-    t_all = time.time()
-    for fname, cam_name, preset in SHOTS:
-        if only_set and not any(fname.startswith(k) or k == fname for k in only_set):
-            continue
+    selected = [shot for shot in SHOTS if not only_set or any(shot[0].startswith(k) for k in only_set)]
+    if not selected or (args.mode == "proof" and len(selected) != 1):
+        raise ValueError('Select one valid --only prefix for proof')
+    key = render_key((width,height,samples,scene.cycles.transparent_max_bounces))
+    report.update(resolution=[width,height],samples=samples,images=[],rendered=0)
+    for fname, cam_name, preset in selected:
         cam = bpy.data.objects.get(cam_name)
-        if not cam:
-            print(f"[Render] WARNING: camera {cam_name} missing, skipping", flush=True)
-            continue
-        if preset != active_preset:
-            setup_weather(scene, preset=preset)
-            active_preset = preset
-
+        if not cam or cam.type!='CAMERA':
+            raise RuntimeError('Missing camera '+cam_name)
         scene.camera = cam
-        out_path = out_dir / f"{fname}.png"
-        scene.render.filepath = str(out_path)
-        t0 = time.time()
-        bpy.ops.render.render(write_still=True)
-        print(f"[Render] {out_path.name} ({width}x{height} @ {samples}spp, {preset}) -> {time.time() - t0:.1f}s", flush=True)
-
-    print(f"[Render] Batch complete in {time.time() - t_all:.1f}s", flush=True)
+        out_path = out_dir / key / f"{fname}-{cam_name}-{preset}.png"
+        report['images'].append(str(out_path))
+        if valid_png(out_path,width,height):
+            print('[cache]',out_path)
+            continue
+        setup_weather(scene, preset=preset)
+        t0 = time.perf_counter()
+        if render_png(scene,out_path):
+            report['render_s']=round(report.get('render_s',0)+time.perf_counter()-t0,3)
+            report['rendered']+=1
+        print('[render]',out_path,flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    args=parse_args()
+    with job('still',output_mib=12*len(SHOTS),label='still-'+args.mode) as report:
+        main(args,report)

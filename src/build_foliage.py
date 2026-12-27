@@ -700,6 +700,18 @@ class _SpatialFilter:
                     add_poly(outer, 1.8, 0.8, 0.45)
         for p in osm_data.get("pitches", []):
             add_poly(p.get("points", []), 1.8, 0.8, 0.45)
+        # Keep the 3 north-of-gym basketball courts & table-tennis zone apron 100% free of trees/shrubs/grass!
+        gx_f, gy_f, gang_f = -182.0, -16.0, 0.143
+        ca_f, sa_f = math.cos(gang_f), math.sin(gang_f)
+        gym_court_rect = []
+        for lx_f, ly_f in ((-11.5, 16.5), (41.0, 16.5), (41.0, 52.5), (-11.5, 52.5)):
+            wx = gx_f + lx_f * ca_f - ly_f * sa_f
+            wy = gy_f + lx_f * sa_f + ly_f * ca_f
+            gym_court_rect.append([wx, -wy])
+        add_poly(gym_court_rect, 2.0, 1.0, 0.6)
+        # Keep 百味轩 & 思味轩 south entrance plazas clear of shrubs
+        for ecx, ecy, hw, hd in ((28.0, 189.2, 14.5, 4.5), (77.2, 204.2, 11.5, 4.5)):
+            add_poly([[ecx - hw, -(ecy - hd)], [ecx + hw, -(ecy - hd)], [ecx + hw, -(ecy + hd)], [ecx - hw, -(ecy + hd)]], 1.6, 1.0, 0.6)
         for trk in osm_data.get("tracks", []):
             if len(trk.get("points", [])) >= 6:
                 add_poly(trk.get("points", []), 2.2, 1.0, 0.5)
@@ -748,6 +760,16 @@ class _SpatialFilter:
             [(-12.0, 168.0), (22.0, 173.5), (62.0, 180.0), (104.0, 187.5)],
         ):
             add_polyline(loop_path, 5.2, 4.4, 4.6)
+        # Keep small bridges, store back walkways & canteen back doors 100% clear of trees/shrubs/tufts
+        for entry_walk in (
+            [(-20.0, 193.9), (-11.5, 195.2)],   # Boys' store front bridge
+            [(-47.7, 194.4), (-49.3, 206.0)],   # Boys' store north back walkway
+            [(-11.0, 206.8), ( -6.2, 207.6)],   # 百味轩 west back door walkway
+            [(102.5, 192.4), (111.1, 193.7)],   # Girls' store front bridge
+            [(137.3, 202.8), (135.4, 215.8)],   # Girls' store north back walkway
+            [( 90.6, 221.8), ( 98.2, 222.9)],   # 思味轩 east dorm-side door walkway
+        ):
+            add_polyline(entry_walk, 4.5, 3.8, 3.6)
 
     def blocked(self, x, y, is_shrub=False, mode=None):
         m_type = mode or ("shrub" if is_shrub else "tree")

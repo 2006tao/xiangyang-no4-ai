@@ -20,6 +20,8 @@
 
 3. 打开 [本机校园漫游](http://127.0.0.1:5173/viewer/)，等待模型加载，点击画面后用鼠标转向。再次启动只需第二条命令，按 `Ctrl+C` 关闭服务。
 
+**Linux 双显卡电脑**可以在项目目录运行 `./tools/launch-rtx.sh`，用独立的 Chrome 窗口体验。左下角显示显卡和实时帧率。如果仍显示 Intel，请确认在新窗口内体验。页面右上角可以切换画质。
+
 **第一次来**可以按 `1` 看南门，按 `2` 到校徽岛，按 `3` 站在明德楼二楼外廊，按 `4` 进入高三（29）班。想看屋顶和连廊，按 `F` 进入飞行模式，再按住空格升高。
 
 **想看日出和晚霞？** 按 `Esc` 释放鼠标，点右上角「襄阳时间」。默认跟随北京时间，也可以拖动滑条、选择清晨、正午、傍晚或夜晚，或点「播放一天」用 60 秒看完一个昼夜。点「跟随北京时间」恢复实时光照。
@@ -72,9 +74,27 @@
 阔叶和柳叶贴图使用 [Poly Haven · Tree Small 02](https://polyhaven.com/a/tree_small_02) 的叶面颜色样本（[CC0](https://polyhaven.com/license)）。枝叶、树皮、石材、窗灯和水面细节由 `viewer/` 加载，单独打开 GLB 只能看到基础材质。
 
 <details>
+<summary>本地制作与性能检查</summary>
+
+完整制作工作区使用 Linux、Blender 4.5 LTS 和 Python 3。Blender 可在 PATH 或 `~/.local/blender/blender`，也可设置 `BLENDER`。日常漫游无需这些工具。检查校园需要本地母版和烘焙输入，源码 ZIP 里的 GLB 可以直接漫游。
+
+| 目标 | 在项目根目录执行 |
+| --- | --- |
+| 创建、保存、重新打开并渲染测试廊架 | `tools/studio sample` |
+| 测试和只读校园审计 | `tools/studio check` |
+| 检查其他 Blender 资产 | `tools/studio audit 路径.blend` |
+| 单张至善广场小样 | `tools/studio proof 02` |
+| 只检查成片缺帧 | `tools/studio frames` |
+| 校园服务运行后对比浏览器默认显卡和独显 | 依次执行 `tools/studio bench default`、`tools/studio bench rtx` |
+
+浏览器基准需要本机 Chrome 和 Playwright Core，可用 `npm --prefix renders/qa install --no-save playwright-core@1.66.1` 准备。结果在 `renders/perf/`，工作约定见 [AGENTS.md](AGENTS.md)。
+
+</details>
+
+<details>
 <summary>开发者选读 · 重建日常模型</summary>
 
-在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK，南门校名优先使用文鼎楷书（Linux 软件包 `fonts-arphic-ukai`）。以下命令会重新生成模型和传送点。
+在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK，南门校名优先使用文鼎楷书（Linux 软件包 `fonts-arphic-ukai`）。以下命令会重新生成模型和传送点。烘焙前需具备 `assets/pbr_hq/` 中的 asphalt_04、leafy_grass、red_brick_03 和 bark_brown_02 三通道素材。已有可用烘焙贴图可跳过第一步。
 
 ```sh
 python3 src/bake_pbr_textures.py

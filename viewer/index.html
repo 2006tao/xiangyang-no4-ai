@@ -32,8 +32,7 @@
         <span><kbd>WASD</kbd> 步行</span>
         <span><kbd>Shift</kbd> 冲刺</span>
         <span><kbd>Space</kbd> 跳跃 / 双击飞行</span>
-        <span><kbd>M</kbd> 举起手机听歌</span>
-        <span><kbd>0–9</kbd> 快速传送</span>
+        <span><kbd>M</kbd> 举起手机听歌/拍照</span>
       </div>
     </div>
   </div>
@@ -57,12 +56,16 @@
     </div>
 
     <div class="hud-right">
+      <div class="season-group" role="group" aria-label="画质档位">
+        <button class="season-btn" data-quality="low" type="button" title="低分辨率自适应与轻量细节，核显最流畅">流畅</button>
+        <button class="season-btn" data-quality="medium" type="button" title="清晰分辨率与流畅帧率均衡">标准</button>
+        <button class="season-btn" data-quality="high" type="button" title="高分辨率无降采样、高清阴影与全细节">高画质</button>
+      </div>
       <div class="season-group" role="group" aria-label="气象与季节">
         <button class="season-btn active" id="time-toggle" type="button" popovertarget="time-panel" title="调整襄阳时间">襄阳时间 <span id="campus-clock"></span> ▾</button>
         <button class="season-btn" data-season="winter" type="button">❄ 冬日初雪</button>
       </div>
-      <button id="btn-teleport-toggle" class="hud-btn" type="button" title="展开/收起传送点 [T]">传送<span> [T]</span></button>
-      <button id="btn-raise-phone" class="hud-btn primary" type="button" title="举起手机播放音乐 [M]">📱<span> 举起手机 [M]</span></button>
+      <button id="btn-raise-phone" class="hud-btn primary" type="button" title="举起手机听歌 / 拍照 [M]">📱<span> 举起手机 [M]</span></button>
     </div>
   </header>
 
@@ -81,18 +84,13 @@
     </div>
   </section>
 
-  <!-- Quick Teleport Bar (Hotkeys 1-9) -->
-  <nav id="teleport-bar" class="teleport-bar">
-    <div id="teleport-list" class="teleport-list"></div>
-  </nav>
-
   <!-- Center crosshair (visible during PointerLock) -->
   <div id="crosshair" class="crosshair hidden"></div>
 
   <!-- Click-to-roam hint -->
   <div id="pointer-prompt" class="pointer-prompt">
     <span>点击画面进入第一人称视角</span>
-    <small>WASD 移动 · Shift 冲刺 · 双击 Space 飞行 · M 举起手机听歌</small>
+    <small>WASD 移动 · Shift 冲刺 · 双击 Space 飞行 · M 举起手机听歌/拍照</small>
   </div>
 
   <!-- Bottom Left Compact Telemetry & Key Legend -->
@@ -102,7 +100,6 @@
       <span><kbd>WASD</kbd> 移动</span>
       <span><kbd>Shift</kbd> 加速</span>
       <span><kbd>Space×2</kbd> 飞行</span>
-      <span><kbd>0–9</kbd> 传送</span>
       <span><kbd>K</kbd> 播放/暂停</span>
       <span><kbd>B/N</kbd> 切歌</span>
     </div>
@@ -112,8 +109,8 @@
   <div id="mini-player" class="mini-player">
     <div id="mini-cover" class="mini-cover">♪</div>
     <div class="mini-info" id="mini-open-trigger" title="点击举起手机 [M]">
-      <div id="mini-title" class="mini-title">晴日课间钢琴曲</div>
-      <div id="mini-artist" class="mini-artist">襄阳四中校园原声</div>
+      <div id="mini-title" class="mini-title">未选择音乐</div>
+      <div id="mini-artist" class="mini-artist">导入本地音乐或登录网易云</div>
     </div>
     <div class="mini-eq" id="mini-eq"><span></span><span></span><span></span></div>
     <div class="mini-controls">
@@ -147,6 +144,7 @@
           </div>
         </div>
         <div class="ypm-top-actions">
+          <button id="ypm-camera-btn" class="ypm-action-btn primary" type="button" title="打开手机相机拍照">📷 拍照</button>
           <button id="ypm-theme-toggle" class="ypm-icon-btn" type="button" title="切换浅色/深色主题">🌙</button>
           <button id="ypm-close-btn" class="ypm-close-btn" type="button">收起手机继续漫游 <kbd>M</kbd></button>
         </div>
@@ -176,7 +174,7 @@
           <div id="ypm-playlists" class="ypm-playlists">
             <button class="ypm-playlist-item active" data-pl="offline" type="button">
               <span class="pl-dot"></span>
-              <span class="pl-name">至善四季 · 校园原声</span>
+              <span class="pl-name">我的本地音乐</span>
             </button>
           </div>
           <div id="ypm-user-card" class="ypm-user-card hidden">
@@ -195,7 +193,7 @@
             <div class="ypm-section-head">
               <div>
                 <h2>本地离线音乐库</h2>
-                <p>100% 离线可用 · 已预置 4 首校园原声轻音乐，也可导入你自己的音乐文件/文件夹</p>
+                <p>导入你自己的本地音频文件或文件夹（纯本地离线播放）</p>
               </div>
               <div class="ypm-import-actions">
                 <label class="ypm-action-btn primary">
@@ -281,8 +279,8 @@
                   <span>♪</span>
                 </div>
                 <div class="ypm-np-meta">
-                  <h2 id="ypm-np-title">晴日课间钢琴曲</h2>
-                  <p id="ypm-np-artist">襄阳四中校园原声 · 至善四季</p>
+                  <h2 id="ypm-np-title">未选择音乐</h2>
+                  <p id="ypm-np-artist">导入本地音乐或扫码登录网易云</p>
                 </div>
                 <canvas id="ypm-visualizer" width="320" height="72"></canvas>
               </div>
@@ -302,8 +300,8 @@
           <div class="ypm-bar-song" id="ypm-open-lyrics" title="查看歌词与频谱">
             <div id="ypm-bar-cover" class="ypm-bar-cover">♪</div>
             <div class="ypm-bar-song-text">
-              <div id="ypm-bar-title" class="bar-title">晴日课间钢琴曲</div>
-              <div id="ypm-bar-artist" class="bar-artist">襄阳四中校园原声</div>
+              <div id="ypm-bar-title" class="bar-title">未选择音乐</div>
+              <div id="ypm-bar-artist" class="bar-artist">导入本地音乐或登录网易云</div>
             </div>
           </div>
 
@@ -313,17 +311,33 @@
             <button id="ypm-play-btn" class="ctrl-btn play" type="button" title="播放/暂停 [K]">▶</button>
             <button id="ypm-next-btn" class="ctrl-btn" type="button" title="下一首 [N]">⏭</button>
             <div class="ypm-time-label">
-              <span id="ypm-cur-time">0:00</span> / <span id="ypm-dur-time">0:40</span>
+              <span id="ypm-cur-time">0:00</span> / <span id="ypm-dur-time">0:00</span>
             </div>
           </div>
 
           <div class="ypm-bar-right">
             <button id="ypm-mute-btn" class="ctrl-btn small" type="button" title="静音">🔊</button>
             <input id="ypm-volume" type="range" min="0" max="1" step="0.01" value="0.78" aria-label="音量" />
-            <span id="ypm-source-badge" class="source-badge">本地离线</span>
+            <span id="ypm-source-badge" class="source-badge">本地音乐</span>
           </div>
         </div>
       </footer>
+    </div>
+  </div>
+
+  <!-- Phone Camera Viewfinder Overlay (Landscape / Portrait original PNG capture) -->
+  <div id="cam-overlay" class="cam-overlay hidden" aria-hidden="true">
+    <div id="cam-frame" class="cam-frame landscape"></div>
+    <div id="cam-flash" class="cam-flash"></div>
+    <div id="cam-toast" class="cam-toast hidden"></div>
+    <div class="cam-bar">
+      <button id="cam-back-btn" class="cam-pill-btn" type="button">返回手机</button>
+      <div class="cam-orient-group" role="group" aria-label="拍照方向">
+        <button class="cam-orient-btn active" data-orient="landscape" type="button">横屏</button>
+        <button class="cam-orient-btn" data-orient="portrait" type="button">竖屏</button>
+      </div>
+      <button id="cam-shutter-btn" class="cam-shutter-btn" type="button" title="原图直出并保存到本地" aria-label="拍照"></button>
+      <button id="cam-exit-btn" class="cam-pill-btn" type="button">收起</button>
     </div>
   </div>
 

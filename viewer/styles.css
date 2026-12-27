@@ -303,64 +303,123 @@ kbd {
   .hud-right { gap: 4px; }
 }
 
-/* Teleport bar */
-.teleport-bar {
-  position: fixed;
-  top: 58px;
-  left: 16px;
-  right: 16px;
-  z-index: 45;
-  display: flex;
-  justify-content: center;
-  transition: opacity 0.22s ease, transform 0.22s ease;
+/* Phone Camera Viewfinder */
+body.camera-mode .hud-top,
+body.camera-mode .hud-bottom-left,
+body.camera-mode .mini-player,
+body.camera-mode .pointer-prompt,
+body.camera-mode .crosshair {
+  display: none !important;
 }
-.teleport-bar.collapsed {
+.cam-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cam-frame {
+  position: relative;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+  transition: width 0.2s ease, height 0.2s ease;
+}
+.cam-frame.landscape {
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+}
+.cam-frame.portrait {
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+}
+.cam-flash {
+  position: fixed;
+  inset: 0;
+  background: #fff;
   opacity: 0;
-  transform: translateY(-12px);
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+.cam-flash.active {
+  opacity: 0.78;
+  transition: none;
+}
+.cam-toast {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(16px);
+  color: #fff;
+  font-size: 13px;
   pointer-events: none;
 }
-.teleport-list {
+.cam-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 16px;
-  backdrop-filter: blur(20px) saturate(160%);
-  background: rgba(14, 17, 24, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-}
-.tp-btn {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(244, 247, 255, 0.9);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
   border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: all 0.16s ease;
+  background: rgba(14, 17, 24, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(20px);
+  pointer-events: auto;
 }
-.tp-btn .tp-key {
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 10.5px;
-  font-weight: 700;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: rgba(240, 182, 96, 0.22);
-  color: var(--gold);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.tp-btn:hover, .tp-btn.active {
-  background: rgba(240, 182, 96, 0.22);
-  border-color: rgba(240, 182, 96, 0.55);
+.cam-pill-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
   color: #fff;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  cursor: pointer;
 }
+.cam-pill-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.cam-orient-group {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.cam-orient-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cam-orient-btn.active {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-weight: 600;
+}
+.cam-shutter-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 0 0 3px rgba(14, 17, 24, 0.85);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.cam-shutter-btn:hover { transform: scale(1.06); }
+.cam-shutter-btn:active { transform: scale(0.92); }
 
 /* Crosshair & prompt */
 .crosshair {

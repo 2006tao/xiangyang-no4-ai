@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+blender=${BLENDER:-$(command -v blender || echo "$HOME/.local/blender/blender")}
+mkdir -p renders/perf
+# Keep even the initial .blend file load and browser benchmarks serial.
+exec 9>renders/perf/studio.lock
+flock -n 9 || { echo '已有制作或测试任务运行中' >&2; exit 1; }
+case "${1:-audit}" in
+  check)
+    python3 tools/test_production.py
+    node --test viewer/*.test.js
+    "$blender" --background --factory-startup -t 4 --disable-autoexec --python-exit-code 1 -P tools/blender_fixture.py
+    exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/studio.py -- audit ;;
+  bench)
+    export NODE_PATH="$PWD/renders/qa/node_modules${NODE_PATH:+:$NODE_PATH}"
+    if [[ ${2:-rtx} == rtx ]]; then
+      export __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia
+    elif [[ $2 != default ]]; then exit 2; fi
+    exec node tools/viewer-bench.cjs "renders/perf/browser-${2:-rtx}" ;;
+  sample|audit) exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/studio.py -- "${1:-audit}" "${@:2}" ;;
+  photo)
+    exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/photo_study.py -- "${@:2}" ;;
+  proof|frames)
+    if [[ $1 == proof ]]; then script=src/render_stills.py; args=(--mode proof --only "${2:-02}"); else script=src/render_film.py; args=(); fi
+    exec "$blender" --background --factory-startup --disable-autoexec -t 6 xiangyang_no4_shuiyunshu.blend --python-exit-code 1 -P "$script" -- "${args[@]}" ;;
+  *) echo 'Usage: tools/studio [check|bench [default|rtx]|sample|audit [file.blend]|proof [02]|photo [baseline|preview|save|verify|motion] [views...]|frames]' >&2; exit 2 ;;
+esac

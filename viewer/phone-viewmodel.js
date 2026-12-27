@@ -117,13 +117,13 @@ export class PhoneViewmodel {
     this.rig.visible = false;
 
     this._redrawScreen({
-      title: '晴日课间钢琴曲',
-      artist: '襄阳四中校园原声',
-      album: '至善四季 · 校园轻音乐',
+      title: '未选择音乐',
+      artist: '导入本地音乐或登录网易云',
+      album: '',
       accent: '#f5b963',
       playing: false,
       currentTime: 0,
-      duration: 40.09,
+      duration: 0,
       spectrum: null,
     }, 0);
   }
@@ -484,7 +484,7 @@ export class PhoneViewmodel {
 
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = '500 24px -apple-system, PingFang SC, sans-serif';
-    const artist = String(trackState?.artist || '襄阳四中校园原声').slice(0, 18);
+    const artist = String(trackState?.artist || '导入本地音乐或登录网易云').slice(0, 18);
     ctx.fillText(artist, 56, 650);
 
     // Animated Audio Equalizer Bars

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-// Travel in world metres, independently of the time-lapse clock. Nearby wavelets
-// wrinkle both the reflected image and sunlight. Fade short waves at distance.
+// Travel in world metres, independently of the time-lapse clock.
+// Use three non-aligned drifting normal-map octaves so ripples look organic with zero corduroy stripes.
 function animateWater(shader, phase, speed) {
   shader.uniforms.phase = phase;
   shader.vertexShader = 'varying vec2 vWater;\n' + shader.vertexShader.replace(
@@ -10,21 +10,21 @@ function animateWater(shader, phase, speed) {
   shader.fragmentShader = 'varying vec2 vWater; uniform float phase;\n' + shader.fragmentShader.replace(
     '#include <normal_fragment_maps>', `
       float t = phase * ${speed.toFixed(2)};
-      vec2 wind = mat2(.86,-.51,.51,.86) * vWater;
-      float fine = 1. - smoothstep(.03,.24,length(fwidth(wind)));
-      vec2 swell = texture2D(normalMap, wind/9. - vec2(.034,.006)*t).rg - .5;
-      vec2 chop = texture2D(normalMap, wind.yx/3.7 + vec2(.019,-.066)*t).gr - .5;
-      float a = 5.6*wind.x + 1.4*sin(2.7*wind.y+.46*t) - 1.74*t + 6.*swell.x;
-      float b = 15.3*wind.x - 7.6*wind.y + sin(a) - 3.2*t;
-      vec2 slope = (.47*swell + .33*chop) * (.45 + .55*fine)
-        + vec2(.022,.011)*sin(a) + vec2(.029,-.023)*fine*sin(b);
-      normal = normalize(mat3(viewMatrix)*vec3(slope.x,1.,slope.y));
+      vec2 w1 = mat2(.86,-.51,.51,.86) * vWater;
+      vec2 w2 = mat2(.34,.94,-.94,.34) * vWater;
+      vec2 w3 = mat2(-.72,.69,-.69,-.72) * vWater;
+      float fine = 1. - smoothstep(.025, .22, length(fwidth(w1)));
+      vec2 swell = texture2D(normalMap, w1 / 11.5 - vec2(.028, .009) * t).rg - .5;
+      vec2 mid   = texture2D(normalMap, w2 / 5.2  + vec2(.032, -.044) * t).rg - .5;
+      vec2 chop  = texture2D(normalMap, w3 / 2.3  - vec2(.048, .052) * t).rg - .5;
+      vec2 slope = (.38 * swell + .28 * mid) * (.50 + .50 * fine) + .22 * chop * fine;
+      normal = normalize(mat3(viewMatrix) * vec3(slope.x, 1., slope.y));
     `);
 }
 
 // All three campus lakes share one water level and a single low-resolution reflection.
 // The river flows faster at its own elevation. Swimming pools stay still.
-export async function lakeReflections(root, night) {
+export async function lakeReflections(root, night, sky, hiddenDuringReflect = [], snow = { value: 0 }, lowPower = false) {
   const lakes = [];
   let river;
   root.traverse(obj => {
@@ -34,15 +34,15 @@ export async function lakeReflections(root, night) {
   if (!lakes.length || !lakes[0].material.normalMap) return;
   const { Reflector } = await import('three/addons/objects/Reflector.js');
   const mirror = new Reflector(new THREE.BufferGeometry(), {
-    textureWidth: 640, textureHeight: 360, multisample: 0, clipBias: .0001,
+    textureWidth: lowPower ? 320 : 640, textureHeight: lowPower ? 180 : 360, multisample: 0, clipBias: .0001,
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.y = .22;
   mirror.updateMatrixWorld();
   const water = lakes[0].material.clone();
-  water.color.setHex(0x465d36);
-  water.roughness = .24;
-  water.metalness = .02;
+  water.color.setHex(0x3a5438);
+  water.roughness = .16;
+  water.metalness = .04;
   water.opacity = .96;
   const strength = { value: 0 };
   const phase = { value: 0 };
@@ -54,7 +54,11 @@ export async function lakeReflections(root, night) {
   water.onBeforeCompile = shader => {
     animateWater(shader, phase, 1);
     const { tDiffuse, textureMatrix } = mirror.material.uniforms;
-    Object.assign(shader.uniforms, { lakeMap: tDiffuse, lakeMatrix: textureMatrix, strength, night });
+    Object.assign(shader.uniforms, {
+      lakeMap: tDiffuse, lakeMatrix: textureMatrix, strength, night,
+      snowCover: snow,
+      sunDir: sky.sunDir, sunColor: sky.sunColor, sunVisible: sky.daylight,
+    });
     shader.vertexShader = 'varying vec4 vLake; uniform mat4 lakeMatrix;\n' + shader.vertexShader.replace(
       '#include <project_vertex>', `#include <project_vertex>
         vec3 pos = (modelMatrix * vec4(transformed, 1.)).xyz;
@@ -62,41 +66,85 @@ export async function lakeReflections(root, night) {
     shader.fragmentShader = `
       varying vec4 vLake;
       uniform sampler2D lakeMap;
-      uniform float strength, night;
+      uniform vec3 sunDir, sunColor;
+      uniform float strength, night, snowCover, sunVisible;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 viewDir = normalize(vViewPosition);
+      float grazing = 1. - clamp(abs(dot(normal, viewDir)), 0., 1.);
+      float fresnel = .12 + .76 * pow(grazing, 2.2);
       if (strength > 0. && vLake.w > 0.) {
         vec2 uv = vLake.xy / vLake.w;
-        vec2 edge = smoothstep(vec2(0.), vec2(.05), min(uv, 1.-uv));
-        float grazing = 1. - clamp(abs(dot(normal, normalize(vViewPosition))),0.,1.);
-        vec2 bend = (mat3(viewMatrix)*vec3(slope.x,0.,slope.y)).xy;
-        vec2 distorted = uv + vec2(bend.x*.088, (bend.y+slope.x*.43+slope.y*.48)*.48);
+        vec2 edge = smoothstep(vec2(0.), vec2(.05), min(uv, 1. - uv));
+        vec2 bend = (mat3(viewMatrix) * vec3(slope.x, 0., slope.y)).xy;
+        vec2 distorted = clamp(uv + vec2(bend.x * .11, (bend.y + slope.x * .35 + slope.y * .42) * .36), .002, .998);
         vec3 reflected = texture2D(lakeMap, distorted).rgb;
-        float weight = strength * edge.x * edge.y * (.14 + .67*grazing*grazing);
-        outgoingLight = mix(outgoingLight, reflected * vec3(.86, .94, .81), weight);
-        float bank = max(length(vWater - vec2(35.,-62.))-5.2,0.);
-        outgoingLight *= 1.-.43*exp(-bank*2.);
-        outgoingLight += night*vec3(.18,.078,.022)*exp(-bank*1.82)*max(.0,.76+4.*slope.x);
+        float weight = strength * edge.x * edge.y * fresnel;
+        vec3 tint = mix(vec3(.86, .94, .84), vec3(.84, .90, .96), snowCover);
+        outgoingLight = mix(outgoingLight, reflected * tint, weight);
+      }
+      // Subtle sunlit wave sparkle during daylight
+      vec3 lightV = normalize(mat3(viewMatrix) * sunDir);
+      vec3 halfV = normalize(lightV + viewDir);
+      float glint = pow(max(dot(normal, halfV), 0.), 180.) * max(0., sunVisible) * (1. - snowCover * .7);
+      outgoingLight += sunColor * glint * 1.15;
+      // Willow island bank contact shadow & nighttime warm planter glow
+      float bank = max(length(vWater - vec2(35., -62.)) - 5.2, 0.);
+      outgoingLight *= 1. - .38 * exp(-bank * 2.1);
+      outgoingLight += night * vec3(.22, .095, .026) * exp(-bank * 1.75) * max(.0, .80 + 3.2 * slope.x);
+      // Icy winter sheen along shallow banks in snow mode
+      if (snowCover > .01) {
+        float rimIce = snowCover * (.22 + .58 * exp(-bank * 1.6));
+        outgoingLight = mix(outgoingLight, vec3(.72, .80, .88), rimIce * .65);
       }
       #include <opaque_fragment>`);
   };
   const bounds = lakes.map(obj => new THREE.Box3().setFromObject(obj));
   let last = -Infinity;
+  let lastState = '';
+  let intervalMs = lowPower ? 110 : 65;
   const reflect = (renderer, scene, camera) => {
     const now = performance.now();
     phase.value = now / 1000;
     const d = Math.min(...bounds.map(box => box.distanceToPoint(camera.position)));
     strength.value = camera.position.y <= .22 ? 0 : 1 - THREE.MathUtils.smoothstep(d, 52, 102);
-    if (!strength.value || now - last < 90) return;
+    if (!strength.value) return;
+    const sun = sky?.sunDir?.value;
+    const state = [
+      Math.round(camera.position.x * 40), Math.round(camera.position.y * 40), Math.round(camera.position.z * 40),
+      Math.round(camera.quaternion.x * 400), Math.round(camera.quaternion.y * 400), Math.round(camera.quaternion.z * 400), Math.round(camera.quaternion.w * 400),
+      Math.round(night.value * 100), sun ? Math.round(sun.y * 200) : 0, Math.round(snow.value * 10),
+    ].join(',');
+    if (state === lastState || now - last < intervalMs) return;
     last = now;
+    lastState = state;
+    const prevAuto = renderer.shadowMap.autoUpdate;
+    const prevNeeds = renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = false;
+    const prevVis = [];
+    for (let i = 0; i < hiddenDuringReflect.length; i++) {
+      const obj = hiddenDuringReflect[i];
+      if (obj.visible) { obj.visible = false; prevVis.push(obj); }
+    }
     lakes.forEach(obj => { obj.visible = false; });
     try {
       mirror.onBeforeRender(renderer, scene, camera);
     } finally {
       lakes.forEach(obj => { obj.visible = true; });
+      for (let i = 0; i < prevVis.length; i++) prevVis[i].visible = true;
+      renderer.shadowMap.autoUpdate = prevAuto;
+      renderer.shadowMap.needsUpdate = prevNeeds;
     }
   };
   for (const obj of lakes) {
     obj.material = water;
     obj.onBeforeRender = reflect;
   }
+  return {
+    setQuality({ reflectW = 512, reflectH = 288, reflectMs = 65 } = {}) {
+      intervalMs = reflectMs;
+      mirror.getRenderTarget?.().setSize(reflectW, reflectH);
+      lastState = '';
+    },
+  };
 }

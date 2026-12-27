@@ -387,6 +387,7 @@ def build_detailed_building(
     walkable_court=False,
     plaza_wing=None,
     tower_edge=None,
+    store_cutout=None,
 ):
     """Builds a TRUE 3D architectural building directly from an OSM footprint polygon:
     - Recessed physical window alcoves (0.38m deep!) with dark mullions & reflective glass
@@ -484,7 +485,7 @@ def build_detailed_building(
     n = len(pts)
     is_corridor_bldg = (style == "campus_teaching" and floors >= 3)
     is_teaching_ext = (style == "campus_teaching")
-    is_blue_roof = style in ("campus_teaching", "campus_dorm")
+    is_blue_roof = style in ("campus_teaching", "campus_dorm") and floors >= 3
 
     # Pre-classify each edge so ONLY courtyard-facing wings get open 1.92m corridors
     # (never double-loaded opposing corridors eating classrooms!), while outer street facades
@@ -503,8 +504,20 @@ def build_detailed_building(
         mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
         toward_c = (cx - mx) * nx + (cy - my) * ny
         has_corr = is_corridor_bldg and elen >= 18.0 and (toward_c > 1.0)
-        is_teach_stair = is_corridor_bldg and (7.5 <= elen < 18.0) and (toward_c < -8.0)
-        is_dorm_stair = (style == "campus_dorm" and floors >= 4 and 8.0 <= elen <= 12.2 and toward_c < -10.0)
+        # Only true protruding wing end-caps (perpendicular to both neighbors & convex at both corners)
+        # get stair towers, never split collinear spine walls or recessed courtyard walls.
+        p0, p3 = pts[(i - 1) % n], pts[(i + 2) % n]
+        v0x, v0y = x1 - p0[0], y1 - p0[1]
+        v2x, v2y = p3[0] - x2, p3[1] - y2
+        l0, l2 = math.hypot(v0x, v0y), math.hypot(v2x, v2y)
+        perp_ends = (
+            l0 > 0.2 and l2 > 0.2
+            and abs((dx * v0x + dy * v0y) / (elen * l0)) < 0.35
+            and abs((dx * v2x + dy * v2y) / (elen * l2)) < 0.35
+        )
+        convex_cap = perp_ends and (v0x * dy - v0y * dx > 0.0) and (dx * v2y - dy * v2x > 0.0)
+        is_teach_stair = is_corridor_bldg and floors >= 4 and (7.5 <= elen < 18.0) and (toward_c < -8.0) and convex_cap
+        is_dorm_stair = (style == "campus_dorm" and floors >= 4 and 8.0 <= elen <= 12.2 and toward_c < -10.0 and perp_ends)
         if has_corr:
             any_corridor_edge = True
         edge_flags.append((has_corr, is_teach_stair, is_dorm_stair))
@@ -534,7 +547,8 @@ def build_detailed_building(
         f_bot = bm.faces.new(list(reversed(bot_vs)))
         f_bot.material_index = 4
         f_top = bm.faces.new(top_vs)
-        f_top.material_index = 13 if is_blue_roof else 4
+        # 1F/2F flat-roof campus podiums & annexes get crisp light-grey concrete decks (not blue waterproof!)
+        f_top.material_index = 13 if is_blue_roof else (9 if style in ("campus_teaching", "campus_dorm") else 4)
     except ValueError:
         pass
 
@@ -563,6 +577,45 @@ def build_detailed_building(
             except ValueError:
                 pass
 
+    # Optional 1F ground-floor cutout box (cx, cy, ang, half_w, half_d) for embedded 1F dorm convenience stores
+    def _in_cutout(px, py, pad=0.55):
+        if store_cutout is None:
+            return False
+        scx, scy, sang, shw, shd = store_cutout
+        ca, sa = math.cos(-sang), math.sin(-sang)
+        lx = (px - scx) * ca - (py - scy) * sa
+        ly = (px - scx) * sa + (py - scy) * ca
+        return abs(lx) <= shw + pad and abs(ly) <= shd + pad
+
+    def _clip_outside_cutout(p1, p2, pad=0.55):
+        if store_cutout is None:
+            return [(0.0, 1.0)]
+        scx, scy, sang, shw, shd = store_cutout
+        ca, sa = math.cos(-sang), math.sin(-sang)
+        x1l = (p1[0] - scx) * ca - (p1[1] - scy) * sa
+        y1l = (p1[0] - scx) * sa + (p1[1] - scy) * ca
+        x2l = (p2[0] - scx) * ca - (p2[1] - scy) * sa
+        y2l = (p2[0] - scx) * sa + (p2[1] - scy) * ca
+        dxl, dyl = x2l - x1l, y2l - y1l
+        t0, t1 = 0.0, 1.0
+        for p0c, dc, lim in ((x1l, dxl, shw + pad), (y1l, dyl, shd + pad)):
+            if abs(dc) < 1e-8:
+                if abs(p0c) > lim:
+                    return [(0.0, 1.0)]
+            else:
+                a, b = (-lim - p0c) / dc, (lim - p0c) / dc
+                if a > b:
+                    a, b = b, a
+                t0, t1 = max(t0, a), min(t1, b)
+                if t0 >= t1:
+                    return [(0.0, 1.0)]
+        out = []
+        if t0 > 0.01:
+            out.append((0.0, t0))
+        if t1 < 0.99:
+            out.append((t1, 1.0))
+        return out
+
     # Per-edge solid structural backing core:
     # -1.92m cream hallway wall on true single-loaded open-corridor edges; -0.42m dark backing on flush exterior edges!
     if is_corridor_bldg:
@@ -585,15 +638,41 @@ def build_detailed_building(
                 add_box(bm, mx_e - nx_e * 0.44, my_e - ny_e * 0.44, base_z + total_h * 0.5, max(0.4, elen - 0.45), 0.06, total_h - 0.08, mat_idx=6, rot_z=ang_e)
     else:
         core_pts = _inset_poly_miter(pts, 0.42, max_miter_ratio=1.55)
-        c_bot = [bm.verts.new((x, y, base_z + 0.05)) for x, y in core_pts]
-        c_top = [bm.verts.new((x, y, base_z + total_h - 0.02)) for x, y in core_pts]
-        for i in range(n):
-            j = (i + 1) % n
-            try:
-                f = bm.faces.new((c_bot[i], c_bot[j], c_top[j], c_top[i]))
-                f.material_index = 6
-            except ValueError:
-                pass
+        if store_cutout is None:
+            c_bot = [bm.verts.new((x, y, base_z + 0.05)) for x, y in core_pts]
+            c_top = [bm.verts.new((x, y, base_z + total_h - 0.02)) for x, y in core_pts]
+            for i in range(n):
+                j = (i + 1) % n
+                try:
+                    f = bm.faces.new((c_bot[i], c_bot[j], c_top[j], c_top[i]))
+                    f.material_index = 6
+                except ValueError:
+                    pass
+        else:
+            # Keep 2F..top core fully closed while carving 1F cleanly around the embedded convenience store!
+            c_mid = [bm.verts.new((x, y, base_z + floor_h)) for x, y in core_pts]
+            c_top = [bm.verts.new((x, y, base_z + total_h - 0.02)) for x, y in core_pts]
+            for i in range(n):
+                j = (i + 1) % n
+                try:
+                    bm.faces.new((c_mid[i], c_mid[j], c_top[j], c_top[i])).material_index = 6
+                except ValueError:
+                    pass
+                p1c, p2c = core_pts[i], core_pts[j]
+                for t0, t1 in _clip_outside_cutout(p1c, p2c, pad=0.45):
+                    q1 = (p1c[0] + (p2c[0] - p1c[0]) * t0, p1c[1] + (p2c[1] - p1c[1]) * t0)
+                    q2 = (p1c[0] + (p2c[0] - p1c[0]) * t1, p1c[1] + (p2c[1] - p1c[1]) * t1)
+                    if math.hypot(q2[0] - q1[0], q2[1] - q1[1]) > 0.15:
+                        try:
+                            vs = [
+                                bm.verts.new((q1[0], q1[1], base_z + 0.05)),
+                                bm.verts.new((q2[0], q2[1], base_z + 0.05)),
+                                bm.verts.new((q2[0], q2[1], base_z + floor_h)),
+                                bm.verts.new((q1[0], q1[1], base_z + floor_h)),
+                            ]
+                            bm.faces.new(vs).material_index = 6
+                        except ValueError:
+                            pass
 
     # 2. Detailed 3D Bay-by-Bay Architectural Facades + Deep Open Exterior Corridors!
     for i in range(n):
@@ -617,7 +696,13 @@ def build_detailed_building(
         if walkable_court and has_open_corridor:
             add_box(bm, mx - nx * 0.96, my - ny * 0.96, base_z + 0.18, edge_len, 1.96, 0.36, mat_idx=9, rot_z=ang)
         else:
-            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + plinth_h * 0.5, edge_len + 0.06, 0.46, plinth_h, mat_idx=9 if (is_corridor_bldg or style == "campus_dorm") else 1, rot_z=ang)
+            p_mat = 9 if (is_corridor_bldg or style == "campus_dorm") else 1
+            for t0, t1 in _clip_outside_cutout((x1, y1), (x2, y2), pad=0.55):
+                seg_l = (t1 - t0) * edge_len
+                if seg_l > 0.25:
+                    tm = 0.5 * (t0 + t1)
+                    smx, smy = x1 + dx * tm, y1 + dy * tm
+                    add_box(bm, smx - nx * 0.18, smy - ny * 0.18, base_z + plinth_h * 0.5, seg_l + 0.06, 0.46, plinth_h, mat_idx=p_mat, rot_z=ang)
         # Roof parapet wall + dark charcoal-grey aluminum coping cap (taller stair towers match real aerials!)
         parapet_h = 2.65 if is_stairwell_end else (2.95 if is_dorm_stair_end else 1.25)
         parapet_mat = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
@@ -640,10 +725,16 @@ def build_detailed_building(
                     else:
                         add_box(bm, hx, hy, base_z + total_h + roof_z_off + 0.36, 1.05, 1.05, 0.72, mat_idx=8, rot_z=ang)
 
-        # Corner solid masonry stone piers (matching stair tower cladding when applicable)
+        # Corner solid masonry stone piers (matching stair tower cladding when applicable; lifted above 1F inside store cutouts)
         corner_m = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
-        add_box(bm, x1 - nx * 0.35 + ux * 0.55, y1 - ny * 0.35 + uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
-        add_box(bm, x2 - nx * 0.35 - ux * 0.55, y2 - ny * 0.35 - uy * 0.55, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
+        for cpx, cpy in (
+            (x1 - nx * 0.35 + ux * 0.55, y1 - ny * 0.35 + uy * 0.55),
+            (x2 - nx * 0.35 - ux * 0.55, y2 - ny * 0.35 - uy * 0.55),
+        ):
+            if _in_cutout(cpx, cpy, pad=0.65) and floors >= 2:
+                add_box(bm, cpx, cpy, base_z + floor_h + (total_h - floor_h) * 0.5, 1.15, 0.85, total_h - floor_h, mat_idx=corner_m, rot_z=ang)
+            else:
+                add_box(bm, cpx, cpy, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
 
         if has_open_corridor:
             # REAL DEEP 1.92m OPEN EXTERIOR CORRIDORS with 100% OPEN-AIR dark anthracite steel bar railings (ZERO glass panels!)
@@ -1028,12 +1119,16 @@ def build_detailed_building(
                             # 1F silver-grey granite pier + 2F..4F cream stone pier!
                             add_box(bm, px - nx * 0.16, py - ny * 0.16, base_z + floor_h * 0.5, 0.62, 0.52, floor_h, mat_idx=9, rot_z=ang)
                             add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, 0.56, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
+                        elif _in_cutout(px, py, pad=0.45) and floors >= 2:
+                            add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, 0.56, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
                         else:
                             add_box(bm, px - nx * 0.18, py - ny * 0.18, base_z + total_h * 0.5, 0.56, 0.46, total_h, mat_idx=0, rot_z=ang)
                         if style == "shuiyunshu":
                             add_box(bm, px + nx * 0.08, py + ny * 0.08, base_z + plinth_h + (total_h - plinth_h) * 0.5, 0.14, 0.24, total_h - plinth_h, mat_idx=3, rot_z=ang)
 
                     for fl in range(floors):
+                        if fl == 0 and _in_cutout(bx, by, pad=0.45):
+                            continue
                         z0 = base_z + fl * floor_h + (1.02 if fl > 0 else max(plinth_h + 0.05, 0.95))
                         win_h = max(1.2, floor_h - 1.18)
                         if z0 + win_h > base_z + total_h - 0.25:
@@ -1128,7 +1223,7 @@ def build_detailed_building(
             pw, pd, ph = 5.0, 4.4, 2.6
             rz = base_z + total_h + roof_z_off
             if tower_edge is not None:
-                pw, pd, ph = best_len * 0.64, 3.8, 3.65
+                pw, pd, ph = max(5.2, best_len * 0.64), 3.8, 3.65
             # Low stone curb + recessed dark stairwell shaft core + glazed curtain lantern walls
             add_box(bm, lx, ly, rz + 0.18, pw + 0.16, pd + 0.16, 0.36, mat_idx=9, rot_z=ang_e)
             add_box(bm, lx, ly, rz + 1.05, pw - 1.2, pd - 1.2, 1.45, mat_idx=6, rot_z=ang_e)
@@ -1157,9 +1252,19 @@ def build_detailed_building(
                 add_box(bm, mx_b, my_b, rz + 1.00, 3.2, 2.6, 2.0, mat_idx=9, rot_z=ang_e)
                 add_box(bm, mx_b, my_b, rz + 2.08, 3.44, 2.84, 0.18, mat_idx=4, rot_z=ang_e)
                 add_box(bm, mx_b + nx0 * 1.32, my_b + ny0 * 1.32, rz + 1.05, 1.4, 0.06, 0.9, mat_idx=3, rot_z=ang_e)
-        else:
-            add_box(bm, cx, cy, base_z + total_h + 1.5, 6.8, 4.6, 3.0, mat_idx=0, rot_z=ang0)
-            add_box(bm, cx, cy, base_z + total_h + 3.12, 7.2, 5.0, 0.24, mat_idx=4, rot_z=ang0)
-            add_box(bm, cx + math.cos(ang0) * 5.2, cy + math.sin(ang0) * 5.2, base_z + total_h + 0.75, 2.2, 1.4, 1.5, mat_idx=8, rot_z=ang0)
+        elif style != "campus_dorm":
+            # Only place a center penthouse if the centroid actually lies inside the roof polygon (never floating in a courtyard!)
+            in_roof = False
+            for pi in range(n):
+                px1, py1 = pts[pi]
+                px2, py2 = pts[(pi + 1) % n]
+                if (py1 > cy) != (py2 > cy):
+                    xi = px1 + (cy - py1) * (px2 - px1) / (py2 - py1 + 1e-12)
+                    if cx < xi:
+                        in_roof = not in_roof
+            if in_roof:
+                add_box(bm, cx, cy, base_z + total_h + 1.5, 6.8, 4.6, 3.0, mat_idx=0, rot_z=ang0)
+                add_box(bm, cx, cy, base_z + total_h + 3.12, 7.2, 5.0, 0.24, mat_idx=4, rot_z=ang0)
+                add_box(bm, cx + math.cos(ang0) * 5.2, cy + math.sin(ang0) * 5.2, base_z + total_h + 0.75, 2.2, 1.4, 1.5, mat_idx=8, rot_z=ang0)
 
     return finish_bmesh_object(bm, name, mat_list, col)

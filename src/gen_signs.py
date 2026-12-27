@@ -118,6 +118,56 @@ def save_pergola_wood():
     img.save(OUT / "pergola_wood_inscribed.png")
 
 
+def save_gym_scoreboard():
+    """Generate crisp 2K SMD LED arena scoreboard for 襄阳四中体育馆 2F Indoor Basketball Arena."""
+    w, h = 2048, 768
+    img = Image.new("RGB", (w, h), (10, 14, 20))
+    draw = ImageDraw.Draw(img)
+    # Subtle dark aluminum inner bezel frame + recessed divider rules
+    draw.rectangle([18, 18, w - 18, h - 18], outline=(48, 56, 68), width=6)
+    draw.rectangle([28, 28, w - 28, 152], fill=(22, 16, 18), outline=(170, 42, 34), width=4)
+    # Top banner: 湖北襄阳四中 · 体育馆
+    f_hdr = load_font(FONT_BLACK, 74)
+    hdr = "湖北襄阳四中 · 体育馆"
+    bh = draw.textbbox((0, 0), hdr, font=f_hdr)
+    draw.text(((w - (bh[2] - bh[0])) / 2, 46), hdr, font=f_hdr, fill=(255, 206, 84))
+
+    # Three crisp score/clock LED panel zones
+    panels = [
+        (46, 184, 650, 620, "主  队", "84", (255, 76, 46)),
+        (688, 184, 1360, 620, "第 4 节", "02:36", (255, 212, 68)),
+        (1398, 184, 2002, 620, "客  队", "78", (255, 76, 46)),
+    ]
+    f_lbl = load_font(FONT_BLACK, 64)
+    f_num = load_font(FONT_BLACK, 210)
+    f_clk = load_font(FONT_BLACK, 186)
+    for x0, y0, x1, y1, lbl, val, col in panels:
+        draw.rectangle([x0, y0, x1, y1], fill=(15, 20, 28), outline=(56, 68, 86), width=4)
+        bl = draw.textbbox((0, 0), lbl, font=f_lbl)
+        lbl_col = (110, 232, 148) if "节" in lbl else (238, 244, 252)
+        draw.text((x0 + (x1 - x0 - (bl[2] - bl[0])) / 2, y0 + 28), lbl, font=f_lbl, fill=lbl_col)
+        fn = f_clk if ":" in val else f_num
+        bv = draw.textbbox((0, 0), val, font=fn)
+        draw.text((x0 + (x1 - x0 - (bv[2] - bv[0])) / 2, y0 + 132), val, font=fn, fill=col)
+
+    # 24-second shot clock pill + bottom foul/timeout status bar
+    f_sub = load_font(FONT_SANS, 46)
+    f_motto = load_font(FONT_SANS, 42)
+    draw.rectangle([46, 646, w - 46, 734], fill=(16, 22, 30), outline=(46, 56, 70), width=3)
+    draw.text((88, 662), "犯规 3    暂停 2", font=f_sub, fill=(246, 168, 72))
+    mid_txt = "24秒: 14    ·    成就最好的自己"
+    bm = draw.textbbox((0, 0), mid_txt, font=f_motto)
+    draw.text(((w - (bm[2] - bm[0])) / 2, 665), mid_txt, font=f_motto, fill=(138, 228, 178))
+    rt_txt = "犯规 4    暂停 1"
+    br = draw.textbbox((0, 0), rt_txt, font=f_sub)
+    draw.text((w - 88 - (br[2] - br[0]), 662), rt_txt, font=f_sub, fill=(246, 168, 72))
+
+    # Subtle SMD LED matrix pitch scanlines for authentic close-up realism
+    for y in range(0, h, 6):
+        draw.line([(0, y), (w, y)], fill=(8, 11, 16), width=1)
+    img.save(OUT / "gym_scoreboard.png")
+
+
 def main():
     # South gate & West gate plaques
     save_plaque("south_gate_plaque.png", "湖北襄阳四中", "", bg=(146, 46, 36), fg=(235, 198, 112),
@@ -143,6 +193,8 @@ def main():
                 bg=(86, 54, 34), fg=(252, 234, 198), border=(218, 182, 126), font_path=FONT_SERIF, title_size=132)
     save_plaque("shop_mart.png", "水云墅 24H 生活超市", "新鲜果蔬 · 日用百货 · 零食饮品",
                 bg=(24, 92, 62), fg=(246, 255, 248), border=(194, 238, 212), font_path=FONT_BLACK, title_size=136)
+    save_plaque("campus_store_sign.png", "校园超市 · 小卖部", "零食饮品 · 文具百货 · 生活用品",
+                bg=(22, 92, 62), fg=(255, 252, 240), border=(244, 232, 196), font_path=FONT_BLACK, title_size=132, sub_size=50, w=1536, h=360)
 
     # Bus shelter & noticeboards
     save_plaque("bus_stop.png", "襄阳四中西门 · 水云墅三期站", "78路 · 517路 · 539路 · K15路",
@@ -153,6 +205,7 @@ def main():
     # Open book, street signs & pergola calligraphy wood
     save_open_book_pages()
     save_pergola_wood()
+    save_gym_scoreboard()
     save_street_sign("sign_yuliangping.png", "鱼梁坪大道", "Yuliangping Ave")
     save_street_sign("sign_huancheng.png", "环城南路", "Huancheng S. Rd")
     save_street_sign("sign_yinxing.png", "银杏路", "Yinxing Rd")

@@ -13,13 +13,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-HQ_DIR = ROOT / "assets" / "pbr_hq"
+from production import input_dir, job, check_textures
+HQ_DIR = input_dir("pbr_hq")
 OUT_DIR = ROOT / "assets" / "pbr_baked"
 FOL_DIR = ROOT / "assets" / "foliage"
 SIGNS_DIR = ROOT / "assets" / "signs"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
-FOL_DIR.mkdir(parents=True, exist_ok=True)
-SIGNS_DIR.mkdir(parents=True, exist_ok=True)
 
 FONT_BOLD = "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"
 
@@ -378,4 +376,15 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with job('bake') as report:
+        for folder in (OUT_DIR, FOL_DIR, SIGNS_DIR):
+            if not folder.resolve().is_relative_to(ROOT):
+                raise RuntimeError(f'Refuse to bake into a shared source directory: {folder}')
+        for stem in ('asphalt_04', 'leafy_grass', 'red_brick_03', 'bark_brown_02'):
+            for suffix in ('diff', 'nor', 'rough'):
+                with Image.open(HQ_DIR / f"{stem}_{suffix}.jpg") as img:
+                    img.verify()
+        for folder in (OUT_DIR, FOL_DIR, SIGNS_DIR):
+            folder.mkdir(exist_ok=True, parents=True)
+        main()
+        report['export_inputs'] = len(check_textures(OUT_DIR))

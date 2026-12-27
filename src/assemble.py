@@ -114,11 +114,12 @@ def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None, *, daytime):
         "rooms": rooms_list,
     }
     out_path = export_dir / "teleport_points.json"
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    from production import save_json
+    save_json(out_path, payload)
     print(f"[Assemble] Wrote {len(hero_points)} hero teleports + {len(payload['rooms'])} enterable rooms -> {out_path}", flush=True)
 
 
-def assemble_scene(save_blend=True, pack_textures=True, season="normal", default_weather=None):
+def assemble_scene(save_blend=True, pack_textures=True, season="normal", default_weather=None, report=None):
     t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -179,7 +180,9 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
         setup_weather(scene, preset="winter_snow")
         print(f"[Assemble] Winter_Snow_Season: {s_win}", flush=True)
 
-    _write_teleport_json(s_cls, s_atr, s_cnt, s_arch, daytime=daytime)
+    if report is not None:
+        from scene_audit import inspect_scene
+        inspect_scene(report)
 
     unique_meshes = set()
     unique_polys = 0
@@ -208,8 +211,12 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     if save_blend:
         fname = "xiangyang_no4_winter.blend" if season == "winter" else "xiangyang_no4_shuiyunshu.blend"
         blend_path = ROOT / fname
-        bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True)
+        if 'FINISHED' not in bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), compress=True):
+            raise RuntimeError(f'Failed to save {blend_path}')
         print(f"[Assemble] Saved master .blend -> {blend_path} ({blend_path.stat().st_size / 1e6:.2f} MB)", flush=True)
+        if report is not None:
+            report['blend_mib'] = round(blend_path.stat().st_size / 2**20, 2)
+    _write_teleport_json(s_cls, s_atr, s_cnt, s_arch, daytime=daytime)
 
 
 def _parse_args():
@@ -222,9 +229,6 @@ def _parse_args():
 
 if __name__ == "__main__":
     args = _parse_args()
-    assemble_scene(
-        save_blend=True,
-        pack_textures=True,
-        season=args.season,
-        default_weather=args.weather or None,
-    )
+    from production import job
+    with job('assemble') as report:
+        assemble_scene(season=args.season, default_weather=args.weather or None, report=report)

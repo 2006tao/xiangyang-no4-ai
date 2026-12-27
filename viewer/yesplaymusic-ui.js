@@ -6,12 +6,8 @@ const STORAGE_THEME_KEY = 'xiangyang_ypm_theme';
 const ACCENTS = ['#f5b963', '#e87a4a', '#7cb8f7', '#9b8afb', '#34d399', '#f472b6'];
 
 const DEFAULT_OFFLINE_NOTES = [
-  { t: 0, text: '襄阳四中 · 至善四季校园原声' },
-  { t: 6, text: '推开明德楼窗棂，微风吹过银杏树梢' },
-  { t: 13, text: '戴上耳机，在 1:1 实景校园里自由漫步' },
-  { t: 21, text: '随时按下 [M] 举起手机切换曲目或扫码登录网易云' },
-  { t: 29, text: '支持直接拖入本地 .mp3 / .flac / .wav / .ogg / .m4a' },
-  { t: 36, text: '追求卓越 · 崇尚科学' },
+  { t: 0, text: '正在播放本地音频' },
+  { t: 8, text: '可点击上方导入本地音乐文件/文件夹，或扫码登录网易云' },
 ];
 
 function fmtTime(sec) {
@@ -45,15 +41,6 @@ function fetchWithTimeout(url, options = {}, timeoutMs = 2400) {
   const ctrl = new AbortController();
   const id = setTimeout(() => ctrl.abort(), timeoutMs);
   return fetch(url, { ...options, signal: ctrl.signal }).finally(() => clearTimeout(id));
-}
-
-function encodeRelativeAudioUrl(filenameOrUrl) {
-  if (/^(https?:|blob:|data:)/i.test(filenameOrUrl)) return filenameOrUrl;
-  if (filenameOrUrl.startsWith('../audio/')) {
-    const file = filenameOrUrl.slice('../audio/'.length);
-    return `../audio/${encodeURIComponent(decodeURIComponent(file))}`;
-  }
-  return filenameOrUrl;
 }
 
 export class YesPlayMusicApp {
@@ -101,6 +88,7 @@ export class YesPlayMusicApp {
       window: document.getElementById('ypm-window'),
       artBg: document.getElementById('ypm-art-bg'),
       dropOverlay: document.getElementById('ypm-drop-overlay'),
+      cameraBtn: document.getElementById('ypm-camera-btn'),
       themeToggle: document.getElementById('ypm-theme-toggle'),
       closeBtn: document.getElementById('ypm-close-btn'),
       navBtns: Array.from(document.querySelectorAll('.ypm-nav-btn')),
@@ -205,6 +193,7 @@ export class YesPlayMusicApp {
   _bindEvents() {
     this.el.closeBtn.addEventListener('click', () => this.callbacks.onRequestClose?.());
     this.el.backdrop.addEventListener('click', () => this.callbacks.onRequestClose?.());
+    this.el.cameraBtn?.addEventListener('click', () => this.callbacks.onOpenCamera?.());
     this.el.themeToggle.addEventListener('click', () => {
       this.setTheme(this.el.window.classList.contains('theme-light') ? 'dark' : 'light');
     });
@@ -357,56 +346,11 @@ export class YesPlayMusicApp {
     }
   }
 
-  async _loadOfflineLibrary() {
-    const loaded = [];
-    // 1. Always load static offline manifest first (100% offline guaranteed)
-    try {
-      const resp = await fetch('../audio/manifest.json', { cache: 'no-store' });
-      if (resp.ok) {
-        const data = await resp.json();
-        for (const t of data.tracks || []) {
-          loaded.push({
-            ...t,
-            url: encodeRelativeAudioUrl(t.url || `../audio/${t.filename}`),
-            source: 'offline',
-          });
-        }
-      }
-    } catch {
-      // ignore if manifest missing
-    }
-
-    // 2. Optionally merge additional files from local music-server if running
-    try {
-      const resp = await fetchWithTimeout(`${API_BASE}/api/local-tracks`, {}, 1400);
-      if (resp.ok) {
-        this.serverOnline = true;
-        const data = await resp.json();
-        const existingNames = new Set(loaded.map((t) => t.filename));
-        for (const t of data.tracks || []) {
-          if (!existingNames.has(t.filename)) {
-            loaded.push({
-              ...t,
-              url: t.relativeUrl || t.url,
-              source: 'offline',
-            });
-          }
-        }
-      }
-    } catch {
-      this.serverOnline = false;
-    }
-
-    this.offlineTracks = loaded;
+  _loadOfflineLibrary() {
+    // No built-in preset tracks: users import their own local files/folders or log into NetEase Cloud Music.
+    this.offlineTracks = [];
     this._renderTrackList(this.el.localList, this.offlineTracks, 'local');
-
-    if (this.offlineTracks.length > 0 && !this.currentTrack) {
-      this.queue = [...this.offlineTracks];
-      this.currentIndex = 0;
-      this._setTrackVisuals(this.offlineTracks[0]);
-      this.audio.src = this.offlineTracks[0].url;
-      this._renderLyrics();
-    }
+    this._renderLyrics();
   }
 
   importLocalFiles(fileList) {
@@ -442,7 +386,10 @@ export class YesPlayMusicApp {
   _renderTrackList(container, tracks, listKind) {
     container.innerHTML = '';
     if (!tracks.length) {
-      container.innerHTML = '<div style="padding:26px;text-align:center;color:var(--y-muted);font-size:13px;">暂无曲目</div>';
+      const msg = listKind === 'local'
+        ? '尚未导入本地音乐 · 点击上方导入音频文件/文件夹，或直接拖放音乐到此窗口'
+        : '暂无曲目';
+      container.innerHTML = `<div style="padding:26px;text-align:center;color:var(--y-muted);font-size:13px;">${msg}</div>`;
       return;
     }
     tracks.forEach((t, idx) => {
@@ -572,8 +519,8 @@ export class YesPlayMusicApp {
   }
 
   togglePlay() {
-    if (!this.currentTrack && this.offlineTracks.length) {
-      this.playFromQueue(this.offlineTracks, 0);
+    if (!this.currentTrack) {
+      if (this.offlineTracks.length) this.playFromQueue(this.offlineTracks, 0);
       return;
     }
     this._ensureAudioContext();
@@ -880,8 +827,8 @@ export class YesPlayMusicApp {
   getState() {
     const t = this.currentTrack;
     return {
-      title: t?.title || '晴日课间钢琴曲',
-      artist: t?.artist || '襄阳四中校园原声',
+      title: t?.title || '未选择音乐',
+      artist: t?.artist || '导入本地音乐或登录网易云',
       album: t?.album || '',
       coverUrl: t?.coverUrl || '',
       accent: t?.accent || '#f5b963',

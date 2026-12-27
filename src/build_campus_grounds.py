@@ -652,39 +652,43 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                 pts = poly_osm_to_bl(outers[0])
                 create_ground_polygon(f"Stadium_Track_{rel['id']}", pts, 0.09, mats["track_red"], col)
         if rel.get("id") == 15034905:
-            # Iconic white ribbed curved-membrane grandstand canopy along west edge of East Track
+            # Iconic white ribbed curved-membrane grandstand canopy (step_57_shot_2.png):
+            # Columns anchored flush behind grandstand rear wall (u=11.15, 100% clear of basketball courts!)
+            # and arched membrane cantilevering cleanly over the bleachers (u=10.2..26.2).
             bm_can = bmesh.new()  # 0=membrane_white, 1=white_marble
             cx_c, cy_c, ang_c = 155.0, -52.0, 0.14
             ux_c, uy_c = math.cos(ang_c), math.sin(ang_c)   # East (across grandstand toward track)
             vx_c, vy_c = -uy_c, ux_c                        # North (along grandstand length)
-            n_ribs, rib_sp = 8, 8.4
+            u_col = 11.15
+            n_ribs, rib_sp = 9, 7.6
             n_u, n_v_sub = 16, 4
 
             def _rib_pt(v_off, t):
-                u = -1.6 + 26.6 * t
-                z = 9.6 + 3.2 * t + 4.0 * math.sin(math.pi * t)
+                u = 10.2 + 16.0 * t
+                z = 8.4 + 2.4 * t + 2.4 * math.sin(math.pi * t)
                 return (cx_c + ux_c * u + vx_c * v_off, cy_c + uy_c * u + vy_c * v_off, z)
 
             rib_offsets = [(i - (n_ribs - 1) * 0.5) * rib_sp for i in range(n_ribs)]
             for v_off in rib_offsets:
-                px, py = cx_c + vx_c * v_off, cy_c + vy_c * v_off
-                # Y-braced white_marble steel column standing cleanly outside grandstand west wall
+                px = cx_c + ux_c * u_col + vx_c * v_off
+                py = cy_c + uy_c * u_col + vy_c * v_off
+                # Y-braced white_marble steel column standing cleanly against grandstand rear wall
                 add_box(bm_can, px, py, 0.225, 0.92, 0.92, 0.45, mat_idx=1, rot_z=ang_c)
-                _add_cyl(bm_can, (px, py, 0.0), (px, py, 6.2), 0.30, segs=10, mat_idx=1)
+                _add_cyl(bm_can, (px, py, 0.0), (px, py, 5.8), 0.28, segs=10, mat_idx=1)
                 for sgn in (-1.0, 1.0):
-                    arm_top = (px + ux_c * 1.1 + vx_c * sgn * 2.55, py + uy_c * 1.1 + vy_c * sgn * 2.55, 10.45)
-                    _add_cyl(bm_can, (px, py, 6.0), arm_top, 0.16, segs=8, mat_idx=1)
+                    arm_top = (px + ux_c * 0.8 + vx_c * sgn * 2.35, py + uy_c * 0.8 + vy_c * sgn * 2.35, 9.25)
+                    _add_cyl(bm_can, (px, py, 5.6), arm_top, 0.15, segs=8, mat_idx=1)
                 # Forward cantilever strut & rear tension anchor
-                _add_cyl(bm_can, (px, py, 6.1), (px + ux_c * 6.4, py + uy_c * 6.4, 12.65), 0.15, segs=8, mat_idx=1)
-                _add_cyl(bm_can, (px - ux_c * 1.8, py - uy_c * 1.8, 0.0), (px - ux_c * 1.4, py - uy_c * 1.4, 9.55), 0.11, segs=8, mat_idx=1)
+                _add_cyl(bm_can, (px, py, 5.7), (px + ux_c * 5.6, py + uy_c * 5.6, 11.25), 0.14, segs=8, mat_idx=1)
+                _add_cyl(bm_can, (px - ux_c * 1.1, py - uy_c * 1.1, 0.0), (px - ux_c * 0.85, py - uy_c * 0.85, 8.45), 0.10, segs=8, mat_idx=1)
                 # Arched curved rib beam (white_marble structure below membrane_white top ridge)
                 prev_r = None
                 for k in range(n_u + 1):
                     t = k / n_u
                     rp = _rib_pt(v_off, t)
                     if prev_r is not None:
-                        _add_cyl(bm_can, (prev_r[0], prev_r[1], prev_r[2] - 0.16), (rp[0], rp[1], rp[2] - 0.16), 0.20, segs=8, mat_idx=1)
-                        _add_cyl(bm_can, (prev_r[0], prev_r[1], prev_r[2] + 0.10), (rp[0], rp[1], rp[2] + 0.10), 0.14, segs=6, mat_idx=0)
+                        _add_cyl(bm_can, (prev_r[0], prev_r[1], prev_r[2] - 0.16), (rp[0], rp[1], rp[2] - 0.16), 0.18, segs=8, mat_idx=1)
+                        _add_cyl(bm_can, (prev_r[0], prev_r[1], prev_r[2] + 0.08), (rp[0], rp[1], rp[2] + 0.08), 0.12, segs=6, mat_idx=0)
                     prev_r = rp
 
             # Scalloped double-sided tensile membrane canopy bays + front/rear edge cables
@@ -735,9 +739,40 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                     ox, oy = nx * lane * 1.22, ny * lane * 1.22
                     add_box(bm_lines, (p1[0] + p2[0]) * 0.5 + ox, (p1[1] + p2[1]) * 0.5 + oy, 0.132, elen, 0.08, 0.016, mat_idx=0, rot_z=ang)
 
-    # 3. Pitches: 2 soccer fields + 31 courts
+    # 3. Pitches: 2 soccer fields + 31 OSM courts + 3 missing Basketball Courts directly north of 体育馆 (official map!)
+    gx_b, gy_b, gang_b = -182.0, -16.0, 0.143
+    ca_b, sa_b = math.cos(gang_b), math.sin(gang_b)
+    extra_gym_courts = []
+    # Flush light-grey concrete sports apron + crisp perimeter drainage curbs framing all 3 Gym North basketball courts!
+    if daytime:
+        bm_gcurb = bmesh.new()  # 0=concrete_sidewalk, 1=granite_grey
+        pad_corners = []
+        for lx_p, ly_p in ((-10.2, 22.0), (40.2, 22.0), (40.2, 52.2), (-10.2, 52.2)):
+            pad_corners.append((gx_b + lx_p * ca_b - ly_p * sa_b, gy_b + lx_p * sa_b + ly_p * ca_b))
+        create_ground_polygon("GymNorth_Courts_ConcretePad", pad_corners, -0.020, mats["concrete_sidewalk"], col, thickness=0.112)
+        for lx_c in (-1.5, 15.0, 31.5):
+            ly_c, cw, cl = 37.2, 15.6, 28.0
+            for dx_cb in (-cw * 0.5 - 0.10, cw * 0.5 + 0.10):
+                wx = gx_b + (lx_c + dx_cb) * ca_b - ly_c * sa_b
+                wy = gy_b + (lx_c + dx_cb) * sa_b + ly_c * ca_b
+                add_box(bm_gcurb, wx, wy, 0.056, 0.20, cl + 0.40, 0.112, mat_idx=1, rot_z=gang_b)
+            for dy_cb in (-cl * 0.5 - 0.10, cl * 0.5 + 0.10):
+                wx = gx_b + lx_c * ca_b - (ly_c + dy_cb) * sa_b
+                wy = gy_b + lx_c * sa_b + (ly_c + dy_cb) * ca_b
+                add_box(bm_gcurb, wx, wy, 0.056, cw + 0.40, 0.20, 0.112, mat_idx=1, rot_z=gang_b)
+        finish_bmesh_object(bm_gcurb, "GymNorth_Courts_DrainCurbs", [mats["concrete_sidewalk"], mats["granite_grey"]], col)
+    for ci, lx_c in enumerate((-1.5, 15.0, 31.5)):
+        ly_c, cw, cl = 37.2, 15.6, 28.0
+        # 4 corners in OSM coords (y_osm = -y_bl) so poly_osm_to_bl restores exact Blender coords
+        corners = []
+        for dx_c, dy_c in ((-cw * 0.5, -cl * 0.5), (cw * 0.5, -cl * 0.5), (cw * 0.5, cl * 0.5), (-cw * 0.5, cl * 0.5)):
+            wx = gx_b + (lx_c + dx_c) * ca_b - (ly_c + dy_c) * sa_b
+            wy = gy_b + (lx_c + dx_c) * sa_b + (ly_c + dy_c) * ca_b
+            corners.append([wx, -wy])
+        extra_gym_courts.append({"id": f"GymNorth_BB_{ci + 1}", "sport": "basketball", "points": corners})
+
     pitch_count = 0
-    for p in osm_data.get("pitches", []):
+    for p in list(osm_data.get("pitches", [])) + extra_gym_courts:
         pts = poly_osm_to_bl(p.get("points", []))
         if len(pts) < 3:
             continue
@@ -794,7 +829,7 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                         add_box(bm_towers, tx + vx * pod, ty + vy * pod, 18.35, 0.38, 0.52, 0.32, mat_idx=1, rot_z=ang)
         else:
             if daytime and sport in ("basketball", "tennis", "volleyball"):
-                create_ground_polygon(f"Court_{p['id']}", pts, 0.100, m_apron_red, col)
+                create_ground_polygon(f"Court_{p['id']}", pts, -0.020, m_apron_red, col, thickness=0.120)
                 us = [(pt[0] - cx) * ux + (pt[1] - cy) * uy for pt in pts]
                 vs = [(pt[0] - cx) * vx + (pt[1] - cy) * vy for pt in pts]
                 cu, cv = 0.5 * (min(us) + max(us)), 0.5 * (min(vs) + max(vs))
@@ -835,8 +870,24 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                             add_box(bm_goals, px, py, 0.42, 0.80, 0.60, 0.64, mat_idx=4, rot_z=c_ang)
                             _add_cyl(bm_goals, (px, py, 0.72), (px, py, 3.45), 0.085, segs=8, mat_idx=4)
                             _add_cyl(bm_goals, (px, py, 3.42), (bx, by, 3.42), 0.075, segs=8, mat_idx=4)
-                            add_box(bm_goals, bx, by, 3.42, 0.05, 1.80, 1.05, mat_idx=2, rot_z=c_ang)
-                            add_box(bm_goals, bx - c_ux * sgn * 0.35, by - c_uy * sgn * 0.35, 3.05, 0.45, 0.45, 0.04, mat_idx=3, rot_z=c_ang)
+                            add_box(bm_goals, bx, by, 3.42, 0.04, 1.80, 1.05, mat_idx=5, rot_z=c_ang)
+                            # Crisp white backboard border & shooter's square + circular orange rim + white net cords
+                            for fz_h in (2.91, 3.93):
+                                add_box(bm_lines, bx - c_ux * sgn * 0.03, by - c_uy * sgn * 0.03, fz_h, 0.02, 1.82, 0.04, mat_idx=0, rot_z=c_ang)
+                            for fy_h in (-0.90, 0.90):
+                                add_box(bm_lines, bx - c_ux * sgn * 0.03 + c_vx * fy_h, by - c_uy * sgn * 0.03 + c_vy * fy_h, 3.42, 0.02, 0.04, 1.06, mat_idx=0, rot_z=c_ang)
+                            for fz_h in (3.08, 3.52):
+                                add_box(bm_lines, bx - c_ux * sgn * 0.03, by - c_uy * sgn * 0.03, fz_h, 0.02, 0.58, 0.035, mat_idx=0, rot_z=c_ang)
+                            for fy_h in (-0.29, 0.29):
+                                add_box(bm_lines, bx - c_ux * sgn * 0.03 + c_vx * fy_h, by - c_uy * sgn * 0.03 + c_vy * fy_h, 3.30, 0.02, 0.035, 0.44, mat_idx=0, rot_z=c_ang)
+                            rx_h, ry_h = bx - c_ux * sgn * 0.35, by - c_uy * sgn * 0.35
+                            for ri_h in range(12):
+                                a0_h, a1_h = ri_h * math.tau / 12, (ri_h + 1) * math.tau / 12
+                                p0_r = (rx_h + 0.22 * math.cos(a0_h), ry_h + 0.22 * math.sin(a0_h), 3.05)
+                                p1_r = (rx_h + 0.22 * math.cos(a1_h), ry_h + 0.22 * math.sin(a1_h), 3.05)
+                                _add_cyl(bm_goals, p0_r, p1_r, 0.013, segs=5, mat_idx=3)
+                                if ri_h % 2 == 0:
+                                    _add_cyl(bm_lines, p0_r, (rx_h + 0.13 * math.cos(a0_h), ry_h + 0.13 * math.sin(a0_h), 2.63), 0.006, segs=4, mat_idx=0)
                     elif sport == "tennis" and in_w >= 7.5:
                         for sy in (-in_w * 0.38, in_w * 0.38):
                             add_box(bm_lines, rcx + c_vx * sy, rcy + c_vy * sy, 0.116, in_l, 0.06, 0.010, mat_idx=0, rot_z=c_ang)
@@ -879,7 +930,14 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
     finish_bmesh_object(bm_lines, "Sports_Court_Markings", [mats["road_white"]], col)
     goal_mats = [mats["steel_brushed"], mats["dark_metal"], mats["arch_glass"], mats["terracotta_red"]]
     if daytime:
-        goal_mats.append(m_hoop_teal)
+        bb_glass = bpy.data.materials.get("basketball_backboard_glass")
+        if bb_glass is None:
+            bb_glass = bpy.data.materials.new("basketball_backboard_glass")
+            bb_glass.use_nodes = True
+            bs_bb = bb_glass.node_tree.nodes.get("Principled BSDF")
+            bs_bb.inputs["Base Color"].default_value = (0.92, 0.96, 0.95, 1.0)
+            bs_bb.inputs["Roughness"].default_value = 0.03
+        goal_mats.extend([m_hoop_teal, bb_glass])
     finish_bmesh_object(bm_goals, "Sports_Goals_Stanchions", goal_mats, col)
     finish_bmesh_object(bm_towers, "Stadium_Floodlight_Towers", [mats["dark_metal"], mats["lamp_warm"]], col)
     return pitch_count
@@ -1162,6 +1220,10 @@ def _build_roads_and_props(osm_data, mats, col):
             # Official campus map 培英路 (S-curve avenue behind 学海 & 厚德楼): full curbed dark asphalt + lane markings!
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 6.6, 0.060, mats["asphalt_worn"], 3.42, 0.12, "CampusRoad"
             clear_margin, is_major, has_dash, has_edge, add_lamps = curb_hw + 0.20, True, True, True, True
+        elif rid in (1123911290, 1123911291, 1123911292, 1123911293, 1123911303, 1123911320, 1123911322):
+            # Dorm-canteen avenues (verified in step_27_shot_5 & step_16_shot_4: crisp curbs, white edges & streetlamps)
+            road_w, road_z, road_mat, curb_hw, curb_z, prefix = 4.8, 0.0585, mats["asphalt_worn"], 2.52, 0.115, "CampusRoad"
+            clear_margin, has_dash, has_edge, add_lamps = 0.0, False, True, True
         elif hw == "service":
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 4.6, 0.058, mats["asphalt_worn"], 0.0, 0.0, "CampusRoad"
             clear_margin = 0.0
@@ -1309,6 +1371,19 @@ def _build_roads_and_props(osm_data, mats, col):
                 return True
         return False
 
+    # Keep road curbs cleanly open where the two small bridges, store back walkways & canteen back doors meet the street
+    dorm_entry_gaps = (
+        (-13.1, 195.0, 2.8),   # Boys' small bridge road landing
+        (-49.2, 204.2, 2.8),   # Boys' store north back walkway
+        (-10.3, 207.0, 4.4),   # 百味轩 west back door walkway
+        (104.6, 192.7, 2.8),   # Girls' small bridge road landing
+        (135.5, 214.1, 2.8),   # Girls' store north back walkway
+        ( 96.1, 222.5, 3.0),   # 思味轩 east dorm-side door walkway
+    )
+
+    def _in_dorm_entry_gap(px, py):
+        return any(math.hypot(px - gx, py - gy) < gr for gx, gy, gr in dorm_entry_gaps)
+
     for r_idx, (pts, road_w, curb_hw, curb_z, is_major, has_dash, has_edge, add_lamps) in enumerate(road_specs):
         if has_dash and road_w >= 4.8:
             # Crisp white dashed centerlines (exact 2.2m dash / 2.4m gap = 4.6m pitch at z=0.075)
@@ -1346,8 +1421,12 @@ def _build_roads_and_props(osm_data, mats, col):
                 ang = math.atan2(dy, dx)
                 nx, ny = -dy / elen, dx / elen
                 mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
-                # Subdivide near plaza stone & south junctions so raised curbs hug plaza edges & open at T-junctions
-                near_hub = (math.hypot(mx - _PLAZA_CX, my - _PLAZA_CY) < 65.0) or (my < -118.0 and -72.0 <= mx <= 136.0)
+                # Subdivide near plaza stone, south junctions & dorm bridge/door crossings so curbs open cleanly!
+                near_hub = (
+                    (math.hypot(mx - _PLAZA_CX, my - _PLAZA_CY) < 65.0)
+                    or (my < -118.0 and -72.0 <= mx <= 136.0)
+                    or (175.0 <= my <= 235.0 and -65.0 <= mx <= 155.0)
+                )
                 n_sub = max(1, int(math.ceil(elen / 1.2))) if near_hub else max(1, int(math.ceil(elen / 6.0)))
                 sub_len = elen / n_sub
                 for k in range(n_sub):
@@ -1355,16 +1434,24 @@ def _build_roads_and_props(osm_data, mats, col):
                     smx, smy = x1 + dx * t_mid, y1 + dy * t_mid
                     for sgn in (1.0, -1.0):
                         cx_k, cy_k = smx + nx * curb_hw * sgn, smy + ny * curb_hw * sgn
-                        if not _in_plaza_stone_foot(cx_k, cy_k, margin=0.14) and not _in_other_road(r_idx, cx_k, cy_k):
+                        if (
+                            not _in_plaza_stone_foot(cx_k, cy_k, margin=0.14)
+                            and not _in_other_road(r_idx, cx_k, cy_k)
+                            and not _in_dorm_entry_gap(cx_k, cy_k)
+                        ):
                             add_box(bm_curbs, cx_k, cy_k, curb_z, sub_len + 0.08, 0.24, 0.10, mat_idx=0, rot_z=ang)
-                        if has_edge and road_w >= 5.5:
+                        if has_edge and road_w >= 4.5:
                             ex_k, ey_k = smx + nx * edge_off * sgn, smy + ny * edge_off * sgn
                             if not _in_plaza_stone_foot(ex_k, ey_k, margin=0.10) and not _in_other_road(r_idx, ex_k, ey_k):
                                 add_box(bm_marks, ex_k, ey_k, 0.075, sub_len + 0.05, 0.12, 0.016, mat_idx=0, rot_z=ang)
             if add_lamps:
                 for sx, sy, ux, uy in _resample_polyline(pts, 22.0):
                     lx_p, ly_p = sx - uy * (curb_hw + 0.45), sy + ux * (curb_hw + 0.45)
-                    if not _in_plaza_stone_foot(lx_p, ly_p, margin=0.6) and not _in_other_road(r_idx, lx_p, ly_p):
+                    if (
+                        not _in_plaza_stone_foot(lx_p, ly_p, margin=0.6)
+                        and not _in_other_road(r_idx, lx_p, ly_p)
+                        and not _in_dorm_entry_gap(lx_p, ly_p)
+                    ):
                         lamp_pts.append((lx_p, ly_p, math.atan2(uy, ux)))
             # Cast-iron rectangular storm-drain catch-basin grates (雨水篦子: 0.45m x 0.75m) flush at asphalt road gutters every ~28m!
             if is_major or curb_z == 0.115:
