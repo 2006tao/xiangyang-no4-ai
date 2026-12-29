@@ -20,6 +20,7 @@ from geom import (
     create_calligraphy_curve,
     create_ground_polygon,
     create_image_quad,
+    ensure_ccw,
     finish_bmesh_object,
     get_collection,
     poly_center,
@@ -1155,12 +1156,14 @@ def _build_crest_flag_westgate(mats, col, *, daytime):
     create_image_quad("WestGate_Banner", wx, wy, 5.05, 11.6, 1.25, wang, mats["sign_banner_westgate"], col, double_sided=True)
     qx, qy = _l2w(mx, my, mang, 0.0, -0.60)
     create_image_quad("WestGate_Monument_Plaque", qx, qy, 2.05, 11.2, 2.20, mang, mats["sign_west_gate_plaque"], col)
-    tx, ty = _l2w(mx, my, mang, 0.0, -0.68)
-    if CALLIGRAPHY_JSON.is_file():
-        create_calligraphy_curve("WestGate_GoldText", CALLIGRAPHY_JSON, tx, ty, 2.34, mang, mats["gold_metal"], col,
-                                 extrude=0.048, bevel=0.006, scale=(0.64, 0.64))
-    else:
-        create_3d_text("WestGate_GoldText", "湖北襄阳四中", tx, ty, 2.28, 1.18, mang, mats["gold_metal"], col, extrude=0.06)
+    if not daytime:
+        # sign_west_gate_plaque already contains crisp baked gold '湖北襄阳四中' calligraphy; avoid doubled overlap in daytime!
+        tx, ty = _l2w(mx, my, mang, 0.0, -0.68)
+        if CALLIGRAPHY_JSON.is_file():
+            create_calligraphy_curve("WestGate_GoldText", CALLIGRAPHY_JSON, tx, ty, 2.34, mang, mats["gold_metal"], col,
+                                     extrude=0.048, bevel=0.006, scale=(0.64, 0.64))
+        else:
+            create_3d_text("WestGate_GoldText", "湖北襄阳四中", tx, ty, 2.28, 1.18, mang, mats["gold_metal"], col, extrude=0.06)
 
 
 def _get_or_make_simple_mat(name, color, rough=0.5, metal=0.0, coat=0.0, coat_rough=0.1, spec=0.35):
@@ -1346,11 +1349,13 @@ def _build_zhishan_rotunda_and_gym_vault(r_gym, mats, col, *, daytime):
 # 7154387259112934686 00:05/00:08, BV17841137KZ 00:35.
 def _build_zhimei_shell(mats, col, cx, cy, ang):
     bm = bmesh.new()
-    stone, base, pane, frame, deck, cap = range(6)
+    stone, base, pane, frame, deck, cap, blue_sp, steel = range(8)
     palette = [
         mats["stucco_cream"], mats["granite_grey"],
         _get_or_make_simple_mat("zhimei_spandrel", (0.038, 0.085, 0.114), rough=0.19, metal=0.36),
         mats["dark_metal"], mats["roof_blue_waterproof"], mats["white_marble"],
+        _get_or_make_simple_mat("zhimei_north_blue", (0.14, 0.29, 0.44), rough=0.42, metal=0.18),
+        mats["steel_brushed"],
     ]
 
     def box(x0, x1, y0, y1, z0, z1, mat):
@@ -1443,6 +1448,122 @@ def _build_zhimei_shell(mats, col, cx, cy, ang):
                         if k < n_b - 1:
                             xm_b = xb + 0.5 * ((-2.47 - x0) / n_b)
                             box(xm_b-.035, xm_b+.035, wall-.33, wall-.21, low+sp_h, low+3.46, frame)
+                continue
+            if not front and y == y1:
+                # 1:1 Photo-verified 至美楼 (A4) NORTH FACADE (step_27_shot_1.png 00:24 right side!):
+                # - East cantilevered stone box x=[+2.2..+18.0] (4F-5F): twin tall narrow vertical slits + large 2x2 glass window!
+                # - Center span x=[-37.0..+2.2]: 4F & 5F crisp horizontal classroom bands with rhythmic slate-blue vertical accent panels!
+                # - 2F-3F: continuous deeply recessed horizontal dark gallery wrapping straight from Xuehai Lake!
+                # - 1F: pale-grey granite plinth with narrow vertical slits + central recessed north lobby & dark rain canopy!
+                # - Far West x=[-47.6..-37.0]: monumental 2-storey open cantilevered underpass (架空通廊) on slender structural piers!
+                y_out = y1  # 62.10
+                # 1. East cantilevered 4F-5F white stone box x=[+2.2..+18.0], z=[11.15..19.80]
+                def _row_n(xa, xb, zb, zt, openings, mat_w=stone, rec=0.46, wall_y=y_out, back_y=y_out-0.82):
+                    cur = xa
+                    for oa, ob in openings:
+                        if cur < oa:
+                            box(cur, oa, back_y, wall_y, zb, zt, mat_w)
+                        gy = wall_y - rec
+                        box(oa, ob, back_y - 0.06, gy, zb, zt, pane)
+                        box(oa, ob, gy, gy + 0.10, zb, min(zt, zb + 0.07), frame)
+                        box(oa, ob, gy, gy + 0.10, max(zb, zt - 0.07), zt, frame)
+                        box(oa, min(ob, oa + 0.065), gy, gy + 0.10, zb, zt, frame)
+                        box(max(oa, ob - 0.065), ob, gy, gy + 0.10, zb, zt, frame)
+                        box(oa, ob, gy, wall_y + 0.02, zb - 0.03, zb + 0.025, frame)
+                        cur = ob
+                    if cur < xb:
+                        box(cur, xb, back_y, wall_y, zb, zt, mat_w)
+
+                # East 4F-5F stone box: large 2x2 curtain window [4.0..8.6] + twin tall narrow slits [10.0..11.05] & [12.35..13.40] (00:24!)
+                east_ops = [(4.0, 8.6), (10.0, 11.05), (12.35, 13.40)]
+                _row_n(2.2, 18.0, 11.15, 12.48, [], stone)
+                _row_n(2.2, 18.0, 12.48, 18.10, east_ops, stone, rec=0.48)
+                _row_n(2.2, 18.0, 18.10, 19.80, [], stone)
+                for oa, ob in east_ops:
+                    box(oa, ob, y_out - 0.62, y_out - 0.28, 15.18, 15.52, cap)
+                    box(oa, ob, y_out - 0.64, y_out - 0.26, 15.13, 15.19, frame)
+                    box(oa, ob, y_out - 0.64, y_out - 0.26, 15.51, 15.57, frame)
+                    for tz in (14.32, 17.18):
+                        box(oa, ob, y_out - 0.56, y_out - 0.44, tz - 0.035, tz + 0.035, frame)
+                for xm_e in (5.15, 6.30, 7.45):
+                    box(xm_e - 0.04, xm_e + 0.04, y_out - 0.56, y_out - 0.42, 12.48, 18.10, frame)
+
+                # 2. Center & West 4F-5F recessed horizontal ribbon bands with alternating slate-blue accent panels (x=[-47.6..+2.2])!
+                box(-47.6, 2.2, y_out - 0.85, y_out, 11.15, 12.38, stone)   # 4F bottom fascia spandrel
+                box(-47.6, 2.2, y_out - 0.85, y_out, 14.72, 16.12, stone)   # 4F/5F mid spandrel band
+                box(-47.6, 2.2, y_out - 0.85, y_out, 18.42, 19.80, stone)   # 5F top parapet fascia
+                box(-47.6, 2.2, y_out - 0.90, y_out + 0.04, 12.34, 12.42, frame)
+                box(-47.6, 2.2, y_out - 0.90, y_out + 0.04, 16.08, 16.16, frame)
+                # Recessed continuous glazing & structural piers + rhythmic slate-blue vertical accent panels (00:24!)
+                n_nb = 18
+                x_na, x_nb = -47.2, 2.2
+                nb_w = (x_nb - x_na) / n_nb
+                for zb_r, zt_r, r_idx in ((12.38, 14.72, 0), (16.12, 18.42, 1)):
+                    box(x_na, x_nb, y_out - 0.72, y_out - 0.48, zb_r, zt_r, pane)
+                    for bi in range(n_nb):
+                        bx0 = x_na + bi * nb_w
+                        bx1 = bx0 + nb_w
+                        # Alternating stone pier (every 2 bays) vs crisp slate-blue vertical architectural accent panel (00:24!)
+                        if bi % 2 == 0:
+                            box(bx0 - 0.24, bx0 + 0.24, y_out - 0.82, y_out - 0.06, zb_r, zt_r, stone)
+                        else:
+                            # Signature slate-blue panel + slim mullion rhythm matching 00:24
+                            if (bi + r_idx) % 4 == 1:
+                                box(bx0 + 0.12, bx0 + 0.88, y_out - 0.56, y_out - 0.34, zb_r + 0.04, zt_r - 0.04, blue_sp)
+                            box(bx0 - 0.045, bx0 + 0.045, y_out - 0.54, y_out - 0.36, zb_r, zt_r, frame)
+                        # Intermediate vertical mullion & upper transom
+                        xm_c = 0.5 * (bx0 + bx1)
+                        box(xm_c - 0.035, xm_c + 0.035, y_out - 0.54, y_out - 0.38, zb_r, zt_r, frame)
+                    box(x_na, x_nb, y_out - 0.54, y_out - 0.38, zt_r - 0.58, zt_r - 0.52, frame)
+                box(-47.6, -47.0, y_out - 0.85, y_out, 11.15, 19.80, stone)  # West corner pier
+
+                # 3. 2F-3F Continuous Deeply Recessed Horizontal Gallery (x=[-37.4..+18.0], z=[3.92..11.15])
+                # Underside soffit closing cantilevered 4F-5F mass across the ENTIRE 65.6m north span (including west underpass!)
+                box(-47.6, 18.0, y_out - 2.40, y_out, 11.00, 11.24, stone)
+                # Horizontal cantilevered 2F/3F white spandrel/balcony band (x=[-37.4..+18.0], wrapping straight from east face!)
+                box(-37.4, 18.0, y_out - 2.20, y_out, 6.95, 8.50, stone)
+                box(-37.4, 18.0, y_out - 0.16, y_out + 0.04, 8.44, 8.56, cap)
+                box(-37.4, 18.0, y_out - 2.30, y_out - 1.98, 3.92, 6.95, pane)
+                box(-37.4, 18.0, y_out - 2.30, y_out - 1.98, 8.50, 11.04, pane)
+                for xm_g in range(-36, 18, 2):
+                    box(xm_g - 0.04, xm_g + 0.04, y_out - 2.02, y_out - 1.90, 3.92, 6.95, frame)
+                    box(xm_g - 0.04, xm_g + 0.04, y_out - 2.02, y_out - 1.90, 8.50, 11.04, frame)
+                for xp_g in (-37.0, -29.0, -21.0, -13.0, -5.0, 2.4, 10.2, 17.5):
+                    box(xp_g - 0.34, xp_g + 0.34, y_out - 1.90, y_out - 1.25, 3.92, 11.04, stone)
+
+                # 4. 1F Continuous Pale-Grey Granite Plinth (x=[-37.4..+18.0], z=[0.19..3.92]) + Recessed North Entrance Lobby & Canopy!
+                box(-37.4, 18.0, y_out - 2.15, y_out + 0.04, 3.60, 3.94, base)
+                # East plinth wing x=[-8.5..+18.0]: dense narrow vertical slit windows matching 00:24!
+                n_sl_e = [(-6.2 + i * 2.55, -5.42 + i * 2.55) for i in range(9)]
+                _row_n(-8.5, 18.0, 0.19, 0.90, [], base, back_y=y_out-1.8)
+                _row_n(-8.5, 18.0, 0.90, 3.16, n_sl_e, base, rec=0.44, back_y=y_out-1.8)
+                _row_n(-8.5, 18.0, 3.16, 3.62, [], base, back_y=y_out-1.8)
+                # West plinth wing x=[-37.4..-25.0]: dense narrow vertical slit windows
+                n_sl_w = [(-35.6 + i * 2.45, -34.82 + i * 2.45) for i in range(4)]
+                _row_n(-37.4, -25.0, 0.19, 0.90, [], base, back_y=y_out-1.8)
+                _row_n(-37.4, -25.0, 0.90, 3.16, n_sl_w, base, rec=0.44, back_y=y_out-1.8)
+                _row_n(-37.4, -25.0, 3.16, 3.62, [], base, back_y=y_out-1.8)
+                # Central recessed north glazed entrance lobby x=[-25.0..-8.5] + sleek dark cantilevered rain canopy!
+                box(-25.0, -8.5, y_out - 2.15, y_out - 1.85, 0.19, 3.62, pane)
+                for xm_l in (-24.8 + k * 2.04 for k in range(9)):
+                    box(xm_l - 0.045, xm_l + 0.045, y_out - 1.90, y_out - 1.76, 0.19, 3.62, frame)
+                box(-25.0, -8.5, y_out - 1.90, y_out - 1.76, 2.56, 2.64, frame)
+                for hx_n in (-17.1, -16.4, -14.2, -13.5):
+                    box(hx_n - 0.02, hx_n + 0.02, y_out - 1.72, y_out - 1.66, 1.04, 1.68, steel)
+                # Sleek dark cantilevered north entrance canopy projecting 2.1m north + walkable granite entrance landing
+                box(-25.4, -8.1, y_out - 1.90, y_out + 2.15, 3.66, 3.86, frame)
+                box(-25.1, -8.4, y_out - 0.10, y_out + 1.95, 3.86, 3.92, pane)
+                box(-25.6, -7.9, y_out - 1.85, y_out + 2.40, 0.02, 0.18, base)
+                box(-26.4, -7.1, y_out + 2.40, y_out + 4.80, 0.02, 0.08, base)
+
+                # 5. Far-West Monumental 2-Storey Open Cantilevered Underpass (x=[-47.6..-37.4], z=[0.19..11.04], 00:24 far right!)
+                # Tall slender stone piers supporting overhanging 4F-5F wing + recessed dark inner wall at y=y_out-4.6!
+                for x_col_u in (-47.0, -42.4, -37.5):
+                    box(x_col_u - 0.42, x_col_u + 0.42, y_out - 0.90, y_out - 0.06, 0.19, 11.04, stone)
+                box(-47.4, -37.4, y_out - 5.20, y_out - 4.70, 0.19, 11.04, pane)
+                for xm_u in (-46.0, -44.0, -42.0, -40.0, -38.4):
+                    box(xm_u - 0.05, xm_u + 0.05, y_out - 4.74, y_out - 4.62, 0.19, 11.04, frame)
+                box(-47.6, -37.2, y_out - 4.80, y_out + 0.80, 0.02, 0.14, base)
                 continue
             bays = round((x1-x0)/2)
             for z in range(round(top/3.8)):
@@ -2044,12 +2165,10 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
     landmarks = [
         ("Mingde", -44.4, -18.5, math.pi * 0.5 + 0.155, "明  德  楼", True, 4.38, 1.05),
         ("Lide", 52.8, 2.5, -math.pi * 0.5 + 0.153, "立  德  楼", True, 4.38, 1.05),
-        # Verified against BV17841137KZ aerials: Houde faces WEST onto 学海 (1123911309 e0),
-        # Zhishan enters FLUSH on its 1F south stone plinth (NO protruding canopy!), Zhizhen enters flush on SE 1F podium.
-        ("Houde", 70.02, 79.02, -math.pi * 0.5 + 0.140, "厚  德  楼", True, 4.38, 1.05),
     ]
     if not daytime:
         landmarks.extend([
+            ("Houde", 70.02, 79.02, -math.pi * 0.5 + 0.140, "厚  德  楼", True, 4.38, 1.05),
             ("Zhishan", 109.38, -112.59, 0.146, "至  善  楼", True, 4.38, 1.05),
             ("Zhizhen", -22.49, -119.34, math.pi * 0.5 + 0.152, "至  真  楼", True, 4.38, 1.05),
         ])
@@ -2295,36 +2414,42 @@ def _build_colonnades_plaques_banners(osm_data, mats, col, *, daytime):
     # Photo-exact blue-bordered hardscape inner activity courtyards inside 明德楼 & 立德楼 (step_16_shot_3.png & step_25.png!)
     if daytime:
         bm_ct = bmesh.new()
-        m_ochre = _get_or_make_simple_mat("court_inner_ochre", (0.56, 0.44, 0.30), rough=0.82)
+        m_ochre = _get_or_make_simple_mat("court_inner_ochre", (0.44, 0.30, 0.17), rough=0.84)
         m_blue_b = _get_or_make_simple_mat("court_inner_blue", (0.11, 0.34, 0.62), rough=0.68)
         m_white_l = _get_or_make_simple_mat("court_inner_line", (0.86, 0.86, 0.84), rough=0.72)
-        # Mats: 0=paver_plaza(walkway apron), 1=court_inner_blue(perimeter track), 2=court_inner_ochre(inner court), 3=court_inner_line, 4=granite_grey(stage)
+        m_yel_l = _get_or_make_simple_mat("court_inner_yellow", (0.78, 0.62, 0.16), rough=0.72)
+        # Mats: 0=paver_plaza(walkway apron), 1=court_inner_blue(perimeter track), 2=court_inner_ochre(inner court),
+        #       3=court_inner_line, 4=granite_grey(stage), 5=court_inner_yellow(outer track trim per 00:20!)
+        # South courtyard bounds strictly clear of SE/SW 1F annexes 1124148386 (x>=90.46) & 1124148389 (x<=-71.46)!
         inner_courts = (
-            (-67.88, -18.83, 0.155, 25.0, 21.0,  1.0),  # 明德楼 North U-court (step_16_shot_3.png: brown court + blue track + east concrete stage!)
+            (-67.88, -18.83, 0.155, 25.0, 21.0,  1.0),  # 明德楼 North U-court (step_57_shot_1.png 00:20)
             ( 75.77,   5.46, 0.153, 25.0, 21.0, -1.0),  # 立德楼 North U-court (mirror twin)
-            ( 88.70, -29.10, 0.153, 31.0, 20.4, -1.0),  # 立德楼 South U-court (visible in step_25.png upper right!)
-            (-69.60, -55.70, 0.155, 31.0, 20.4,  1.0),  # 明德楼 South U-court (mirror twin)
+            ( 81.20, -30.30, 0.153, 20.0, 21.0, -1.0),  # 立德楼 South U-court (clear of 1124148386!)
+            (-62.10, -54.50, 0.155, 20.0, 21.0,  1.0),  # 明德楼 South U-court (clear of 1124148389!)
         )
         for icx, icy, iang, cw, cd, stage_side in inner_courts:
-            # Perimeter light-grey concrete apron
+            # Z-steps >= 20mm so 14-bit Draco quantization (~9mm) NEVER collapses ochre court onto blue perimeter lane!
             _zbox(bm_ct, icx, icy, iang, 0.0, 0.0, 0.02, 0.056, cw, cd, 0)
-            # Bright sky-blue perimeter activity track border (1.35m wide)
-            bw, bd = cw - 3.2, cd - 3.2
-            _zbox(bm_ct, icx, icy, iang, 0.0, 0.0, 0.04, 0.068, bw, bd, 1)
-            # Warm ochre-brown hardscape central activity court
-            iw, idp = bw - 2.7, bd - 2.7
-            _zbox(bm_ct, icx, icy, iang, 0.0, 0.0, 0.05, 0.074, iw, idp, 2)
-            # Crisp thin white court border stripes framing the inner activity zone
+            bw, bd = cw - 3.0, cd - 3.0
+            _zbox(bm_ct, icx, icy, iang, 0.0, 0.0, 0.04, 0.072, bw, bd, 1)
+            for sy_y in (-bd * 0.5, bd * 0.5):
+                _zbox(bm_ct, icx, icy, iang, 0.0, sy_y, 0.074, 0.086, bw + 0.16, 0.16, 5)
+            for sx_y in (-bw * 0.5, bw * 0.5):
+                _zbox(bm_ct, icx, icy, iang, sx_y, 0.0, 0.074, 0.086, 0.16, bd + 0.16, 5)
+            iw, idp = bw - 2.6, bd - 2.6
+            _zbox(bm_ct, icx, icy, iang, 0.0, 0.0, 0.06, 0.096, iw, idp, 2)
             for sy_l in (-idp * 0.5, idp * 0.5):
-                _zbox(bm_ct, icx, icy, iang, 0.0, sy_l, 0.072, 0.078, iw + 0.12, 0.12, 3)
+                _zbox(bm_ct, icx, icy, iang, 0.0, sy_l, 0.096, 0.108, iw + 0.12, 0.13, 3)
             for sx_l in (-iw * 0.5, iw * 0.5):
-                _zbox(bm_ct, icx, icy, iang, sx_l, 0.0, 0.072, 0.078, 0.12, idp + 0.12, 3)
-            # Raised light-grey concrete platform/stage on the plaza-portal side (step_16_shot_3.png!)
-            st_x = stage_side * (iw * 0.5 - 1.35)
-            _zbox(bm_ct, icx, icy, iang, st_x, 0.0, 0.05, 0.34, 2.50, 6.80, 4)
-            _zbox(bm_ct, icx, icy, iang, st_x - stage_side * 1.45, 0.0, 0.05, 0.20, 0.45, 3.60, 0)
+                _zbox(bm_ct, icx, icy, iang, sx_l, 0.0, 0.096, 0.108, 0.13, idp + 0.12, 3)
+            st_x = stage_side * (iw * 0.5 - 1.30)
+            _zbox(bm_ct, icx, icy, iang, st_x, 0.0, 0.06, 0.36, 2.40, 6.40, 4)
+            _zbox(bm_ct, icx, icy, iang, st_x - stage_side * 1.40, 0.0, 0.06, 0.22, 0.45, 3.40, 0)
+        # 厚德楼 A3 inner U-courtyard hardscape stone deck (behind 1123911309, matching step_57_shot_4.png 00:35!)
+        _zbox(bm_ct, 95.8, 82.4, 0.132, 0.0, 0.0, 0.02, 0.060, 23.0, 21.8, 0)
+        _zbox(bm_ct, 95.8, 82.4, 0.132, 0.0, 0.0, 0.055, 0.072, 16.4, 15.2, 4)
         finish_bmesh_object(bm_ct, "Teaching_Inner_Hardscape_Courts",
-                            [mats["paver_plaza"], m_blue_b, m_ochre, m_white_l, mats["granite_grey"]], col)
+                            [mats["paver_plaza"], m_blue_b, m_ochre, m_white_l, mats["granite_grey"], m_yel_l], col)
 
     # Banner_Mingde / Banner_Lide: real daytime references (step_16_shot_3, step_25, step_65_shot_2, douyin_collage)
     # have NO horizontal banners over the 1F stone plinth — emit only in non-daytime legacy mode!
@@ -2449,6 +2574,25 @@ def _build_corner_stair_crest_plaques(osm_data, mats, col, *, daytime):
                 dc = frac * el
                 _emit_crest_plaque(x1 + ux * dc, y1 + uy * dc, total_h + dz, ang, nx, ny, ux, uy, proud_base=pbase)
                 count += 1
+        elif daytime and bid in (1124148384, 1124148387):
+            # Photo-verified (step_57_shot_1.png 00:20 & step_25.png 00:23): red school crest sits high on the
+            # INNER COURTYARD RETURN wall of the NE/NW stair tower (NOT the front plaza face or rear SE/SW faces!).
+            mounts = ((2, 0.22, 0.55, 0.10),) if bid == 1124148384 else ((21, 0.78, 0.55, 0.10),)
+            for ei, frac, dz, pbase in mounts:
+                if ei >= n:
+                    continue
+                x1, y1 = pts[ei]
+                x2, y2 = pts[(ei + 1) % n]
+                el = math.hypot(x2 - x1, y2 - y1)
+                ux, uy = (x2 - x1) / el, (y2 - y1) / el
+                nx, ny = (y2 - y1) / el, -(x2 - x1) / el
+                ang = math.atan2(uy, ux)
+                dc = frac * el
+                _emit_crest_plaque(x1 + ux * dc, y1 + uy * dc, total_h + dz, ang, nx, ny, ux, uy, proud_base=pbase)
+                count += 1
+        elif daytime and bid == 1123911308:
+            # Verified in step_57_shot_4.png (00:35 / 00:37): Houde SW tower west face has NO red crest plaque.
+            continue
         else:
             for ei in range(n):
                 x1, y1 = pts[ei]
@@ -2983,6 +3127,589 @@ def _build_zhizhen_se_podium(pts, mats, col):
     zz_obj.data.bevel_depth = 0.008
 
 
+def _build_houde_west_podium(pts, mats, col):
+    """Photo-exact 1F West courtyard entrance podium for 厚德楼 A3 (OSM 1123911309).
+    Grounded in BV17841137KZ step_57_shot_4.png (00:35) & step_27_shot_6.png (00:37):
+      - Continuous unbroken flush pale-grey dry-hung stone 1F fascia (z=3.62..4.95m) matching north wing plinth height
+      - Recessed flat light-grey concrete roof deck with expansion joint grid lines & dark-metal coping
+      - Wide recessed central entrance portal (13.4m wide) directly beneath fascia-local 3D crimson '厚 德 楼'
+      - Secondary recessed south side vestibule next to SW stair tower + wide walkable granite lakeside steps!
+    """
+    pts_ccw = ensure_ccw(pts)
+    n = len(pts_ccw)
+    # Find the WEST-facing edge onto 学海湖 (outward normal nx < -0.8, L=23.26m) robustly regardless of vertex rotation!
+    best_w = None
+    for i in range(n):
+        pa, pb = pts_ccw[i], pts_ccw[(i + 1) % n]
+        dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+        L = math.hypot(dx, dy)
+        if L > 10.0:
+            nx_i = dy / L
+            if best_w is None or nx_i < best_w[0]:
+                best_w = (nx_i, pa, pb, L, dx / L, dy / L, nx_i, -dx / L)
+    _, p_nw, p_sw, L_w, ux, uy, nx, ny = best_w
+    ang_w = math.atan2(uy, ux)
+    D_e = max(-((p[0] - p_nw[0]) * nx + (p[1] - p_nw[1]) * ny) for p in pts_ccw)
+
+    m_panel = _get_or_make_simple_mat("mingde_silver_panel", (0.37, 0.40, 0.43), rough=0.64)
+    m_joint = _get_or_make_simple_mat("mingde_grey_pier", (0.21, 0.23, 0.25), rough=0.66)
+    bm = bmesh.new()
+
+    def _hbox(s0, s1, d0, d1, z0, z1, mi):
+        sw, dw, zh = s1 - s0, d1 - d0, z1 - z0
+        if sw <= 0.005 or dw <= 0.005 or zh <= 0.005:
+            return
+        sm, dm, zm = 0.5 * (s0 + s1), 0.5 * (d0 + d1), 0.5 * (z0 + z1)
+        wx = p_nw[0] + ux * sm - nx * dm
+        wy = p_nw[1] + uy * sm - ny * dm
+        add_box(bm, wx, wy, zm, sw, dw, zh, mat_idx=mi, rot_z=ang_w)
+
+    # 1. Continuous flush 1F pale-grey dry-hung stone upper fascia (z=3.62..4.95m) & perimeter parapet
+    z_sof, z_top, z_cop = 3.62, 4.95, 5.04
+    _hbox(-0.06, L_w + 0.06, 0.0, 0.50, z_sof, z_top, 1)
+    _hbox(-0.06, L_w + 0.06, D_e - 0.36, D_e, 4.24, z_top, 1)
+    for sb0, sb1 in ((0.0, 0.34), (L_w - 0.34, L_w)):
+        _hbox(sb0, sb1, 0.46, D_e - 0.32, 4.24, z_top, 1)
+    _hbox(-0.08, L_w + 0.08, -0.04, 0.56, z_top, z_cop, 3)
+    _hbox(-0.08, L_w + 0.08, D_e - 0.40, D_e + 0.04, z_top, z_cop, 3)
+    _hbox(-0.04, L_w + 0.04, -0.02, 0.02, z_top - 0.03, z_top, 5)
+    for kj in range(1, int(round(L_w / 1.25))):
+        sj = kj * (L_w / round(L_w / 1.25))
+        _hbox(sj - 0.005, sj + 0.005, -0.003, 0.008, z_sof + 0.03, z_top - 0.04, 9)
+    for zj in (4.06, 4.50):
+        _hbox(0.02, L_w - 0.02, -0.003, 0.008, zj - 0.005, zj + 0.005, 9)
+
+    # 2. Recessed flat light-grey waterproof concrete roof deck with expansion joint grid lines (00:35 / 00:37!)
+    _hbox(0.32, L_w - 0.32, 0.46, D_e - 0.34, 4.10, 4.26, 8)
+    for rs in (4.4, 8.8, 13.2, 17.6):
+        _hbox(rs - 0.03, rs + 0.03, 0.65, D_e - 0.55, 4.26, 4.285, 9)
+    for rd in (4.2, 8.4, 11.8):
+        _hbox(0.55, L_w - 0.55, rd - 0.03, rd + 0.03, 4.26, 4.285, 9)
+
+    # 3. Wide recessed central entrance portal (s in [4.2..17.6m]) + secondary south side vestibule (s in [19.0..22.35m])
+    ent_a, ent_b = 4.20, 17.60
+    side_a, side_b = 19.00, 22.35
+    rec_d = 2.15
+    _hbox(ent_a - 0.10, ent_b + 0.10, 0.02, rec_d + 0.15, 3.54, z_sof + 0.04, 1)
+    _hbox(side_a - 0.10, side_b + 0.10, 0.02, 1.55, 3.54, z_sof + 0.04, 1)
+    for s_dl in (6.4, 9.3, 12.5, 15.4):
+        _hbox(s_dl - 0.28, s_dl + 0.28, 0.78, 1.12, 3.515, 3.545, 6)
+    _hbox(0.0, ent_a, 0.0, 0.60, 0.0, z_sof, 1)
+    for s_sl in (1.25, 3.05):
+        _hbox(s_sl - 0.30, s_sl + 0.30, -0.02, 0.14, 0.68, 3.20, 5)
+        _hbox(s_sl - 0.28, s_sl + 0.28, -0.03, 0.05, 0.68, 3.20, 4)
+        _hbox(s_sl - 0.32, s_sl + 0.32, -0.04, 0.08, 2.38, 2.44, 3)
+    _hbox(ent_b, side_a, 0.0, rec_d + 0.20, 0.0, z_sof, 1)
+    _hbox(side_b, L_w + 0.04, 0.0, 1.65, 0.0, z_sof, 1)
+    _hbox(ent_a - 0.32, ent_a, 0.56, rec_d + 0.20, 0.0, z_sof, 1)
+
+    _hbox(ent_a, ent_b, rec_d + 0.26, rec_d + 0.46, 0.36, 3.56, 5)
+    _hbox(ent_a, ent_b, rec_d, rec_d + 0.05, 0.36, 3.54, 4)
+    for zm in (0.39, 2.54, 3.52):
+        _hbox(ent_a, ent_b, rec_d - 0.07, rec_d + 0.07, zm - 0.04, zm + 0.04, 3)
+    for ki in range(9):
+        sm = ent_a + ki * ((ent_b - ent_a) / 8.0)
+        _hbox(sm - 0.042, sm + 0.042, rec_d - 0.08, rec_d + 0.07, 0.36, 3.56, 3)
+    ent_mid = 0.5 * (ent_a + ent_b)
+    for hs in (-1.82, -1.54, -0.18, 0.18, 1.54, 1.82):
+        _hbox(ent_mid + hs - 0.016, ent_mid + hs + 0.016, rec_d - 0.15, rec_d - 0.11, 1.04, 1.68, 7)
+    _hbox(side_a, side_b, 1.50, 1.72, 0.18, 3.56, 5)
+    _hbox(side_a, side_b, 1.38, 1.43, 0.18, 3.54, 4)
+    for ki in range(4):
+        sm = side_a + ki * ((side_b - side_a) / 3.0)
+        _hbox(sm - 0.036, sm + 0.036, 1.32, 1.44, 0.18, 3.56, 3)
+
+    # 4. Solid sealed interior podium volume + clean courtyard-facing east lobby wall (e02)
+    _hbox(0.28, L_w - 0.28, rec_d + 0.44, D_e - 0.48, 0.0, 4.12, 5)
+    _hbox(0.0, L_w, D_e - 0.48, D_e, 0.0, 4.24, 1)
+    _hbox(4.2, 17.6, D_e - 0.10, D_e + 0.04, 0.22, 3.48, 4)
+    for ki in range(9):
+        sm = 4.2 + ki * ((17.6 - 4.2) / 8.0)
+        _hbox(sm - 0.04, sm + 0.04, D_e - 0.08, D_e + 0.06, 0.22, 3.50, 3)
+    for zm in (0.24, 2.50, 3.48):
+        _hbox(4.2, 17.6, D_e - 0.08, D_e + 0.06, zm - 0.04, zm + 0.04, 3)
+
+    # 5. Wide walkable light-grey granite entrance steps & lakeside landing joining Mingde_Entrance_Apron at d=-5.0m!
+    _hbox(ent_a - 0.60, ent_b + 0.60, -0.35, rec_d + 0.22, 0.0, 0.36, 1)
+    _hbox(ent_a - 0.40, ent_b + 0.40, -1.30, -0.35, 0.0, 0.20, 1)
+    _hbox(ent_a - 0.20, ent_b + 0.20, -2.25, -1.30, 0.0, 0.08, 2)
+    _hbox(side_a - 0.20, side_b + 0.20, -0.50, 1.55, 0.0, 0.18, 1)
+    _hbox(-0.40, L_w + 0.40, -5.05, -0.35, 0.015, 0.064, 2)
+
+    finish_bmesh_object(
+        bm, "Campus_1123911309_Houde_West_Podium",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], mats["corridor_led_warm"],
+         mats["steel_brushed"], m_panel, m_joint],
+        col,
+    )
+
+    # 6. Fascia-local 3D beveled crimson '厚 德 楼' lettering (strictly inside west fascia [3.62..4.95m], centered over portal!)
+    sign_s = 0.5 * (ent_a + ent_b)
+    sign_z = 4.28
+    sign_wx = p_nw[0] + ux * sign_s + nx * 0.028
+    sign_wy = p_nw[1] + uy * sign_s + ny * 0.028
+    enamel = _get_or_make_simple_mat("mingde_enamel", (0.48, 0.022, 0.032), rough=0.32, metal=0.25)
+    hd_obj = create_3d_text("Plaque_Houde", "厚  德  楼", sign_wx, sign_wy, sign_z, 1.04, ang_w, enamel, col, extrude=0.044)
+    hd_obj.data.space_character = 1.56
+    hd_obj.data.bevel_depth = 0.011
+
+
+def _build_courtyard_1f_annex(bid, pts, mats, col, label):
+    """Photo-faithful low flat-roofed 1F stone courtyard service annex for 明德楼 SW (1124148389) & 立德楼 SE (1124148386).
+    Grounded in BV17841137KZ step_25.png (00:23 upper-right): clean flat-roofed pale-stone 1F pavilion with dark metal
+    coping, recessed light-grey concrete roof deck, subtle recessed doorways/slit bays (NO generic yellow windows/AC!)."""
+    pts_ccw = ensure_ccw(pts)
+    n = len(pts_ccw)
+    edges = []
+    for i in range(n):
+        p1, p2 = pts_ccw[i], pts_ccw[(i + 1) % n]
+        edges.append((math.hypot(p2[0] - p1[0], p2[1] - p1[1]), i, p1, p2))
+    L_long, _, p_a, p_b = max(edges, key=lambda t: t[0])
+    dx, dy = p_b[0] - p_a[0], p_b[1] - p_a[1]
+    ux, uy = dx / L_long, dy / L_long
+    nx, ny = dy / L_long, -dx / L_long
+    ang = math.atan2(uy, ux)
+    D_in = max(-((p[0] - p_a[0]) * nx + (p[1] - p_a[1]) * ny) for p in pts_ccw)
+
+    m_panel = _get_or_make_simple_mat("mingde_silver_panel", (0.37, 0.40, 0.43), rough=0.64)
+    m_joint = _get_or_make_simple_mat("mingde_grey_pier", (0.21, 0.23, 0.25), rough=0.66)
+    bm = bmesh.new()
+
+    def _abox(s0, s1, d0, d1, z0, z1, mi):
+        sw, dw, zh = s1 - s0, d1 - d0, z1 - z0
+        if sw <= 0.005 or dw <= 0.005 or zh <= 0.005:
+            return
+        sm, dm, zm = 0.5 * (s0 + s1), 0.5 * (d0 + d1), 0.5 * (z0 + z1)
+        add_box(bm, p_a[0] + ux * sm - nx * dm, p_a[1] + uy * sm - ny * dm, zm, sw, dw, zh, mat_idx=mi, rot_z=ang)
+
+    z_top, z_cop = 4.55, 4.64
+    _abox(0.0, L_long, 0.0, D_in, 0.0, 0.85, 1)
+    _abox(0.0, L_long, 0.0, D_in, 0.85, 3.96, 0)
+    _abox(0.0, L_long, 0.0, 0.36, 3.96, z_top, 0)
+    _abox(0.0, L_long, D_in - 0.36, D_in, 3.96, z_top, 0)
+    _abox(0.0, 0.36, 0.36, D_in - 0.36, 3.96, z_top, 0)
+    _abox(L_long - 0.36, L_long, 0.36, D_in - 0.36, 3.96, z_top, 0)
+    _abox(-0.05, L_long + 0.05, -0.05, 0.42, z_top, z_cop, 3)
+    _abox(-0.05, L_long + 0.05, D_in - 0.42, D_in + 0.05, z_top, z_cop, 3)
+    _abox(-0.05, 0.42, 0.42, D_in - 0.42, z_top, z_cop, 3)
+    _abox(L_long - 0.42, L_long + 0.05, 0.42, D_in - 0.42, z_top, z_cop, 3)
+    _abox(0.36, L_long - 0.36, 0.36, D_in - 0.36, 3.96, 4.10, 6)
+    for rs in (5.0, 10.0, 15.0, 20.0):
+        if rs < L_long - 1.0:
+            _abox(rs - 0.03, rs + 0.03, 0.55, D_in - 0.55, 4.10, 4.125, 7)
+    for rd in (4.8, 9.6):
+        if rd < D_in - 1.0:
+            _abox(0.55, L_long - 0.55, rd - 0.03, rd + 0.03, 4.10, 4.125, 7)
+
+    for face_d, out_dir in ((0.0, -1.0), (D_in, 1.0)):
+        for s_op in (4.8, 12.4, 20.0):
+            ow = 2.60 if abs(s_op - 12.4) < 1.0 else 1.65
+            d_glass = face_d + out_dir * 0.015
+            d_back = face_d - out_dir * 0.08
+            _abox(s_op - ow * 0.5, s_op + ow * 0.5, min(d_back, d_glass) - 0.02, max(d_back, d_glass) + 0.02, 0.20, 3.25, 5)
+            _abox(s_op - ow * 0.5 + 0.06, s_op + ow * 0.5 - 0.06, d_glass - 0.02, d_glass + 0.02, 0.24, 3.20, 4)
+            for fm in (-ow * 0.5, 0.0, ow * 0.5):
+                _abox(s_op + fm - 0.04, s_op + fm + 0.04, d_glass - 0.05, d_glass + 0.05, 0.20, 3.25, 3)
+            for zm in (0.24, 2.45, 3.22):
+                _abox(s_op - ow * 0.5, s_op + ow * 0.5, d_glass - 0.05, d_glass + 0.05, zm - 0.04, zm + 0.04, 3)
+    _abox(-0.30, L_long + 0.30, D_in, D_in + 2.20, 0.015, 0.065, 2)
+    _abox(-0.30, L_long + 0.30, -1.60, 0.0, 0.015, 0.065, 2)
+
+    finish_bmesh_object(
+        bm, f"Campus_{bid}_{label}",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], m_panel, m_joint],
+        col,
+    )
+
+
+def _build_dorm_courtyard_podium(bid, pts, parent_center, mats, col, apron_reach=3.6):
+    """Photo-exact 1F courtyard entrance lobby podium bridging the U-opening of every dormitory
+    (OSM 1123911284/286/289, 1123911311/313/315/317/319 — grounded in step_57_shot_3.png 00:30 bottom-left!).
+      - Flat-roofed pale-grey 1F entrance volume with crisp parapet coping & concrete roof panel seams
+      - Cantilevered rectangular pale-grey stone entry canopy over recessed dark-mullion glazed entrance lobby
+      - Clean flanking dark-framed duty-room windows (NO yellow classroom windows / AC slots!)
+      - Walkable light-grey concrete entry forecourt apron meeting the exact roadside curb flush (zero road overlap!)."""
+    pts_ccw = ensure_ccw(pts)
+    n = len(pts_ccw)
+    best_e = None
+    for i in range(n):
+        p1, p2 = pts_ccw[i], pts_ccw[(i + 1) % n]
+        dx, dy = p2[0] - p1[0], p2[1] - p1[1]
+        L = math.hypot(dx, dy)
+        if L < 1.0:
+            continue
+        nx, ny = dy / L, -dx / L
+        mx, my = 0.5 * (p1[0] + p2[0]), 0.5 * (p1[1] + p2[1])
+        away_score = (mx - parent_center[0]) * nx + (my - parent_center[1]) * ny
+        score = away_score + L * 0.25
+        if best_e is None or score > best_e[0]:
+            best_e = (score, i, p1, p2, L, dx / L, dy / L, nx, ny)
+    _, _, p1, p2, L_f, ux, uy, nx, ny = best_e
+    ang = math.atan2(uy, ux)
+    D_in = max(4.0, max(-((p[0] - p1[0]) * nx + (p[1] - p1[1]) * ny) for p in pts_ccw))
+
+    m_panel = _get_or_make_simple_mat("mingde_silver_panel", (0.37, 0.40, 0.43), rough=0.64)
+    m_joint = _get_or_make_simple_mat("mingde_grey_pier", (0.21, 0.23, 0.25), rough=0.66)
+    bm = bmesh.new()
+
+    def _dbox(s0, s1, d0, d1, z0, z1, mi):
+        sw, dw, zh = s1 - s0, d1 - d0, z1 - z0
+        if sw <= 0.005 or dw <= 0.005 or zh <= 0.005:
+            return
+        sm, dm, zm = 0.5 * (s0 + s1), 0.5 * (d0 + d1), 0.5 * (z0 + z1)
+        add_box(bm, p1[0] + ux * sm - nx * dm, p1[1] + uy * sm - ny * dm, zm, sw, dw, zh, mat_idx=mi, rot_z=ang)
+
+    z_sof, z_top, z_cop = 3.46, 4.56, 4.65
+    ent_w = min(8.2, L_f * 0.48)
+    ent_a = 0.5 * (L_f - ent_w)
+    ent_b = 0.5 * (L_f + ent_w)
+    rec_d = 1.05
+
+    _dbox(-0.04, L_f + 0.04, 0.0, 0.44, z_sof, z_top, 1)
+    _dbox(-0.04, L_f + 0.04, D_in - 0.36, D_in, 4.04, z_top, 1)
+    _dbox(0.0, 0.36, 0.40, D_in - 0.32, 4.04, z_top, 1)
+    _dbox(L_f - 0.36, L_f, 0.40, D_in - 0.32, 4.04, z_top, 1)
+    _dbox(-0.06, L_f + 0.06, -0.05, 0.50, z_top, z_cop, 3)
+    _dbox(-0.06, L_f + 0.06, D_in - 0.42, D_in + 0.05, z_top, z_cop, 3)
+    _dbox(-0.04, L_f + 0.04, -0.02, 0.02, z_top - 0.03, z_top, 5)
+    _dbox(0.34, L_f - 0.34, 0.42, D_in - 0.34, 3.94, 4.08, 8)
+    for ks in range(1, 4):
+        rs = ks * (L_f / 4.0)
+        _dbox(rs - 0.025, rs + 0.025, 0.60, D_in - 0.55, 4.08, 4.105, 9)
+    _dbox(0.55, L_f - 0.55, D_in * 0.5 - 0.025, D_in * 0.5 + 0.025, 4.08, 4.105, 9)
+
+    can_a, can_b = ent_a - 0.55, ent_b + 0.55
+    _dbox(can_a, can_b, -1.25, 0.12, 3.18, 3.62, 1)
+    _dbox(can_a - 0.04, can_b + 0.04, -1.29, 0.12, 3.62, 3.68, 3)
+    _dbox(can_a + 0.06, can_b - 0.06, -1.20, rec_d + 0.10, 3.14, 3.20, 0)
+    for s_dl in (ent_a + ent_w * 0.25, ent_a + ent_w * 0.50, ent_a + ent_w * 0.75):
+        _dbox(s_dl - 0.22, s_dl + 0.22, -0.70, -0.44, 3.115, 3.145, 6)
+
+    for fa, fb in ((0.0, ent_a), (ent_b, L_f)):
+        fw = fb - fa
+        _dbox(fa, fb, 0.0, 0.50, 0.0, z_sof, 1)
+        if fw >= 2.2:
+            wc = 0.5 * (fa + fb)
+            ww = min(2.15, fw - 0.90)
+            _dbox(wc - ww * 0.5, wc + ww * 0.5, -0.02, 0.12, 0.92, 2.76, 5)
+            _dbox(wc - ww * 0.5 + 0.05, wc + ww * 0.5 - 0.05, -0.03, 0.04, 0.96, 2.72, 4)
+            for mf in (-ww * 0.5, 0.0, ww * 0.5):
+                _dbox(wc + mf - 0.036, wc + mf + 0.036, -0.05, 0.06, 0.92, 2.76, 3)
+            for zm in (0.94, 2.18, 2.74):
+                _dbox(wc - ww * 0.5, wc + ww * 0.5, -0.05, 0.06, zm - 0.035, zm + 0.035, 3)
+            _dbox(wc - ww * 0.5 - 0.06, wc + ww * 0.5 + 0.06, -0.09, 0.06, 0.85, 0.92, 1)
+    _dbox(ent_a - 0.24, ent_a, 0.45, rec_d + 0.16, 0.0, z_sof, 1)
+    _dbox(ent_b, ent_b + 0.24, 0.45, rec_d + 0.16, 0.0, z_sof, 1)
+    _dbox(ent_a, ent_b, rec_d + 0.22, rec_d + 0.42, 0.18, 3.22, 5)
+    _dbox(ent_a, ent_b, rec_d, rec_d + 0.05, 0.18, 3.20, 4)
+    n_eb = max(4, int(round(ent_w / 1.45)))
+    for ki in range(n_eb + 1):
+        sm = ent_a + ki * (ent_w / n_eb)
+        _dbox(sm - 0.038, sm + 0.038, rec_d - 0.07, rec_d + 0.06, 0.18, 3.22, 3)
+    for zm in (0.21, 2.38, 3.18):
+        _dbox(ent_a, ent_b, rec_d - 0.07, rec_d + 0.06, zm - 0.038, zm + 0.038, 3)
+    emid = 0.5 * (ent_a + ent_b)
+    for hs in (-0.22, 0.22):
+        _dbox(emid + hs - 0.015, emid + hs + 0.015, rec_d - 0.14, rec_d - 0.10, 0.98, 1.58, 7)
+
+    _dbox(0.24, L_f - 0.24, rec_d + 0.40, D_in - 0.42, 0.0, 3.96, 5)
+    _dbox(0.0, L_f, D_in - 0.42, D_in, 0.0, 4.04, 1)
+    _dbox(ent_a, ent_b, D_in - 0.04, D_in + 0.04, 0.18, 3.10, 4)
+    for ki in range(5):
+        sm = ent_a + ki * (ent_w / 4.0)
+        _dbox(sm - 0.036, sm + 0.036, D_in - 0.05, D_in + 0.06, 0.18, 3.12, 3)
+    for zm in (0.21, 2.35, 3.10):
+        _dbox(ent_a, ent_b, D_in - 0.05, D_in + 0.06, zm - 0.035, zm + 0.035, 3)
+
+    _dbox(ent_a - 0.40, ent_b + 0.40, -1.15, rec_d + 0.18, 0.0, 0.18, 1)
+    _dbox(ent_a - 0.85, ent_b + 0.85, -apron_reach, -1.15, 0.015, 0.068, 2)
+    _dbox(0.0, L_f, -1.15, 0.02, 0.015, 0.068, 2)
+
+    finish_bmesh_object(
+        bm, f"Campus_{bid}_Dorm_Podium",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], mats["corridor_led_warm"],
+         mats["steel_brushed"], m_panel, m_joint],
+        col,
+    )
+
+
+def _build_campus_auditorium(pts, mats, col):
+    """Photo-aligned modern campus Auditorium (报告厅, OSM 789741118, abutting 至美楼 west wing).
+    Replaces the generic 3F classroom-corridor + orange-locker box with a cohesive Xiangyang No.4
+    civic auditorium: continuous 1F pale-grey granite foyer plinth, cantilevered dark rain canopy on SW
+    approach, tall vertical acoustic stone fins & narrow foyer glass slits, and recessed sky-blue roof deck."""
+    pts_ccw = ensure_ccw(pts)
+    n = len(pts_ccw)
+    h_base, h_tot, h_par = 4.20, 13.20, 14.35
+    bm = bmesh.new()
+    # Mats: 0=stucco_cream, 1=granite_grey, 2=paver_plaza, 3=dark_metal, 4=arch_glass,
+    #       5=dark_interior, 6=roof_blue_waterproof, 7=white_marble, 8=steel_brushed
+
+    # Watertight base, top concrete deck, and inset sky-blue waterproof roof membrane with panel grid
+    bot_vs = [bm.verts.new((x, y, 0.0)) for x, y in pts_ccw]
+    top_vs = [bm.verts.new((x, y, h_tot)) for x, y in pts_ccw]
+    try:
+        bm.faces.new(list(reversed(bot_vs))).material_index = 1
+        bm.faces.new(top_vs).material_index = 0
+    except ValueError:
+        pass
+    from geom import _inset_poly_miter, _roof_panel_seams
+    roof_in = _inset_poly_miter(pts_ccw, 0.72, max_miter_ratio=1.5)
+    r_bot = [bm.verts.new((x, y, h_tot + 0.02)) for x, y in roof_in]
+    r_top = [bm.verts.new((x, y, h_tot + 0.10)) for x, y in roof_in]
+    try:
+        bm.faces.new(r_top).material_index = 6
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((r_bot[i], r_bot[j], r_top[j], r_top[i])).material_index = 0
+        _roof_panel_seams(bm, roof_in, h_tot + 0.10, poly_longest_angle(pts_ccw))
+    except ValueError:
+        pass
+
+    for i in range(n):
+        x1, y1 = pts_ccw[i]
+        x2, y2 = pts_ccw[(i + 1) % n]
+        dx, dy = x2 - x1, y2 - y1
+        L = math.hypot(dx, dy)
+        if L < 0.8:
+            continue
+        ux, uy = dx / L, dy / L
+        nx, ny = dy / L, -dx / L
+        ang = math.atan2(uy, ux)
+        mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+
+        def _ebox(u0, u1, n_off, dep, z0, z1, mi):
+            w, h = u1 - u0, z1 - z0
+            if w <= 0.008 or h <= 0.008:
+                return
+            um = 0.5 * (u0 + u1)
+            add_box(bm, x1 + ux * um + nx * n_off, y1 + uy * um + ny * n_off,
+                    0.5 * (z0 + z1), w, dep, h, mat_idx=mi, rot_z=ang)
+
+        # Roof parapet + crisp dark-metal coping + under-coping drip line
+        _ebox(-0.04, L + 0.04, -0.22, 0.50, h_tot, h_par, 0)
+        _ebox(-0.08, L + 0.08, -0.22, 0.64, h_par, h_par + 0.12, 3)
+        _ebox(-0.04, L + 0.04, 0.04, 0.06, h_par - 0.035, h_par, 5)
+        # Continuous 1F pale-grey dry-hung granite foyer plinth (z=0..h_base)
+        is_south_foyer = (ny < -0.8 and L > 14.0)
+        is_west_front = (nx < -0.8 and L > 20.0)
+        if is_south_foyer:
+            # Wide recessed glazed auditorium foyer entrance + cantilevered dark steel & glass rain canopy + walkable apron!
+            _ebox(0.0, L, -0.22, 0.52, 3.55, h_base, 1)
+            _ebox(0.0, 2.4, -0.22, 0.52, 0.0, 3.55, 1)
+            _ebox(L - 2.4, L, -0.22, 0.52, 0.0, 3.55, 1)
+            _ebox(2.4, L - 2.4, -0.85, 0.14, 0.18, 3.56, 5)
+            _ebox(2.4, L - 2.4, -0.62, 0.05, 0.18, 3.54, 4)
+            nb_f = max(4, int(round((L - 4.8) / 2.0)))
+            for kf in range(nb_f + 1):
+                uf = 2.4 + kf * ((L - 4.8) / nb_f)
+                _ebox(uf - 0.045, uf + 0.045, -0.58, 0.14, 0.18, 3.56, 3)
+            _ebox(2.4, L - 2.4, -0.58, 0.14, 2.52, 2.60, 3)
+            # Sleek cantilevered dark-metal rain canopy & granite approach steps/apron
+            _ebox(1.8, L - 1.8, 0.72, 2.35, 3.60, 3.82, 3)
+            _ebox(2.1, L - 2.1, 0.80, 2.05, 3.82, 3.87, 4)
+            _ebox(0.8, L - 0.8, 0.65, 2.40, 0.0, 0.18, 1)
+            _ebox(0.2, L - 0.2, 2.55, 4.20, 0.015, 0.068, 2)
+        else:
+            _ebox(0.0, L, -0.22, 0.52, 0.0, h_base, 1)
+            if L >= 8.0 and not (nx > 0.8 and L > 18.0):  # skip internal junction edge abutting 至美楼
+                n_sl = max(2, int(round((L - 2.0) / 3.4)))
+                st = (L - 2.0) / n_sl
+                for ks in range(n_sl):
+                    uc = 1.0 + (ks + 0.5) * st
+                    _ebox(uc - 0.34, uc + 0.34, -0.02, 0.14, 0.75, 3.25, 5)
+                    _ebox(uc - 0.30, uc + 0.30, 0.02, 0.05, 0.78, 3.22, 4)
+                    _ebox(uc - 0.34, uc + 0.34, 0.03, 0.08, 2.45, 2.51, 3)
+        # Upper acoustic auditorium wall (z=h_base..h_tot): solid dry-hung cream stone + tall vertical architectural fins & rhythmic vertical glass slits!
+        _ebox(0.0, L, -0.22, 0.52, h_base, h_tot, 0)
+        _ebox(0.0, L, 0.05, 0.14, h_base - 0.06, h_base + 0.06, 1)
+        if L >= 10.0 and not (nx > 0.8 and L > 18.0):
+            # Tall architectural vertical acoustic stone ribs / narrow vertical slit glazing (ZERO classroom windows!)
+            n_fin = max(4, int(round((L - 2.4) / 2.2)))
+            st_f = (L - 2.4) / n_fin
+            for kf in range(n_fin):
+                uf = 1.2 + (kf + 0.5) * st_f
+                if (is_west_front or is_south_foyer) and kf % 3 == 1:
+                    # Tall recessed dark vertical foyer light slot
+                    _ebox(uf - 0.36, uf + 0.36, -0.02, 0.14, h_base + 1.15, h_tot - 1.20, 5)
+                    _ebox(uf - 0.32, uf + 0.32, 0.02, 0.05, h_base + 1.18, h_tot - 1.23, 4)
+                    for zt_s in (h_base + 3.4, h_base + 6.0):
+                        _ebox(uf - 0.34, uf + 0.34, 0.04, 0.08, zt_s - 0.03, zt_s + 0.03, 3)
+                else:
+                    # Subtle proud vertical stone pilaster fin giving monumental auditorium rhythm
+                    _ebox(uf - 0.14, uf + 0.14, 0.12, 0.24, h_base + 0.30, h_tot - 0.30, 0)
+
+    finish_bmesh_object(
+        bm, "Campus_789741118_Auditorium",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], mats.get("roof_blue_waterproof", mats["dark_roof"]),
+         mats["white_marble"], mats["steel_brushed"]],
+        col,
+    )
+
+
+def _build_west_gatehouse(mats, col):
+    """Compact modern pale-stone West Gate security guardhouse (OSM 1123911266), tucked cleanly
+    north-east of the West Gate north pier (100% clear of the asphalt roadway, gate pier, and red banner!)."""
+    gx, gy, gang = -221.4, -58.8, -math.pi * 0.5 + 0.155
+    bm = bmesh.new()
+    # Mats: 0=stucco_cream, 1=granite_grey, 2=paver_plaza, 3=dark_metal, 4=arch_glass, 5=dark_interior
+    W, D, H = 5.2, 6.8, 3.65
+    _zbox(bm, gx, gy, gang, 0.0, 0.0, 0.0, 0.72, W, D, 1)
+    _zbox(bm, gx, gy, gang, 0.0, 0.0, 0.72, H, W, D, 0)
+    # Sleek cantilevered overhanging dark-metal fascia roof eaves + coping
+    _zbox(bm, gx, gy, gang, 0.0, 0.0, H, H + 0.36, W + 0.90, D + 0.90, 3)
+    _zbox(bm, gx, gy, gang, 0.0, 0.0, H + 0.36, H + 0.44, W + 0.30, D + 0.30, 1)
+    # Clean dark-aluminum security observation windows on road-facing (+X = South) & gate-facing (-Y = West) sides!
+    _zbox(bm, gx, gy, gang,  W * 0.5 + 0.02, 0.0, 1.05, 2.75, 0.10, 4.20, 5)
+    _zbox(bm, gx, gy, gang,  W * 0.5 + 0.04, 0.0, 1.08, 2.72, 0.04, 4.10, 4)
+    for my_w in (-2.05, -0.70, 0.70, 2.05):
+        _zbox(bm, gx, gy, gang,  W * 0.5 + 0.06, my_w, 1.05, 2.75, 0.10, 0.08, 3)
+    _zbox(bm, gx, gy, gang,  W * 0.5 + 0.06, 0.0, 2.72, 2.80, 0.10, 4.24, 3)
+    _zbox(bm, gx, gy, gang,  W * 0.5 + 0.06, 0.0, 1.02, 1.10, 0.14, 4.28, 3)
+    _zbox(bm, gx, gy, gang, 0.0, -D * 0.5 - 0.02, 1.05, 2.75, 2.80, 0.10, 5)
+    _zbox(bm, gx, gy, gang, 0.0, -D * 0.5 - 0.04, 1.08, 2.72, 2.70, 0.04, 4)
+    for mx_w in (-1.35, 0.0, 1.35):
+        _zbox(bm, gx, gy, gang, mx_w, -D * 0.5 - 0.06, 1.05, 2.75, 0.08, 0.10, 3)
+    _zbox(bm, gx, gy, gang, 0.0, -D * 0.5 - 0.06, 2.72, 2.80, 2.84, 0.10, 3)
+    _zbox(bm, gx, gy, gang, 0.0, -D * 0.5 - 0.06, 1.02, 1.10, 2.88, 0.14, 3)
+    # Clean perimeter granite apron (clear of road!)
+    _zbox(bm, gx, gy, gang, 0.0, 0.0, 0.015, 0.065, W + 1.4, D + 1.4, 2)
+    finish_bmesh_object(
+        bm, "Campus_1123911266_WestGatehouse",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"]],
+        col,
+    )
+
+
+def _build_west_field_stand(pts, mats, col):
+    """Open-air tiered announcer's & spectator stand beside the West Sports Field (OSM 1123911258).
+    Replaces the generic 2F yellow-windowed classroom box with a track-facing concrete bleacher stand,
+    rear announcer cabin with observation glazing, and a sleek cantilevered shade roof canopy."""
+    pts_ccw = ensure_ccw(pts)
+    # e00 faces WEST onto the running track & soccer pitch (nx < -0.8, L=11.9m, depth ~6.2m)
+    best_w = None
+    n = len(pts_ccw)
+    for i in range(n):
+        pa, pb = pts_ccw[i], pts_ccw[(i + 1) % n]
+        dx, dy = pb[0] - pa[0], pb[1] - pa[1]
+        L = math.hypot(dx, dy)
+        if L > 8.0 and (dy / L) < -0.8:
+            best_w = (pa, pb, L, dx / L, dy / L, dy / L, -dx / L)
+            break
+    pa, pb, L_f, ux, uy, nx, ny = best_w
+    ang = math.atan2(uy, ux)
+    D_in = max(-((p[0] - pa[0]) * nx + (p[1] - pa[1]) * ny) for p in pts_ccw)
+    m_blue = _get_or_make_simple_mat("grandstand_blue", (0.14, 0.36, 0.56), rough=0.68)
+    bm = bmesh.new()
+
+    def _sbox(s0, s1, d0, d1, z0, z1, mi):
+        sw, dw, zh = s1 - s0, d1 - d0, z1 - z0
+        if sw <= 0.005 or dw <= 0.005 or zh <= 0.005:
+            return
+        sm, dm, zm = 0.5 * (s0 + s1), 0.5 * (d0 + d1), 0.5 * (z0 + z1)
+        add_box(bm, pa[0] + ux * sm - nx * dm, pa[1] + uy * sm - ny * dm, zm, sw, dw, zh, mat_idx=mi, rot_z=ang)
+
+    # Concrete plinth + 5 tiered spectator seating steps facing west onto the track
+    _sbox(0.0, L_f, 0.0, D_in, 0.0, 0.65, 1)
+    for k in range(5):
+        dk0, dk1 = 0.35 + k * 0.72, 0.35 + (k + 1) * 0.72
+        zk = 0.65 + (k + 1) * 0.42
+        _sbox(0.45, L_f - 0.45, dk0, dk1, 0.65, zk, 1)
+        _sbox(0.55, L_f - 0.55, dk0 + 0.08, dk1 - 0.08, zk, zk + 0.09, 6)
+    # Stepped side cheek walls + brushed-steel trackfront safety rail
+    for sa, sb in ((0.0, 0.45), (L_f - 0.45, L_f)):
+        _sbox(sa, sb, 0.0, D_in, 0.65, 3.25, 0)
+    _sbox(0.45, L_f - 0.45, 0.12, 0.22, 1.55, 1.62, 5)
+    for ks in range(6):
+        su = 0.55 + ks * ((L_f - 1.10) / 5.0)
+        _sbox(su - 0.03, su + 0.03, 0.12, 0.22, 0.65, 1.62, 5)
+    # Rear elevated announcer cabin (d in [3.95..D_in], z=0.65..5.65m) with wide dark-framed track observation window!
+    _sbox(0.0, L_f, 3.95, D_in, 0.65, 5.65, 0)
+    _sbox(1.4, L_f - 1.4, 3.88, 4.02, 3.35, 4.95, 4)
+    _sbox(1.4, L_f - 1.4, 3.84, 3.96, 3.35, 4.95, 3)
+    for km in range(5):
+        um = 1.4 + km * ((L_f - 2.8) / 4.0)
+        _sbox(um - 0.04, um + 0.04, 3.82, 3.96, 3.35, 4.95, 2)
+    # Sleek cantilevered white-and-dark-steel roof shade canopy projecting forward over the tiered seating!
+    _sbox(-0.35, L_f + 0.35, -0.65, D_in + 0.35, 5.65, 5.95, 0)
+    _sbox(-0.42, L_f + 0.42, -0.72, D_in + 0.42, 5.95, 6.08, 2)
+    for sc in (0.35, L_f - 0.35):
+        _sbox(sc - 0.14, sc + 0.14, 0.30, 0.58, 0.65, 5.65, 2)
+
+    finish_bmesh_object(
+        bm, "Campus_1123911258_WestField_Stand",
+        [mats["stucco_cream"], mats["granite_grey"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], mats["steel_brushed"], m_blue],
+        col,
+    )
+
+
+def _build_campus_utility_pavilion(bid, pts, mats, col, label):
+    """Clean modern flat-roofed 1F campus utility/service pavilion replacing generic yellow-windowed
+    classroom boxes (OSM 1123911336, 789741120 配电房, 789741124, 1123911259, 1123911260, 1123911261)."""
+    pts_ccw = ensure_ccw(pts)
+    n = len(pts_ccw)
+    h_body, h_par = 3.85, 4.42
+    m_panel = _get_or_make_simple_mat("mingde_silver_panel", (0.37, 0.40, 0.43), rough=0.64)
+    bm = bmesh.new()
+    # Mats: 0=stucco_cream, 1=granite_grey, 2=paver_plaza, 3=dark_metal, 4=arch_glass, 5=dark_interior, 6=mingde_silver_panel
+    bot_vs = [bm.verts.new((x, y, 0.0)) for x, y in pts_ccw]
+    top_vs = [bm.verts.new((x, y, h_body)) for x, y in pts_ccw]
+    try:
+        bm.faces.new(list(reversed(bot_vs))).material_index = 1
+        bm.faces.new(top_vs).material_index = 6
+    except ValueError:
+        pass
+
+    for i in range(n):
+        x1, y1 = pts_ccw[i]
+        x2, y2 = pts_ccw[(i + 1) % n]
+        dx, dy = x2 - x1, y2 - y1
+        L = math.hypot(dx, dy)
+        if L < 0.6:
+            continue
+        ux, uy = dx / L, dy / L
+        nx, ny = dy / L, -dx / L
+        ang = math.atan2(uy, ux)
+        mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+        # Base granite plinth + clean cream stone wall + hollow roof parapet & dark-metal coping
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, 0.42, L + 0.06, 0.40, 0.84, mat_idx=1, rot_z=ang)
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, 0.84 + (h_body - 0.84) * 0.5, L + 0.06, 0.40, h_body - 0.84, mat_idx=0, rot_z=ang)
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, h_body + (h_par - h_body) * 0.5, L + 0.06, 0.36, h_par - h_body, mat_idx=0, rot_z=ang)
+        add_box(bm, mx - nx * 0.18, my - ny * 0.18, h_par + 0.045, L + 0.14, 0.46, 0.09, mat_idx=3, rot_z=ang)
+        # Compact perimeter stone drip apron
+        add_box(bm, mx + nx * 0.55, my + ny * 0.55, 0.04, L + 0.90, 1.15, 0.05, mat_idx=2, rot_z=ang)
+        # Clean dark-metal architectural ventilation louvers & recessed steel utility door on long faces
+        if L >= 6.5:
+            n_op = max(1, int((L - 2.0) / 5.5))
+            st = (L - 2.0) / n_op
+            for ko in range(n_op):
+                uo = 1.0 + (ko + 0.5) * st
+                ox, oy = x1 + ux * uo, y1 + uy * uo
+                if i == 0 and ko == 0:
+                    # Recessed dark steel double utility door
+                    add_box(bm, ox + nx * 0.02, oy + ny * 0.02, 1.25, 1.75, 0.08, 2.30, mat_idx=3, rot_z=ang)
+                    add_box(bm, ox + nx * 0.06, oy + ny * 0.06, 1.25, 1.56, 0.04, 2.18, mat_idx=5, rot_z=ang)
+                else:
+                    # High horizontal architectural louver grille (NO yellow classroom windows!)
+                    add_box(bm, ox + nx * 0.03, oy + ny * 0.03, 2.45, 2.10, 0.08, 0.88, mat_idx=5, rot_z=ang)
+                    for kl in range(5):
+                        zl = 2.08 + kl * 0.18
+                        add_box(bm, ox + nx * 0.07, oy + ny * 0.07, zl, 2.04, 0.06, 0.05, mat_idx=3, rot_z=ang)
+
+    finish_bmesh_object(
+        bm, f"Campus_{bid}_{label}",
+        [mats["stucco_cream"], mats["granite_grey"], mats["paver_plaza"], mats["dark_metal"],
+         mats["arch_glass"], mats["dark_interior"], m_panel],
+        col,
+    )
+
+
 def build_campus_arch(osm_data, mats, *, daytime):
     col = get_collection("Campus_Arch")
     _build_grounds_and_fence(osm_data, mats, col, daytime=daytime)
@@ -2996,6 +3723,20 @@ def build_campus_arch(osm_data, mats, *, daytime):
     }
     dorm_kw = ("玉楼", "兰", "宿舍")
     teach_kw = ("明德楼", "立德楼", "厚德楼", "至善楼", "至真楼", "至美楼", "报告厅", "百味轩", "思味轩")
+    dorm_podium_parent = {
+        1123911284: (1123911283, 5.55),  # 楚玉楼 1F 门厅 (road curb ~6.29m)
+        1123911286: (1123911285, 5.25),  # 抱玉楼 1F 门厅 (road curb ~5.97m)
+        1123911289: (1123911288, 3.85),  # 荆玉楼 1F 门厅 (road curb ~4.62m)
+        1123911311: (1123911310, 3.15),  # 女生创新宿舍 1F 门厅 (road curb ~3.85m)
+        1123911313: (1123911312, 3.40),  # 教职工宿舍 1F 门厅 (road curb ~4.12m)
+        1123911315: (1123911314, 3.35),  # 兰质楼 1F 门厅 (road curb ~4.10m)
+        1123911317: (1123911316, 2.75),  # 兰蕙楼 1F 门厅 (road curb ~3.43m)
+        1123911319: (1123911318, 4.60),  # 兰心楼 1F 门厅 (road curb ~5.34m)
+    }
+    bldg_centers = {
+        b["id"]: poly_center(poly_osm_to_bl(b["points"]))
+        for b in osm_data.get("campusBuildings", [])
+    }
 
     bm_solar, bldg_count = bmesh.new(), 0
     for idx, b in enumerate(osm_data.get("campusBuildings", [])):
@@ -3014,6 +3755,43 @@ def build_campus_arch(osm_data, mats, *, daytime):
             continue
         if daytime and bid == 1124148391:
             _build_zhizhen_se_podium(pts, mats, col)
+            bldg_count += 1
+            continue
+        if daytime and bid == 1123911309:
+            _build_houde_west_podium(pts, mats, col)
+            bldg_count += 1
+            continue
+        if daytime and bid in (1124148386, 1124148389):
+            _build_courtyard_1f_annex(bid, pts, mats, col, "Lide_SE_Annex" if bid == 1124148386 else "Mingde_SW_Annex")
+            bldg_count += 1
+            continue
+        if daytime and bid in dorm_podium_parent:
+            par_id, ap_reach = dorm_podium_parent[bid]
+            _build_dorm_courtyard_podium(bid, pts, bldg_centers[par_id], mats, col, apron_reach=ap_reach)
+            bldg_count += 1
+            continue
+        if daytime and bid == 789741118:
+            _build_campus_auditorium(pts, mats, col)
+            bldg_count += 1
+            continue
+        if daytime and bid == 1123911266:
+            _build_west_gatehouse(mats, col)
+            bldg_count += 1
+            continue
+        if daytime and bid == 1123911258:
+            _build_west_field_stand(pts, mats, col)
+            bldg_count += 1
+            continue
+        utility_labels = {
+            1123911336: "Xuehai_South_Pavilion",
+            789741120:  "Substation_789741120",
+            789741124:  "North_Service_Pavilion",
+            1123911259: "WestField_Service_N",
+            1123911260: "WestField_Service_NW",
+            1123911261: "WestField_Service_S",
+        }
+        if daytime and bid in utility_labels:
+            _build_campus_utility_pavilion(bid, pts, mats, col, utility_labels[bid])
             bldg_count += 1
             continue
         if bid in hero_ids:
@@ -3042,6 +3820,22 @@ def build_campus_arch(osm_data, mats, *, daytime):
         solid_map = {1124148390: (5,)}
         gable_notch_map = {1124148390: (6, 2.95)}
         stair_pair_map = {1124148390: (11, 12)}
+        corridor_edge_map = {
+            1123911308: (8,),        # 厚德楼 north courtyard wall facing south (step_57_shot_4.png 00:35)
+            1124148384: (5, 15),     # 立德楼 north & south courtyard inner walls (step_25.png 00:23)
+            1124148387: (8, 18),     # 明德楼 north & south courtyard inner walls (step_57_shot_1.png 00:20)
+        }
+        custom_edge_map = {
+            1123911308: {
+                0:  "houde_nw_tower_west",
+                5:  "houde_nw_bays",
+                6:  "houde_nw_block",
+                12: "houde_sw_west",
+                13: "houde_sw_south",
+                23: "houde_north_main",
+                24: "houde_north_portal",
+            },
+        }
         obj = build_detailed_building(
             f"Campus_{bid}_{name}", pts, floors, fh, mats, col, style=st,
             walkable_court=daytime and bid == 1124148387,
@@ -3052,7 +3846,10 @@ def build_campus_arch(osm_data, mats, *, daytime):
             solid_edges=solid_map.get(bid) if daytime else None,
             gable_notch=gable_notch_map.get(bid) if daytime else None,
             stair_tower_pair=stair_pair_map.get(bid) if daytime else None,
-            seed=100 + idx, add_ac=is_dorm or is_teach, add_penthouse=floors >= 4,
+            corridor_edges=corridor_edge_map.get(bid) if daytime else None,
+            custom_edges=custom_edge_map.get(bid) if daytime else None,
+            seed=100 + idx, add_ac=is_dorm or is_teach,
+            add_penthouse=(floors >= 4) and not (daytime and bid == 1123911308),
         )
         if obj:
             bldg_count += 1

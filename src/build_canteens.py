@@ -479,10 +479,12 @@ def _build_single_canteen(
             if wx_2 < 5.0:
                 _lbox(bm, cx, cy, ang, wx_2 + 1.4, ey + 0.24, 6.40, 0.065, 0.12, 2.10, 3)
         _lbox(bm, cx, cy, ang, -5.85, ey + 0.24, 6.85, 22.5, 0.10, 0.06, 3)
-        # Proud dark charcoal LED header band cleanly protruding in front of `百味轩` 2F white sill (1:1 to media_1798523477665_9f379ecc.jpg!)
-        _lbox(bm, cx, cy, ang, 8.2, ey - 0.30, 4.78, 12.2, 0.24, 0.90, 3)
-        # Red welcome carpet runner flush on top of the 3 granite entry steps beside east stair bay!
-        _lbox(bm, cx, cy, ang, 13.8, ey - 0.95, 0.46, 1.65, 2.25, 0.04, 19)
+        # Proud dark charcoal LED header band mounted FLUSH on the front of the cantilevered 1F white portal fascia
+        # directly beneath '百味轩' (ly=ey-2.16 sits proud of the ey-2.11 canopy face — 1:1 to media_1798523477665_9f379ecc.jpg!)
+        _lbox(bm, cx, cy, ang, 8.6, ey - 2.18, 4.62, 11.4, 0.16, 0.88, 3)
+        # Bold crimson welcome carpet runner flush across all 3 granite entry steps beside east stair bay!
+        for rc_y, rc_d, rc_z in ((-0.75, 1.95, 0.49), (-2.05, 0.65, 0.365), (-2.68, 0.62, 0.235)):
+            _lbox(bm, cx, cy, ang, 13.4, ey + rc_y, rc_z, 1.72, rc_d, 0.03, 15)
         # Right 2F Solid White Recessed Signboard Wall Niche (lx=+5.4..+14.5, z=4.80..7.65) with bold red `百味轩`!
         _lbox(bm, cx, cy, ang, 10.0, ey + 0.30, 6.38, 9.1, 0.42, 3.10, 17)
         _lbox(bm, cx, cy, ang, 14.32, ey + 0.12, 6.38, 0.62, 0.56, 3.10, 0)
@@ -528,8 +530,9 @@ def _build_single_canteen(
                         f.smooth = True
         for pl_x in range(-16, 15, 3):
             _lbox(bm, cx, cy, ang, float(pl_x), ey + 0.56, tz_d + 0.22, 2.55, 0.56, 0.44, 2)
-            for ox_h in (-0.82, 0.0, 0.82):
-                _add_bush_puff(float(pl_x) + ox_h, ey + 0.56, tz_d + 0.54, 0.42, 0.28, 0.24)
+            # Clean trimmed continuous rectangular boxwood hedgerow inside each planter trough (matches step_27_shot_4.png 00:32!)
+            _lbox(bm, cx, cy, ang, float(pl_x), ey + 0.56, tz_d + 0.56, 2.40, 0.44, 0.36, 20)
+            _lbox(bm, cx, cy, ang, float(pl_x), ey + 0.56, tz_d + 0.76, 2.26, 0.36, 0.08, 20)
         # Outdoor Terrace Wooden Cafe/Picnic Tables along 3F glass wall + Round Bistro Tables + Rounded Potted Plants!
         for ti_x in range(-14, 13, 2):
             _lbox(bm, cx, cy, ang, float(ti_x), -12.45, tz_d + 0.74, 1.10, 0.72, 0.05, 13)
