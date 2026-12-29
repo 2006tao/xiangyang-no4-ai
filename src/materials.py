@@ -394,11 +394,11 @@ def _make_alpha_foliage(name, png_name, translucent=0.36, rough=0.46, tint_var=0
 
 
 def make_image_material(name, img_path: Path, roughness=0.45, emission=0.0, metallic=0.05,
-                        specular=0.25, sheen=0.0, sheen_rough=0.65):
+                        specular=0.25, sheen=0.0, sheen_rough=0.65, repeat=False):
     m, nt, bsdf, _ = _new_mat(name)
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = load_image(img_path, "sRGB")
-    tex.extension = "CLIP"
+    tex.extension = "REPEAT" if repeat else "CLIP"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
@@ -1127,10 +1127,21 @@ def build_material_library():
     mats["classroom_desk_wood"] = _make_weathered_stone("classroom_desk_wood", "wood_table_worn_albedo", (0.64, 0.45, 0.24), scale=1.2, rough=0.52, bump=0.06, rain=0.98, base_dark=0.98, spec=0.32, tex_strength=0.25)
 
     m_lock, _, bsdf, _ = _new_mat("locker_orange")
-    bsdf.inputs["Base Color"].default_value = (0.78, 0.36, 0.14, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.42
-    bsdf.inputs["Metallic"].default_value = 0.25
+    bsdf.inputs["Base Color"].default_value = (0.74, 0.24, 0.022, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.34
+    bsdf.inputs["Metallic"].default_value = 0.14
     mats["locker_orange"] = m_lock
+
+    m_lv, _, bsdf, _ = _new_mat("corridor_louver_blue")
+    bsdf.inputs["Base Color"].default_value = (0.028, 0.062, 0.115, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.48
+    bsdf.inputs["Metallic"].default_value = 0.26
+    mats["corridor_louver_blue"] = m_lv
+
+    m_ct, _, bsdf, _ = _new_mat("corridor_terrazzo")
+    bsdf.inputs["Base Color"].default_value = (0.58, 0.57, 0.54, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.28
+    mats["corridor_terrazzo"] = m_ct
 
     # 3. Metals & Trim
     mats["dark_metal"] = _make_metal("dark_metal", (0.14, 0.15, 0.17), rough=0.36, metal=0.82)
@@ -1292,14 +1303,16 @@ def build_material_library():
         stem = png.stem
         is_lit = stem.startswith("shop_") or stem in ("bus_stop", "shuiyunshu_gate_plaque")
         is_banner = "banner" in stem
+        is_locker = stem == "corridor_lockers_orange"
         mats[f"sign_{stem}"] = make_image_material(
             f"sign_{stem}", png,
-            roughness=0.88 if is_banner else (0.42 if is_lit else 0.62),
+            roughness=0.88 if is_banner else (0.34 if is_locker else (0.42 if is_lit else 0.62)),
             emission=1.6 if is_lit else 0.0,
-            metallic=0.0 if is_banner else (0.12 if "plaque" in stem else 0.02),
-            specular=0.08 if is_banner else 0.25,
+            metallic=0.0 if is_banner else (0.14 if is_locker else (0.12 if "plaque" in stem else 0.02)),
+            specular=0.08 if is_banner else (0.38 if is_locker else 0.25),
             sheen=0.35 if is_banner else 0.0,
             sheen_rough=0.72,
+            repeat=is_locker,
         )
 
     # 9. Winter Snow, Slush, Frosted Ice & Warm Classroom Glow PBR Materials

@@ -96,7 +96,7 @@ def _write_teleport_json(s_cls, s_atr, s_cnt=None, s_arch=None, *, daytime):
         {"key": "7", "name": atr_tp["name"], "pos": atr_tp["pos"], "yaw": atr_tp["yaw"], "zUp": True},
         {"key": "8", "name": cnt_tp["name"], "pos": cnt_tp["pos"], "yaw": cnt_tp["yaw"], "zUp": True},
         {"key": "9", "name": gym_tp["name"], "pos": gym_tp["pos"], "yaw": gym_tp["yaw"], "zUp": True},
-        {"key": "0", "name": "冠通·水云墅三期", "pos": [-305.0, -114.0, 1.75], "yaw": 3.25, "zUp": True},
+        {"key": "0", "name": "学海·劝学长廊", "pos": [22.0, 52.0, 1.75], "yaw": 1.25, "zUp": True},
     ]
     if daytime:
         # Keep the approach on paving, clear of both the stone book and the planted island.
@@ -154,8 +154,11 @@ def assemble_scene(save_blend=True, pack_textures=True, season="normal", default
     s_cls = build_classroom(osm_data, mats, daytime=daytime)
     print(f"[Assemble] Campus_Interiors: total_rooms={s_cls['total_rooms']} counts={s_cls['counts']} carved={s_cls['carved_faces']}", flush=True)
 
-    s_sys = build_shuiyunshu(osm_data, mats)
-    print(f"[Assemble] Shuiyunshu3: {s_sys}", flush=True)
+    if not daytime:
+        s_sys = build_shuiyunshu(osm_data, mats)
+        print(f"[Assemble] Shuiyunshu3: {s_sys}", flush=True)
+    else:
+        print("[Assemble] Shuiyunshu3: omitted (Xiangyang No.4 campus-only WebGL & Day edition)", flush=True)
 
     s_roads = build_city_roads(osm_data, mats)
     print(f"[Assemble] City_Roads_Context: {s_roads}", flush=True)

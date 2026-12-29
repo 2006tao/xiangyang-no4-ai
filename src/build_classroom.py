@@ -128,7 +128,7 @@ def _make_shadow_transparent_glass():
     return m
 
 
-def _make_image_mat(name, img_path, rough=0.55, emit_str=0.0):
+def _make_image_mat(name, img_path, rough=0.55, emit_str=0.0, repeat=False, metal=0.0):
     if name in bpy.data.materials:
         return bpy.data.materials[name]
     m = bpy.data.materials.new(name)
@@ -136,10 +136,12 @@ def _make_image_mat(name, img_path, rough=0.55, emit_str=0.0):
     nt = m.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
     bsdf.inputs["Roughness"].default_value = rough
+    if metal > 0.0:
+        bsdf.inputs["Metallic"].default_value = metal
     if img_path.exists():
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = bpy.data.images.load(str(img_path), check_existing=True)
-        tex.extension = "CLIP"
+        tex.extension = "REPEAT" if repeat else "CLIP"
         nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
         if emit_str > 0.0:
             nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
@@ -185,6 +187,8 @@ def _build_interior_mats(mats):
         "rear_bb_img": _make_image_mat("cls_rear_bb_tex", SIGNS_DIR / "classroom_blackboard_rear.png", rough=0.72),
         "banner_img": _make_image_mat("cls_banner_tex", SIGNS_DIR / "classroom_banner_gaokao.png", rough=0.78),
         "rules_img": _make_image_mat("cls_rules_tex", SIGNS_DIR / "classroom_rules_poster.png", rough=0.55),
+        "lockers_img": _make_image_mat("cls_corridor_lockers", SIGNS_DIR / "corridor_lockers_orange.png", rough=0.34, repeat=True, metal=0.14),
+        "locker_orange": mats.get("locker_orange") or _make_simple_pbr("cls_locker_orange", (0.74, 0.24, 0.022), rough=0.34, metal=0.14),
         "crimson": mats.get("crimson_metal") or _make_simple_pbr("cls_crimson", (0.55, 0.07, 0.07), rough=0.45),
     }
 
@@ -211,12 +215,12 @@ def _cyl_z(bm, cx, cy, z0, z1, r, mi, segs=10):
                 f.smooth = True
 
 
-def _uv_quad(bm, uv_layer, p0, p1, p2, p3, mi):
+def _uv_quad(bm, uv_layer, p0, p1, p2, p3, mi, u_repeat=1.0):
     vs = [bm.verts.new(p) for p in (p0, p1, p2, p3)]
     try:
         f = bm.faces.new(vs)
         f.material_index = mi
-        for lp, uv in zip(f.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        for lp, uv in zip(f.loops, [(0.0, 0.0), (u_repeat, 0.0), (u_repeat, 1.0), (0.0, 1.0)]):
             lp[uv_layer].uv = uv
     except ValueError:
         pass
@@ -250,7 +254,8 @@ def _add_curtain_drape(bm, cx, cy, z_bot, z_top, width, inward_sign, mi):
                 pass
 
 
-def _build_room_shell(bm, floor_mi, dado_mi, wall_mi, mullion_mi, glass_mi, curtain_mi, wood_mi, chrome_mi):
+def _build_room_shell(bm, floor_mi, dado_mi, wall_mi, mullion_mi, glass_mi, curtain_mi, wood_mi, chrome_mi,
+                      uv_layer=None, lockers_mi=None, locker_body_mi=None, crimson_mi=None):
     """Build classroom/office/lab shell with open walk-in -Y corridor doors & sunlit +Y windows."""
     # Floor & ceiling slabs
     _box(bm, 0.0, 0.0, 0.02, ROOM_L, ROOM_W, 0.04, floor_mi)
@@ -301,6 +306,27 @@ def _build_room_shell(bm, floor_mi, dado_mi, wall_mi, mullion_mi, glass_mi, curt
     # Center knee wall beneath corridor windows (strictly between doors!)
     _box(bm, 0.0, cy_w, 0.525, 6.46, 0.16, 1.05, dado_mi)
     _box(bm, 0.0, cy_w + 0.04, 1.06, 6.40, 0.22, 0.04, dado_mi)
+    # Corridor-facing 2-tier orange student book-locker bank recessed under polished grey stone window counter (-Y side!)
+    # Strictly between open doorways (x in [-3.04, +3.04], y in [-HALF_W-0.28, -HALF_W]), ZERO doorway obstruction!
+    if uv_layer is not None and lockers_mi is not None and locker_body_mi is not None:
+        ly_front = -HALF_W - 0.28
+        _box(bm, 0.0, -HALF_W - 0.135, 0.025, 6.08, 0.27, 0.05, mullion_mi)
+        _box(bm, 0.0, -HALF_W - 0.14, 0.515, 6.08, 0.28, 0.93, locker_body_mi)
+        _box(bm, 0.0, -HALF_W - 0.15, 1.02, 6.26, 0.34, 0.08, dado_mi)
+        for sx_ck in (-3.08, 3.08):
+            _box(bm, sx_ck, -HALF_W - 0.145, 0.51, 0.08, 0.30, 1.02, dado_mi)
+        _uv_quad(
+            bm, uv_layer,
+            (-3.04, ly_front - 0.004, 0.05),
+            ( 3.04, ly_front - 0.004, 0.05),
+            ( 3.04, ly_front - 0.004, 0.98),
+            (-3.04, ly_front - 0.004, 0.98),
+            lockers_mi, u_repeat=8.0,
+        )
+        if crimson_mi is not None:
+            for px_pl in (-3.21, 3.21):
+                _box(bm, px_pl, -HALF_W - 0.02, 1.82, 0.12, 0.02, 0.28, mullion_mi)
+                _box(bm, px_pl, -HALF_W - 0.025, 1.91, 0.12, 0.022, 0.09, crimson_mi)
     # End jamb piers flanking the 2 open doorways
     for px, pw in ((-4.52, 0.36), (-3.15, 0.24), (0.0, 0.32), (3.15, 0.24), (4.52, 0.36)):
         _box(bm, px, cy_w, 1.65, pw, 0.16, 3.22, wall_mi)
@@ -374,7 +400,7 @@ def _build_proto_classroom(imats):
         "chalkboard", "ac_white", "fan_white", "led_panel", "seewo_img",
         "rear_bb_img", "banner_img", "rules_img", "crimson", "screen_dark",
         "book_red", "book_blue", "book_yellow", "book_green", "book_white",
-        "jug_blue",
+        "jug_blue", "lockers_img", "locker_orange",
     ]
     idx = {k: i for i, k in enumerate(mat_keys)}
     bm = bmesh.new()
@@ -382,7 +408,8 @@ def _build_proto_classroom(imats):
 
     _build_room_shell(
         bm, idx["terrazzo"], idx["dado_grey"], idx["wall_white"],
-        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"]
+        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"],
+        uv_layer=uv_layer, lockers_mi=idx["lockers_img"], locker_body_mi=idx["locker_orange"], crimson_mi=idx["crimson"],
     )
 
     # 6 white 3-blade ceiling fans (2 rows x 3 cols) + 8 suspended twin-tube LED strips
@@ -535,12 +562,15 @@ def _build_proto_office(imats):
         "wood_lectern", "chrome", "steel_grey", "ac_white", "led_panel",
         "screen_dark", "cork", "pothos_green", "jug_blue",
         "book_red", "book_blue", "book_yellow", "book_green", "book_white",
+        "lockers_img", "locker_orange", "crimson",
     ]
     idx = {k: i for i, k in enumerate(mat_keys)}
     bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     _build_room_shell(
         bm, idx["terrazzo"], idx["dado_grey"], idx["wall_white"],
-        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"]
+        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"],
+        uv_layer=uv_layer, lockers_mi=idx["lockers_img"], locker_body_mi=idx["locker_orange"], crimson_mi=idx["crimson"],
     )
     for ly in (-1.55, 1.55):
         for lx in (-2.8, 0.0, 2.8):
@@ -618,14 +648,15 @@ def _build_proto_lab(imats):
         "lab_tile", "dado_grey", "wall_white", "mullion", "glass", "curtain",
         "wood_lectern", "chrome", "epoxy_black", "ceramic_white", "ac_white",
         "led_panel", "wood_dark", "chalkboard", "seewo_img", "rules_img",
-        "crimson", "jug_blue",
+        "crimson", "jug_blue", "lockers_img", "locker_orange",
     ]
     idx = {k: i for i, k in enumerate(mat_keys)}
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
     _build_room_shell(
         bm, idx["lab_tile"], idx["dado_grey"], idx["wall_white"],
-        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"]
+        idx["mullion"], idx["glass"], idx["curtain"], idx["wood_lectern"], idx["chrome"],
+        uv_layer=uv_layer, lockers_mi=idx["lockers_img"], locker_body_mi=idx["locker_orange"], crimson_mi=idx["crimson"],
     )
     for ly in (-1.65, 1.65):
         for lx in (-2.8, 0.0, 2.8):
@@ -809,10 +840,11 @@ def _plan_rooms_for_building(bldg_data, floors_to_fill=(0, 1, 2, 3)):
             cx = x1 + ux * s + inx * 5.52
             cy = y1 + uy * s + iny * 5.52
 
-            # Verify all 4 corners of the 9.2m x 7.0m room lie comfortably inside the building footprint!
+            # Verify all 4 corners of the 9.2m x 7.2m room (+ exterior window wall clearance) lie cleanly inside the wing!
+            # Prevents narrow 8.9m wings (e.g. 至善楼 e11) from poking white room boxes through the exterior stone facade.
             ok = True
-            for lx in (-4.45, 4.45):
-                for ly in (-3.35, 3.35):
+            for lx in (-4.55, 4.55):
+                for ly in (-3.55, 3.95):
                     wx = cx + ux * lx + inx * ly
                     wy = cy + uy * lx + iny * ly
                     if not _pt_in_poly_2d(wx, wy, pts):
@@ -925,16 +957,16 @@ def _build_mingde_staircases(imats, col, parent_obj, daytime):
                 _sbox(edge, 6.37, 1.52, 0.12, 7.16, 3.04, 3)
             _sbox(4.14, 2.20, 1.52, 0.12, 1.2, 3.04, 3)
             _sbox(-0.72, 2.86, 1.52, 4.28, 0.12, 3.04, 3)
-            _sbox(-2.86, 0.60, 7.36, 0.12, 4.4, 14.72, 3)
-            _sbox(0.70, 1.66, 7.36, 4.2, 0.12, 14.72, 3)
+            _sbox(-2.86, 0.60, 9.26, 0.12, 4.4, 18.52, 3)
+            _sbox(0.70, 1.66, 9.26, 4.2, 0.12, 18.52, 3)
             _sbox(3.44, 1.66, 1.52, 1.28, 0.12, 3.04, 3)
             # Turn marker facing the entrance. The stair is to the right when facing south.
             _sbox(2.78, 1.74, 1.58, 1.58, 0.04, 0.40, 2)
             sign = xf @ Vector((2.78, 1.77, 1.58))
             geom.create_3d_text("Mingde_Stairs_Direction", "楼梯  →", *sign, 0.38,
                                 sang + math.pi, imats["wall_white"], col, extrude=0.005)
-            _sbox(2.86, 0, 7.36, 0.12, 3.2, 14.72, 3)
-            _sbox(0.70, -1.66, 7.36, 4.2, 0.12, 14.72, 3)
+            _sbox(2.86, 0, 9.26, 0.12, 3.2, 18.52, 3)
+            _sbox(0.70, -1.66, 9.26, 4.2, 0.12, 18.52, 3)
             for dx in (-5.2, 0, 5.2):
                 _add_interior_bounce_light("Mingde_Lobby_Light", frame @ Vector((-4.6, dx, 3.48)),
                                            2.4, 0.32, 460, (1, 0.96, 0.91), col)
@@ -943,9 +975,9 @@ def _build_mingde_staircases(imats, col, parent_obj, daytime):
                 _sbox(lx, ly, lz, 0.86, 0.28, 0.04, 4)
                 _add_interior_bounce_light("Mingde_Stair_Light", xf @ Vector((lx, ly, lz-0.04)),
                                            1.0, 0.42, 420, (1, 0.96, 0.91), col)
-            for level in range(4):
+            for level in range(5):
                 _sbox(-2.10, -1.72, level * floor_h - 0.07, 1.40, 0.24, 0.14, 0)
-        for fl in range(3):  # Connects 1F->2F, 2F->3F, 3F->4F!
+        for fl in range(4):  # Connects 1F->2F, 2F->3F, 3F->4F, 4F->5F!
             z0 = fl * floor_h
             z_mid = z0 + floor_h * 0.5
             # Floor landing slab (west side x in [-2.8..-1.4]) & mid-floor switchback landing (east side x in [+1.4..+2.8])
@@ -980,12 +1012,12 @@ def _build_mingde_staircases(imats, col, parent_obj, daytime):
                     geom.add_cyl_along(bm, p_md, p_hi, 0.024, segs=8, mat_idx=2, smooth=True)
             # End guardrail on mid-landing
             geom.add_cyl_along(bm, xf @ Vector((2.72, -1.52, z_mid + 1.02)), xf @ Vector((2.72, 1.52, z_mid + 1.02)), 0.024, segs=8, mat_idx=2, smooth=True)
-        # Top 4F arrival landing
-        _sbox(-2.10, 0.0, 3.0 * floor_h - 0.06, 1.40, 3.20, 0.14, 0)
+        # Top 5F arrival landing
+        _sbox(-2.10, 0.0, 4.0 * floor_h - 0.06, 1.40, 3.20, 0.14, 0)
         # Carve stairwell interior void cleanly inside 明德楼 so player can walk straight up!
         if daytime and stair_idx == 0:
             continue
-        carve_boxes.append((xf.inverted(), -2.85, 2.85, -1.65, 1.65, 0.05, 3.0 * floor_h + 3.2, None))
+        carve_boxes.append((xf.inverted(), -2.85, 2.85, -1.65, 1.65, 0.05, 4.0 * floor_h + 3.2, None))
 
     geom.finish_bmesh_object(bm, "Mingde_Walkable_Staircases", mat_list, col)
     if parent_obj and carve_boxes:
@@ -1061,7 +1093,7 @@ def build_classroom(osm_data, mats, *, daytime):
                 parent_obj = o
                 break
 
-        slots = _plan_rooms_for_building(bdata, floors_to_fill=(0, 1, 2, 3))
+        slots = _plan_rooms_for_building(bdata, floors_to_fill=(0, 1, 2, 3, 4))
         carve_boxes = []
         if bid == 1124148387 and parent_obj:
             _build_mingde_staircases(imats, col, parent_obj, daytime)

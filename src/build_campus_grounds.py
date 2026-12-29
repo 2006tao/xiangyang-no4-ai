@@ -327,6 +327,13 @@ def _build_lakes(osm_data, mats, col):
     bm_lotus = bmesh.new()
     lake_count = 0
 
+    # Pre-fetch 劝学长廊 (823115618) centerline so lake curbs & shoreline boulders NEVER poke up through the pergola walkway (`inside.png`)!
+    qx_pts = next((poly_osm_to_bl(r["points"]) for r in osm_data.get("campusRoads", []) if r.get("id") == 823115618), [])
+    def _near_quanxue(px_q, py_q, margin=3.4):
+        if len(qx_pts) < 2:
+            return False
+        return _nearest_on_polylines(px_q, py_q, [qx_pts])[0] < margin
+
     for w in osm_data.get("water", []):
         if w.get("id") == 958992294:
             continue
@@ -354,16 +361,19 @@ def _build_lakes(osm_data, mats, col):
             ang = math.atan2(dy, dx)
             nx, ny = dy / elen, -dx / elen  # outward normal for CCW polygon
             mx, my = (x1 + x2) * 0.5, (y1 + y2) * 0.5
-            # Lower wet dark granite band z=0.0..0.24 (mat 0 = paver_dark)
-            add_box(bm_curb, mx + nx * 0.12, my + ny * 0.12, 0.12, elen + 0.22, 0.55, 0.24, mat_idx=0, rot_z=ang)
-            # Upper dry warm stone coping z=0.24..0.42 (mat 1 = granite_warm)
-            add_box(bm_curb, mx + nx * 0.34, my + ny * 0.34, 0.33, elen + 0.28, 0.44, 0.18, mat_idx=1, rot_z=ang)
+            if not _near_quanxue(mx, my, margin=3.5) and math.hypot(mx - 20.6, my - 104.2) > 4.2:
+                # Lower wet dark granite band z=0.0..0.24 (mat 0 = paver_dark)
+                add_box(bm_curb, mx + nx * 0.12, my + ny * 0.12, 0.12, elen + 0.22, 0.55, 0.24, mat_idx=0, rot_z=ang)
+                # Upper dry warm stone coping z=0.24..0.42 (mat 1 = granite_warm)
+                add_box(bm_curb, mx + nx * 0.34, my + ny * 0.34, 0.33, elen + 0.28, 0.44, 0.18, mat_idx=1, rot_z=ang)
 
-            # Lakeside boulders & cupped lotus clusters along shore
+            # Lakeside boulders & cupped lotus clusters along shore (strictly clear of 劝学长廊 walkway!)
             if elen > 2.5 and rng.random() < 0.65:
                 t = rng.uniform(0.2, 0.8)
                 bx = x1 + dx * t - nx * rng.uniform(0.25, 0.75)
                 by = y1 + dy * t - ny * rng.uniform(0.25, 0.75)
+                if _near_quanxue(bx, by, margin=3.8) or math.hypot(bx - 20.6, by - 104.2) < 5.8:
+                    continue
                 rad = rng.uniform(0.32, 0.68)
                 m = Matrix.Translation((bx, by, 0.16)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((1.2, 0.9, 0.65, 1.0))
                 ret = bmesh.ops.create_icosphere(bm_rock, subdivisions=2, radius=rad, matrix=m)
@@ -423,26 +433,8 @@ def _build_lakes(osm_data, mats, col):
                 bm_isl.faces.new(fv).material_index = 0
         bm_isl.faces.new(lawn_ring).material_index = 1
         finish_bmesh_object(bm_isl, "Xuehai_Tree_Island", [mats["granite_grey"], mats["lawn_grass"]], col)
-
-        # 4 stepped square stone waterfront viewing platforms along 学海 north bank (BV17841137KZ)
-        bm_plat = bmesh.new()  # 0=paver_plaza, 1=granite_grey, 2=hedge_olive
-        for px in (22.0, 32.0, 42.0, 50.0):
-            py = 107.5
-            # Lower stepped granite foundation skirting down into water (z=0.0..0.28)
-            add_box(bm_plat, px, py, 0.14, 4.10, 4.10, 0.28, mat_idx=1)
-            # Central paver_plaza deck (3.8m × 3.8m, z=0.28..0.44, inset inside perimeter curb)
-            add_box(bm_plat, px, py, 0.36, 3.46, 3.46, 0.16, mat_idx=0)
-            # Perimeter granite_grey curb strips framing the 3.8m × 3.8m deck (top z=0.48)
-            for sgn in (-1.0, 1.0):
-                add_box(bm_plat, px, py + sgn * 1.81, 0.38, 3.80, 0.18, 0.20, mat_idx=1)
-                add_box(bm_plat, px + sgn * 1.81, py, 0.38, 0.18, 3.44, 0.20, mat_idx=1)
-            # Square granite planter box & clipped olive hedge along north edge leaving lakeside open
-            pby = py + 1.02
-            add_box(bm_plat, px, pby, 0.61, 1.24, 1.24, 0.34, mat_idx=1)
-            add_box(bm_plat, px, pby, 0.84, 0.96, 0.96, 0.50, mat_idx=2)
-        finish_bmesh_object(bm_plat, "Xuehai_North_Viewing_Platforms", [
-            mats["paver_plaza"], mats["granite_grey"], mats["hedge_olive"],
-        ], col)
+        # (Removed legacy floating square pads at py=107.5; replaced by curved 3-tier landward granite amphitheater
+        #  terrace along 劝学长廊 and the real NW 学海 corner plaza + curving stone avenue to 樱花路!)
 
     return lake_count
 
@@ -451,94 +443,207 @@ def _build_pergolas_and_bridges(osm_data, mats, col, *, daytime=False):
     """Builds photo-exact 劝学长廊, 彩虹桥 arched footbridge & 梦想乐章 pergola."""
     roads = {r["id"]: r for r in osm_data.get("campusRoads", [])}
 
-    # 1. PHOTO-EXACT 劝学长廊 (id=823115618): dark steel C-ribs + dense vertical & roof timber planks
+    # 1. PHOTO-EXACT 劝学长廊 (id=823115618, 1:1 to step_21_shot_6 & quanxue_top_s27_6):
+    # Mono-pitched dark-steel portal frames + alternating pure wooden open-slat louvered roof/wall bays
+    # and completely open sky bays (ZERO glass roof!) + 3-tier zig-zag water steps + 3-tier curved landward amphitheater steps
+    # + smooth 3-step exit transitions & NW 学海 granite corner plaza connecting directly to 樱花路!
     if 823115618 in roads:
         pts = poly_osm_to_bl(roads[823115618]["points"])
         create_road_ribbon("Quanxue_Corridor_Deck", pts, 4.6, 0.0, mats["paver_dark"], col, thickness=0.35)
-        # Terraced granite water steps along the lakeside (left = South) edge
-        left_pts1 = [(x + (-uy) * 2.55, y + ux * 2.55) for x, y, ux, uy in _resample_polyline(pts, 2.0)]
-        left_pts2 = [(x + (-uy) * 3.15, y + ux * 3.15) for x, y, ux, uy in _resample_polyline(pts, 2.0)]
-        create_road_ribbon("Quanxue_Water_Step1", left_pts1, 0.65, 0.0, mats["paver_dark"], col, thickness=0.25)
-        create_road_ribbon("Quanxue_Water_Step2", left_pts2, 0.65, 0.0, mats["granite_warm"], col, thickness=0.14)
 
         bm_q = bmesh.new()
         uv_q = bm_q.loops.layers.uv.new("UVMap")
-        # Mats: 0=dark_metal, 1=wood_slat, 2=sign_pergola_wood_inscribed, 3=arch_glass, 4=corridor_led_warm, 5=lakeside_led_gold, 6=granite_grey, 7=paver_dark
+        # Mats: 0=dark_metal, 1=wood_slat, 2=sign_pergola_wood_inscribed, 3=granite_grey, 4=corridor_led_warm, 5=lakeside_led_gold, 6=paver_dark, 7=paver_plaza
+        vpts = [Vector(p) for p in pts]
+        dirs = [(b - a).normalized() for a, b in zip(vpts, vpts[1:])]
+        left = [Vector((-d.y, d.x)) for d in dirs]  # +left = South (lakeside), -left = North (landward)
+        offsets = [left[0]]
+        for a_l, b_l in zip(left, left[1:]):
+            offsets.append((a_l + b_l) / max(0.25, 1.0 + a_l.dot(b_l)))
+        offsets.append(left[-1])
 
-        for x, y, ux, uy in _resample_polyline(pts, 2.4):
-            ang = math.atan2(uy, ux)
-            nx, ny = -uy, ux  # left = South (lakeside), right = North (outer wall)
-            # Steel portal frame posts rising to z=3.85m
-            add_box(bm_q, x - nx * 2.15, y - ny * 2.15, 2.10, 0.22, 0.18, 3.50, mat_idx=0, rot_z=ang)
-            add_box(bm_q, x + nx * 2.15, y + ny * 2.15, 2.10, 0.22, 0.18, 3.50, mat_idx=0, rot_z=ang)
-            add_box(bm_q, x, y, 3.82, 0.20, 4.72, 0.18, mat_idx=0, rot_z=ang)
-            # Pitched dark-steel gable rafters rising to ridge z=5.05m (matching step_39_shot_1 & ai_xuehai_ref!)
-            _add_cyl(bm_q, (x + nx * 2.45, y + ny * 2.45, 3.78), (x, y, 5.05), 0.08, segs=6, mat_idx=0)
-            _add_cyl(bm_q, (x - nx * 2.45, y - ny * 2.45, 3.78), (x, y, 5.05), 0.08, segs=6, mat_idx=0)
-            _add_cyl(bm_q, (x + nx * 2.12, y + ny * 2.12, 3.15), (x + nx * 1.45, y + ny * 1.45, 3.78), 0.065, segs=6, mat_idx=0)
-            _add_cyl(bm_q, (x - nx * 2.12, y - ny * 2.12, 3.25), (x - nx * 1.45, y - ny * 1.45, 3.78), 0.065, segs=6, mat_idx=0)
+        def _q_beam(p0, p1, z, w, h, mi):
+            v = p1 - p0
+            p = (p0 + p1) * 0.5
+            add_box(bm_q, p.x, p.y, z, v.length + 0.02, w, h, mat_idx=mi, rot_z=math.atan2(v.y, v.x))
 
-        # Continuous pitched glass skylight roof + steel ridge beam + warm interior lantern LED strip!
-        q_samps = _resample_polyline(pts, 1.8)
-        for k in range(len(q_samps) - 1):
-            x1, y1, u1x, u1y = q_samps[k]
-            x2, y2, u2x, u2y = q_samps[k + 1]
-            n1x, n1y = -u1y, u1x
-            n2x, n2y = -u2y, u2x
-            xm, ym = (x1 + x2) * 0.5, (y1 + y2) * 0.5
-            seg_l = math.hypot(x2 - x1, y2 - y1)
-            ang = math.atan2(y2 - y1, x2 - x1)
-            # Ridge beam & warm glowing ceiling LED strip
-            add_box(bm_q, xm, ym, 5.06, seg_l + 0.08, 0.16, 0.16, mat_idx=0, rot_z=ang)
-            add_box(bm_q, xm, ym, 3.72, seg_l + 0.04, 0.18, 0.05, mat_idx=4, rot_z=ang)
-            # Dusk lakeside golden contour LED light along outer step edge (step_81_shot_1!)
-            add_box(bm_q, xm + n1x * 2.90, ym + n1y * 2.90, 0.28, seg_l + 0.06, 0.08, 0.06, mat_idx=5, rot_z=ang)
-            # Left & right sloped glass canopy panes
-            for sgn in (-1.0, 1.0):
-                p1 = (x1 + n1x * 2.48 * sgn, y1 + n1y * 2.48 * sgn, 3.80)
-                p2 = (x2 + n2x * 2.48 * sgn, y2 + n2y * 2.48 * sgn, 3.80)
-                p3 = (x2, y2, 5.08)
-                p4 = (x1, y1, 5.08)
-                vs = [bm_q.verts.new(p) for p in (p1, p2, p3, p4)]
+        def _q_canted(p0, z0, p1, z1, w, h, mi):
+            dxy = p1 - p0
+            plen = math.hypot(dxy.length, z1 - z0)
+            mid = (p0 + p1) * 0.5
+            zm = 0.5 * (z0 + z1)
+            yaw = math.atan2(dxy.y, dxy.x)
+            pitch = -math.atan2(z1 - z0, max(1e-5, dxy.length))
+            m = Matrix.Translation((mid.x, mid.y, zm)) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(pitch, 4, "Y")
+            ret = bmesh.ops.create_cube(bm_q, size=1.0, matrix=m @ Matrix.Diagonal((plen + 0.02, w, h, 1.0)))
+            vs = set(ret["verts"])
+            for f in bm_q.faces:
+                if all(v in vs for v in f.verts):
+                    f.material_index = mi
+
+        spans = 0
+        for k, (a, b) in enumerate(zip(vpts, vpts[1:])):
+            seg_len = (b - a).length
+            n_bays = max(1, math.ceil(seg_len / 3.25))
+
+            def _xy(t, side, _a=a, _b=b, _o0=offsets[k], _o1=offsets[k + 1]):
+                return _a.lerp(_b, t) + _o0.lerp(_o1, t) * side
+
+            # Mono-pitched longitudinal steel purlins (higher landward z=4.02m, lower waterside z=3.48m)
+            _q_beam(_xy(0.0, -2.14), _xy(1.0, -2.14), 4.02, 0.14, 0.18, 0)
+            _q_beam(_xy(0.0,  0.00), _xy(1.0,  0.00), 3.75, 0.14, 0.18, 0)
+            _q_beam(_xy(0.0,  2.14), _xy(1.0,  2.14), 3.48, 0.14, 0.18, 0)
+            _q_beam(_xy(0.0,  0.00), _xy(1.0,  0.00), 3.645, 0.075, 0.028, 4)
+            _q_beam(_xy(0.0,  2.73), _xy(1.0,  2.73), 0.292, 0.04, 0.024, 5)
+
+            ang_k = math.atan2(dirs[k].y, dirs[k].x)
+            for i in range(n_bays + int(k == len(dirs) - 1)):
+                t = i / n_bays
+                for side, col_h in ((-2.14, 3.68), (2.14, 3.14)):
+                    p = _xy(t, side)
+                    add_box(bm_q, p.x, p.y, 0.35 + col_h * 0.5, 0.16, 0.16, col_h, mat_idx=0, rot_z=ang_k)
+                    add_box(bm_q, p.x, p.y, 0.41, 0.24, 0.24, 0.12, mat_idx=0, rot_z=ang_k)
+                _q_canted(_xy(t, -2.28), 4.03, _xy(t, 2.28), 3.46, 0.15, 0.19, 0)
+                if i == n_bays:
+                    break
+
+                # Alternate sculptural open-slat wooden louvered bays & completely open exposed-steel bays (ZERO glass roof!)
+                if spans % 2 == 0:
+                    for j in range(8):
+                        s = (i + (j + 0.5) / 8.0) / n_bays
+                        slat_w = (seg_len / n_bays / 8.0) * 0.56
+                        # Spaced wooden louvered roof slats — open daylight gaps between every slat!
+                        _q_canted(_xy(s, -2.38), 4.22, _xy(s, 2.38), 3.62, slat_w, 0.15, 1)
+                        for side, slat_top in ((-2.24, 4.18), (2.24, 3.58)):
+                            p = _xy(s, side)
+                            normal = _xy(s, 1.0) - _xy(s, 0.0)
+                            angle = math.atan2(-normal.x, normal.y)
+                            slat_h = slat_top - 0.36
+                            add_box(bm_q, p.x, p.y, 0.36 + slat_h * 0.5, slat_w, 0.12, slat_h, mat_idx=1, rot_z=angle)
+                            if side < 0 and j == 3:
+                                axis = Vector((normal.y, -normal.x)).normalized()
+                                q = p + normal.normalized() * 0.068
+                                panel = [bm_q.verts.new((q.x + axis.x * slat_w * dx, q.y + axis.y * slat_w * dx, z))
+                                         for dx, z in ((0.49, 0.50), (-0.49, 0.50), (-0.49, 3.60), (0.49, 3.60))]
+                                try:
+                                    f_in = bm_q.faces.new(panel)
+                                    f_in.material_index = 2
+                                    for loop, st in zip(f_in.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                                        loop[uv_q].uv = st
+                                except ValueError:
+                                    pass
+                else:
+                    # Open steel-rib bays: chunky symmetric slatted timber bench boxes along BOTH edges!
+                    s0_r, s1_r = (i + 0.08) / n_bays, (i + 0.92) / n_bays
+                    for sb_side in (-1.78, 1.78):
+                        _q_beam(_xy(s0_r, sb_side), _xy(s1_r, sb_side), 0.56, 0.56, 0.42, 1)
+                spans += 1
+
+            # Sculptural 3-tier zig-zag cantilevered dark-grey granite waterfront steps (+left = lakeside, grounded to -0.45m!)
+            n_st = max(2, round(seg_len / 1.05))
+            for j in range(n_st):
+                jig1 = 0.24 * (1 if j % 3 == 0 else (0 if j % 3 == 1 else -0.35))
+                jig2 = 0.40 * (1 if (j + 1) % 3 == 0 else (0.18 if j % 3 == 0 else -0.18))
+                for start, end, height, mi in (
+                    (2.21, 2.76, 0.352, 3),
+                    (2.76, 3.24 + jig1, 0.282, 6),
+                    (3.24 + jig1, 3.68 + jig2, 0.232, 6),
+                ):
+                    verts_s = []
+                    for z in (-0.45, height):
+                        for t_s, side_s in ((j / n_st + 0.001, start), ((j + 1) / n_st - 0.001, start),
+                                            ((j + 1) / n_st - 0.001, end), (j / n_st + 0.001, end)):
+                            p_s = _xy(t_s, side_s)
+                            verts_s.append(bm_q.verts.new((p_s.x, p_s.y, z)))
+                    for lp in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+                        try:
+                            bm_q.faces.new([verts_s[idx_v] for idx_v in lp]).material_index = mi
+                        except ValueError:
+                            pass
+
+            # Clean grounded waterside coping edge along north reflecting pool (WATER 1123911330, z=-0.45..0.35m, ZERO submerged steps!)
+            verts_l = []
+            for z in (-0.45, 0.352):
+                for t_l, side_l in ((0.0, -2.86), (1.0, -2.86), (1.0, -2.21), (0.0, -2.21)):
+                    p_l = _xy(t_l, side_l)
+                    verts_l.append(bm_q.verts.new((p_l.x, p_l.y, z)))
+            for lp in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
                 try:
-                    bm_q.faces.new(vs if sgn > 0 else list(reversed(vs))).material_index = 3
+                    bm_q.faces.new([verts_l[idx_v] for idx_v in lp]).material_index = 3
                 except ValueError:
                     pass
 
-        for idx, (x, y, ux, uy) in enumerate(_resample_polyline(pts, 0.42)):
-            ang = math.atan2(uy, ux)
-            nx, ny = -uy, ux
-            # North wall rhythmic vertical timber planks + lakeside decorative timber screen piers
-            mat_i = 2 if (idx % 4 == 2) else 1
-            _add_uv_box(bm_q, uv_q, x - nx * 2.04, y - ny * 2.04, 2.15, 0.28, 0.07, 3.35, mat_idx=mat_i, rot_z=ang)
-            if (idx % 9) < 3:
-                _add_uv_box(bm_q, uv_q, x + nx * 2.04, y + ny * 2.04, 2.15, 0.26, 0.07, 3.35, mat_idx=1, rot_z=ang)
+        # Smooth 3-step granite exit transition at EAST end (pts[0]) of 劝学长廊!
+        e_ang_east = math.atan2(-dirs[0].y, -dirs[0].x)
+        for st_e, (dist_e, h_e) in enumerate(((0.32, 0.27), (0.94, 0.19), (1.56, 0.11))):
+            ep = vpts[0] - dirs[0] * dist_e
+            add_box(bm_q, ep.x, ep.y, h_e * 0.5, 0.66, 4.75, h_e, mat_idx=7 if st_e % 2 == 0 else 3, rot_z=e_ang_east)
 
-        # Continuous warm slatted wooden benches lining both edges (0.46m seat height)
-        for seg_x, seg_y, ux, uy in _resample_polyline(pts, 1.8):
-            ang = math.atan2(uy, ux)
-            nx, ny = -uy, ux
-            for side in (-1.75, 1.75):
-                bx, by = seg_x + nx * side, seg_y + ny * side
-                add_box(bm_q, bx, by, 0.78, 1.76, 0.48, 0.06, mat_idx=1, rot_z=ang)
-                add_box(bm_q, bx, by, 0.56, 0.12, 0.40, 0.40, mat_idx=0, rot_z=ang)
-
-        if not daytime:
-            # Foreground 学海 South Lakeside Granite Viewing Terrace & Low Cantilevered Stone Bench Railing (step_39_shot_1!)
-            add_box(bm_q, 23.0, 52.0, 0.24, 15.0, 7.0, 0.36, mat_idx=6, rot_z=0.14)
-            # Low dark-grey granite bench railing along north & east edges overlooking 学海 water
-            add_box(bm_q, 22.5, 55.3, 0.72, 14.8, 0.46, 0.14, mat_idx=7, rot_z=0.14)
-            add_box(bm_q, 30.2, 52.8, 0.72, 0.46, 6.8, 0.14, mat_idx=7, rot_z=0.14)
-            for px in (-6.0, -2.0, 2.0, 6.0):
-                add_box(bm_q, 22.5 + px, 55.3 + px * 0.14, 0.48, 0.26, 0.34, 0.42, mat_idx=7, rot_z=0.14)
-            # Dusk warm golden edge strip beneath viewing terrace overhang (step_81_shot_1!)
-            add_box(bm_q, 22.5, 55.55, 0.34, 14.6, 0.07, 0.06, mat_idx=5, rot_z=0.14)
+        # Elevated Pale-Granite Stone Causeway (z=0.35m flush with Quanxue deck!) threading cleanly through the natural
+        # 7.2m dry corridor between main 学海 (789820672) and rear reflecting pool (1123911330) — ZERO water/curb clashes!
+        causeway_pts = [(23.91, 102.04), (20.80, 104.25), (17.20, 108.60)]
+        for ci in range(len(causeway_pts) - 1):
+            c0, c1 = Vector(causeway_pts[ci]), Vector(causeway_pts[ci + 1])
+            cv = c1 - c0
+            clen = cv.length
+            cm = (c0 + c1) * 0.5
+            cang = math.atan2(cv.y, cv.x)
+            cn = Vector((-cv.y / clen, cv.x / clen))
+            # Solid grounded stone deck (z=-0.20..0.35m, 4.2m wide) + crisp coping curbs along both water rims!
+            add_box(bm_q, cm.x, cm.y, 0.075, clen + 0.55, 4.20, 0.55, mat_idx=7, rot_z=cang)
+            for sc in (-2.16, 2.16):
+                add_box(bm_q, cm.x + cn.x * sc, cm.y + cn.y * sc, 0.115, clen + 0.55, 0.24, 0.63, mat_idx=3, rot_z=cang)
+        # Smooth 3-step descent at north end of causeway (17.20, 108.60) down from z=0.35m -> z=0.068m!
+        cw_out = (Vector((14.20, 117.50)) - Vector((17.20, 108.60))).normalized()
+        cw_ang = math.atan2(cw_out.y, cw_out.x)
+        for st_w, (dw, hw) in enumerate(((0.34, 0.27), (0.98, 0.19), (1.62, 0.11))):
+            wp = Vector((17.20, 108.60)) + cw_out * dw
+            add_box(bm_q, wp.x, wp.y, hw * 0.5, 0.68, 4.70, hw, mat_idx=7 if st_w % 2 == 0 else 3, rot_z=cw_ang)
 
         finish_bmesh_object(bm_q, "Quanxue_Corridor_Structure", [
             mats["dark_metal"], mats["wood_slat"], mats["sign_pergola_wood_inscribed"],
-            mats["arch_glass"], mats["corridor_led_warm"], mats["lakeside_led_gold"],
-            mats["granite_grey"], mats["paver_dark"],
+            mats["granite_grey"], mats["corridor_led_warm"], mats["lakeside_led_gold"],
+            mats["paver_dark"], mats["paver_plaza"],
         ], col)
+
+        # Broad Curving Pale-Granite Stone Avenue from causeway landing -> 樱花路 & 至美楼 rear terrace (100% connected, ZERO dead-ends!)
+        quanxue_to_sakura = _smooth_polyline([
+            (17.2, 108.6), (14.2, 117.5), (10.8, 128.5), (6.8, 139.8), (2.4, 148.0),
+        ], iters=2)
+        create_road_ribbon("CampusPath_QuanxueToSakura", quanxue_to_sakura, 4.6, 0.066, mats["paver_plaza"], col)
+        quanxue_to_zhimei = _smooth_polyline([
+            (16.6, 110.2), (11.5, 112.0), (4.5, 106.5), (-3.5, 95.0), (-11.0, 82.0), (-14.5, 75.5),
+        ], iters=2)
+        create_road_ribbon("CampusPath_QuanxueToZhimei", quanxue_to_zhimei, 3.6, 0.064, mats["paver_plaza"], col)
+        # Flush stone rear entry landing connecting CampusPath_QuanxueToZhimei seamlessly into 至美楼 north plinth!
+        create_ground_polygon("Zhimei_North_Path_Landing", [(-18.5, 78.5), (-9.5, 79.5), (-8.5, 72.0), (-18.0, 71.0)], 0.066, mats["paver_plaza"], col)
+        quanxue_east_link = _smooth_polyline([
+            (55.8, 98.2), (62.8, 96.4), (71.5, 95.8), (81.5, 96.8),
+        ], iters=1)
+        create_road_ribbon("CampusPath_QuanxueEastLink", quanxue_east_link, 3.8, 0.065, mats["paver_plaza"], col)
+        # Crisp pale granite edge curbs framing the broad NW 学海 -> 樱花路 curving stone avenue (100% open at junction mouth!)
+        bm_qcurb = bmesh.new()
+        q_runs_all = ((quanxue_to_sakura, 4.6), (quanxue_to_zhimei, 3.6), (quanxue_east_link, 3.8))
+        for q_idx, (q_run, q_w) in enumerate(q_runs_all):
+            other_runs = [r_o for idx_o, (r_o, _) in enumerate(q_runs_all) if idx_o != q_idx]
+            for i_c in range(len(q_run) - 1):
+                x1, y1 = q_run[i_c]
+                x2, y2 = q_run[i_c + 1]
+                elen = math.hypot(x2 - x1, y2 - y1)
+                if elen < 0.2:
+                    continue
+                ang_c = math.atan2(y2 - y1, x2 - x1)
+                nx_c, ny_c = -(y2 - y1) / elen, (x2 - x1) / elen
+                mx_c, my_c = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+                for sgn_c in (-1.0, 1.0):
+                    cx_q = mx_c + nx_c * (q_w * 0.5 + 0.10) * sgn_c
+                    cy_q = my_c + ny_c * (q_w * 0.5 + 0.10) * sgn_c
+                    if math.hypot(cx_q - 16.8, cy_q - 110.2) < 4.8:
+                        continue  # wide open junction mouth between causeway, Sakura avenue & Zhimei spur!
+                    if other_runs and _nearest_on_polylines(cx_q, cy_q, other_runs)[0] < 2.65:
+                        continue  # never drop a stray curb bar across an intersecting stone path!
+                    add_box(bm_qcurb, cx_q, cy_q, 0.085, elen + 0.12, 0.20, 0.08, mat_idx=0, rot_z=ang_c)
+        finish_bmesh_object(bm_qcurb, "Xuehai_NW_Walkway_Curbs", [mats["granite_grey"]], col)
 
         if daytime:
             # Douyin 7102683617737887013 00:28 & 7535431630330006793 00:17:
@@ -546,13 +651,13 @@ def _build_pergolas_and_bridges(osm_data, mats, col, *, daytime=False):
             bm_t = bmesh.new()
             # 0=paver_plaza, 1=white_marble, 2=granite_grey, 3=hedge_olive, 4=hedge_purple
             ang_t = 0.14
-            # Main light-grey waterfront plaza deck (seats existing lakeside benches cleanly at z=0.42)
-            add_box(bm_t, 22.0, 49.5, 0.24, 14.6, 5.6, 0.36, mat_idx=0, rot_z=ang_t)
+            # Main light-grey waterfront plaza deck extruded solid down to z=-0.60m below waterline (ZERO floating overhang in garden.png!)
+            add_box(bm_t, 22.0, 49.5, -0.09, 14.6, 5.6, 1.02, mat_idx=0, rot_z=ang_t)
             add_box(bm_t, 22.0, 49.5, 0.435, 14.9, 5.9, 0.04, mat_idx=1, rot_z=ang_t)
-            # Stepped waterside stone promenade along Zhimei east shore
-            add_box(bm_t, 19.6, 59.5, 0.22, 3.4, 11.2, 0.32, mat_idx=0, rot_z=ang_t)
+            # Stepped waterside stone promenade along Zhimei east shore grounded solid down to z=-0.60m!
+            add_box(bm_t, 19.6, 59.5, -0.11, 3.4, 11.2, 0.98, mat_idx=0, rot_z=ang_t)
             add_box(bm_t, 19.6, 59.5, 0.395, 3.6, 11.4, 0.04, mat_idx=1, rot_z=ang_t)
-            # Five interlocking stepped geometric stone planter islands projecting into Xuehai
+            # Five interlocking stepped geometric stone planter islands grounded down below waterline
             islands = [
                 (20.6, 53.5, 5.2, 3.2, 0.38, 3),
                 (26.2, 54.3, 5.6, 3.6, 0.36, 4),
@@ -561,9 +666,17 @@ def _build_pergolas_and_bridges(osm_data, mats, col, *, daytime=False):
                 (29.8, 56.7, 4.2, 2.6, 0.28, 4),
             ]
             for ix, iy, iw, idp, iz, hmat in islands:
-                add_box(bm_t, ix, iy, iz * 0.5, iw, idp, iz, mat_idx=2, rot_z=ang_t)
+                add_box(bm_t, ix, iy, (iz - 0.55) * 0.5, iw, idp, iz + 0.55, mat_idx=2, rot_z=ang_t)
                 add_box(bm_t, ix, iy, iz + 0.025, iw + 0.24, idp + 0.24, 0.05, mat_idx=1, rot_z=ang_t)
-                add_box(bm_t, ix, iy, iz + 0.26, iw - 1.1, idp - 0.9, 0.44, mat_idx=hmat, rot_z=ang_t)
+                # Crisp pale-granite planter curb frame (0.16m high) surrounding organic leafy hedge tufts (ZERO razor-sharp 90° Lego bricks!)
+                bw_i, bd_i = iw - 0.85, idp - 0.72
+                c_ca, c_sa = math.cos(ang_t), math.sin(ang_t)
+                for sy_c in (-bd_i * 0.5, bd_i * 0.5):
+                    add_box(bm_t, ix - c_sa * sy_c, iy + c_ca * sy_c, iz + 0.13, bw_i + 0.14, 0.14, 0.18, mat_idx=2, rot_z=ang_t)
+                for sx_c in (-bw_i * 0.5, bw_i * 0.5):
+                    add_box(bm_t, ix + c_ca * sx_c, iy + c_sa * sx_c, iz + 0.13, 0.14, bd_i, 0.18, mat_idx=2, rot_z=ang_t)
+                # Low subtly crowned inner foliage cushion base tucked cleanly inside instanced Hedge_Tuft_* mounds (populated by build_foliage.py)
+                add_box(bm_t, ix, iy, iz + 0.16, bw_i - 0.16, bd_i - 0.16, 0.18, mat_idx=hmat, rot_z=ang_t)
             finish_bmesh_object(bm_t, "Xuehai_Waterfront_Terraces", [
                 mats["paver_plaza"], mats["white_marble"], mats["granite_grey"],
                 mats["hedge_olive"], mats["hedge_purple"],
@@ -614,9 +727,9 @@ def _build_pergolas_and_bridges(osm_data, mats, col, *, daytime=False):
             mats["terracotta_red"], mats["road_yellow"], mats["court_blue"], mats["soccer_turf"],
         ], col)
 
-    # 3. 梦想乐章 (id=823115619): modern timber-and-steel pergola walkway
+    # 3. 梦想乐章 (id=823115619): modern timber-and-steel pergola walkway clipped cleanly to the lawn arc between CanteenFrontAve & Road 1123911303!
     if 823115619 in roads:
-        pts = poly_osm_to_bl(roads[823115619]["points"])
+        pts = [(82.2, 176.2), (84.7, 175.0), (97.6, 165.9), (101.6, 159.4)]
         create_road_ribbon("Mengxiang_Walkway", pts, 4.2, 0.0, mats["paver_plaza"], col, thickness=0.14)
         bm_m = bmesh.new()
         for x, y, ux, uy in _resample_polyline(pts, 3.2):
@@ -636,11 +749,78 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
     bm_goals = bmesh.new()
     bm_towers = bmesh.new()
     bm_courts = bmesh.new()
+    bm_fence = bmesh.new()  # 0=court_fence_post, 1=court_fence_mesh, 2=granite_grey, 3=dark_metal, 4=lamp_warm
     if daytime:
         # Four Douyin aerials confirm terracotta-red court aprons + forest-green play areas + teal hoops.
         m_apron_red = _car_simple_mat("court_apron_red", (0.52, 0.13, 0.11), rough=0.82)
         m_play_grn = _car_simple_mat("court_play_green", (0.12, 0.34, 0.19), rough=0.80)
         m_hoop_teal = _car_simple_mat("hoop_stanchion_teal", (0.07, 0.44, 0.36), rough=0.40, metal=0.25)
+        m_fence_post = _car_simple_mat("court_fence_post", (0.048, 0.21, 0.11), rough=0.38, metal=0.42)
+        m_fence_mesh = _car_simple_mat("court_fence_mesh", (0.052, 0.22, 0.12), rough=0.42, metal=0.32)
+
+    def _add_court_fence_rect(fcx, fcy, fang, fx_len, fy_len, gates_local=(), poles_local=(), f_h=4.0, z0=0.095):
+        """Build 4.0m dark-green steel chain-link sports perimeter fence (leaving wide open walkable gates!)
+        plus 8.5m twin-head outdoor sports floodlight poles on concrete pedestals."""
+        ca_f, sa_f = math.cos(fang), math.sin(fang)
+        def _fw(lx, ly):
+            return (fcx + lx * ca_f - ly * sa_f, fcy + lx * sa_f + ly * ca_f)
+        hx, hy = fx_len * 0.5, fy_len * 0.5
+        # 4 perimeter sides: (p0, p1, side_key)
+        sides = (
+            ((-hx, -hy), ( hx, -hy), "S"),
+            (( hx, -hy), ( hx,  hy), "E"),
+            (( hx,  hy), (-hx,  hy), "N"),
+            ((-hx,  hy), (-hx, -hy), "W"),
+        )
+        for (ax, ay), (bx, by), skey in sides:
+            slen = math.hypot(bx - ax, by - ay)
+            ux_s, uy_s = (bx - ax) / slen, (by - ay) / slen
+            # Split edge around any open gates on this side: gates_local = [(side_key, center_u, half_w)]
+            cuts = sorted((cu - hw, cu + hw) for gs, cu, hw in gates_local if gs == skey)
+            spans = []
+            cur = 0.0
+            for c0, c1 in cuts:
+                c0, c1 = max(0.0, c0), min(slen, c1)
+                if c0 > cur + 0.4:
+                    spans.append((cur, c0))
+                cur = max(cur, c1)
+            if slen > cur + 0.4:
+                spans.append((cur, slen))
+            for s0, s1 in spans:
+                seg_l = s1 - s0
+                nb = max(1, int(round(seg_l / 3.2)))
+                st = seg_l / nb
+                for bi in range(nb + 1):
+                    d_p = s0 + bi * st
+                    px_f, py_f = _fw(ax + ux_s * d_p, ay + uy_s * d_p)
+                    r_p = 0.044 if bi in (0, nb) else 0.034
+                    _add_cyl(bm_fence, (px_f, py_f, z0), (px_f, py_f, z0 + f_h), r_p, segs=8, mat_idx=0)
+                    if bi < nb:
+                        d_m = s0 + (bi + 0.5) * st
+                        mx_f, my_f = _fw(ax + ux_s * d_m, ay + uy_s * d_m)
+                        eang_f = fang + math.atan2(uy_s, ux_s)
+                        # Top, mid, bottom horizontal dark-green tubular rails
+                        for rz_f in (0.14, f_h * 0.5, f_h - 0.06):
+                            add_box(bm_fence, mx_f, my_f, z0 + rz_f, st, 0.046, 0.046, mat_idx=0, rot_z=eang_f)
+                        # Fine chain-link wire mesh panel (upgraded to perforated diamond wire alpha shader in photo_day.py!)
+                        add_box(bm_fence, mx_f, my_f, z0 + f_h * 0.5, st - 0.04, 0.012, f_h - 0.24, mat_idx=1, rot_z=eang_f)
+        # 8.5m outdoor court floodlight poles with concrete pedestal & twin angled LED flood heads
+        for plx, ply, aim_lx, aim_ly in poles_local:
+            px_l, py_l = _fw(plx, ply)
+            ax_l, ay_l = _fw(aim_lx, aim_ly)
+            pang = math.atan2(ay_l - py_l, ax_l - px_l)
+            ux_l, uy_l = math.cos(pang), math.sin(pang)
+            vx_l, vy_l = -uy_l, ux_l
+            add_box(bm_fence, px_l, py_l, z0 + 0.22, 0.46, 0.46, 0.44, mat_idx=2, rot_z=pang)
+            _add_cyl(bm_fence, (px_l, py_l, z0 + 0.42), (px_l, py_l, z0 + 8.50), 0.095, segs=10, mat_idx=0)
+            # Crossbar arm + twin downward-angled LED stadium fixtures
+            add_box(bm_fence, px_l + ux_l * 0.28, py_l + uy_l * 0.28, z0 + 8.42, 0.56, 0.10, 0.08, mat_idx=3, rot_z=pang)
+            add_box(bm_fence, px_l + ux_l * 0.52, py_l + uy_l * 0.52, z0 + 8.42, 0.12, 1.38, 0.09, mat_idx=3, rot_z=pang)
+            for pod_v in (-0.42, 0.42):
+                fx_p = px_l + ux_l * 0.58 + vx_l * pod_v
+                fy_p = py_l + uy_l * 0.58 + vy_l * pod_v
+                add_box(bm_fence, fx_p, fy_p, z0 + 8.36, 0.34, 0.46, 0.16, mat_idx=3, rot_z=pang)
+                add_box(bm_fence, fx_p + ux_l * 0.08, fy_p + uy_l * 0.08, z0 + 8.27, 0.28, 0.40, 0.03, mat_idx=4, rot_z=pang)
     # tower mats: 0=dark_metal, 1=lamp_warm
     # goal/stanchion mats: 0=steel_brushed, 1=dark_metal, 2=arch_glass, 3=terracotta_red[, 4=hoop_stanchion_teal]
 
@@ -669,13 +849,16 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                 return (cx_c + ux_c * u + vx_c * v_off, cy_c + uy_c * u + vy_c * v_off, z)
 
             rib_offsets = [(i - (n_ribs - 1) * 0.5) * rib_sp for i in range(n_ribs)]
-            for v_off in rib_offsets:
+            for idx_rib, v_off in enumerate(rib_offsets):
                 px = cx_c + ux_c * u_col + vx_c * v_off
                 py = cy_c + uy_c * u_col + vy_c * v_off
                 # Y-braced white_marble steel column standing cleanly against grandstand rear wall
                 add_box(bm_can, px, py, 0.225, 0.92, 0.92, 0.45, mat_idx=1, rot_z=ang_c)
                 _add_cyl(bm_can, (px, py, 0.0), (px, py, 5.8), 0.28, segs=10, mat_idx=1)
                 for sgn in (-1.0, 1.0):
+                    # Only emit Y-arms strictly INSIDE the canopy bay span (eliminates stray protruding rod at both ends!)
+                    if (sgn < 0 and idx_rib == 0) or (sgn > 0 and idx_rib == n_ribs - 1):
+                        continue
                     arm_top = (px + ux_c * 0.8 + vx_c * sgn * 2.35, py + uy_c * 0.8 + vy_c * sgn * 2.35, 9.25)
                     _add_cyl(bm_can, (px, py, 5.6), arm_top, 0.15, segs=8, mat_idx=1)
                 # Forward cantilever strut & rear tension anchor
@@ -761,6 +944,35 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                 wy = gy_b + lx_c * sa_b + (ly_c + dy_cb) * ca_b
                 add_box(bm_gcurb, wx, wy, 0.056, cw + 0.40, 0.20, 0.112, mat_idx=1, rot_z=gang_b)
         finish_bmesh_object(bm_gcurb, "GymNorth_Courts_DrainCurbs", [mats["concrete_sidewalk"], mats["granite_grey"]], col)
+        # 4.0m green perimeter chain-link fence framing West, North & East outer edges of the 3 Gym North basketball courts
+        # (keeping the South edge open straight toward the Gym 1F piloti colonnade for unobstructed student flow & sightlines!) + 6 x 8.5m twin-LED floodlight poles!
+        pad_cx = gx_b + 15.0 * ca_b - 37.1 * sa_b
+        pad_cy = gy_b + 15.0 * sa_b + 37.1 * ca_b
+        _add_court_fence_rect(
+            pad_cx, pad_cy, gang_b, 50.2, 30.0,
+            gates_local=(("S", 25.1, 25.5), ("E", 15.0, 1.8), ("W", 15.0, 1.8)),
+            poles_local=(
+                (-24.8, -14.2, 0.0, 0.0), (24.8, -14.2, 0.0, 0.0),
+                (-24.8,   0.0, 0.0, 0.0), (24.8,   0.0, 0.0, 0.0),
+                (-24.8,  14.8, 0.0, 0.0), (24.8,  14.8, 0.0, 0.0),
+            ),
+            f_h=4.0, z0=0.092,
+        )
+        # 1:1 to `step_57_shot_2.png`: East Track-side Basketball Courts keep the grandstand walkway (East edge) OPEN & airy
+        # with neat outer street-side/end chain-link perimeter fences (3.4m) & 8.5m twin-LED floodlight poles!
+        for ecx_f, ecy_f, ef_w, ef_l in ((145.6, -15.1, 18.8, 60.4), (155.6, -87.9, 18.8, 60.4)):
+            _add_court_fence_rect(
+                ecx_f, ecy_f, 0.14, ef_w, ef_l,
+                gates_local=(("E", 30.2, 30.5), ("W", 15.0, 2.2), ("W", 45.0, 2.2), ("S", 9.4, 2.2)),
+                poles_local=(
+                    (-9.1, -28.0, 0.0, -15.0), (-9.1, 0.0, 0.0, 0.0), (-9.1, 28.0, 0.0, 15.0),
+                    ( 9.1, -28.0, 0.0, -15.0), ( 9.1, 0.0, 0.0, 0.0), ( 9.1, 28.0, 0.0, 15.0),
+                ),
+                f_h=3.4, z0=0.10,
+            )
+        # Vivid royal-blue 3D high-jump landing mat on East Track south D-zone (`step_57_shot_2.png` bottom-right!)
+        hj_x, hj_y = 225.7 + math.cos(0.14) * 58.0, -35.7 + math.sin(0.14) * 58.0
+        add_box(bm_goals, hj_x, hj_y, 0.56, 4.4, 6.2, 0.92, mat_idx=4, rot_z=0.14)
     for ci, lx_c in enumerate((-1.5, 15.0, 31.5)):
         ly_c, cw, cl = 37.2, 15.6, 28.0
         # 4 corners in OSM coords (y_osm = -y_bl) so poly_osm_to_bl restores exact Blender coords
@@ -865,7 +1077,31 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                                     rcy + c_uy * sgn * (in_l * 0.5 - key_l), 0.116, 0.06, key_w, 0.010, mat_idx=0, rot_z=c_ang)
                             for sy in (-key_w * 0.5, key_w * 0.5):
                                 add_box(bm_lines, kx + c_vx * sy, ky + c_vy * sy, 0.116, key_l, 0.06, 0.010, mat_idx=0, rot_z=c_ang)
-                            px, py = rcx + c_ux * sgn * (in_l * 0.5 + 0.95), rcy + c_uy * sgn * (in_l * 0.5 + 0.95)
+                            # Free-throw semi-circle (r=1.60m) & 3-point arc (r=5.85m) for regulation outdoor basketball court lines!
+                            ft_x = rcx + c_ux * sgn * (in_l * 0.5 - key_l)
+                            ft_y = rcy + c_uy * sgn * (in_l * 0.5 - key_l)
+                            for fi_o in range(10):
+                                a0_o = math.radians(-90 + fi_o * 18)
+                                a1_o = math.radians(-90 + (fi_o + 1) * 18)
+                                du0, dv0 = -sgn * 1.60 * math.cos(a0_o), 1.60 * math.sin(a0_o)
+                                du1, dv1 = -sgn * 1.60 * math.cos(a1_o), 1.60 * math.sin(a1_o)
+                                p0x, p0y = ft_x + c_ux * du0 + c_vx * dv0, ft_y + c_uy * du0 + c_vy * dv0
+                                p1x, p1y = ft_x + c_ux * du1 + c_vx * dv1, ft_y + c_uy * du1 + c_vy * dv1
+                                add_box(bm_lines, 0.5 * (p0x + p1x), 0.5 * (p0y + p1y), 0.116,
+                                        math.hypot(p1x - p0x, p1y - p0y) + 0.015, 0.055, 0.010, mat_idx=0, rot_z=math.atan2(p1y - p0y, p1x - p0x))
+                            r3_o = min(5.85, in_w * 0.45)
+                            b3x = rcx + c_ux * sgn * (in_l * 0.5 - 1.25)
+                            b3y = rcy + c_uy * sgn * (in_l * 0.5 - 1.25)
+                            for ai_o in range(14):
+                                a0_o = math.radians(-78 + ai_o * (156 / 14))
+                                a1_o = math.radians(-78 + (ai_o + 1) * (156 / 14))
+                                du0, dv0 = -sgn * r3_o * math.cos(a0_o), r3_o * math.sin(a0_o)
+                                du1, dv1 = -sgn * r3_o * math.cos(a1_o), r3_o * math.sin(a1_o)
+                                p0x, p0y = b3x + c_ux * du0 + c_vx * dv0, b3y + c_uy * du0 + c_vy * dv0
+                                p1x, p1y = b3x + c_ux * du1 + c_vx * dv1, b3y + c_uy * du1 + c_vy * dv1
+                                add_box(bm_lines, 0.5 * (p0x + p1x), 0.5 * (p0y + p1y), 0.116,
+                                        math.hypot(p1x - p0x, p1y - p0y) + 0.018, 0.055, 0.010, mat_idx=0, rot_z=math.atan2(p1y - p0y, p1x - p0x))
+                            px, py = rcx + c_ux * sgn * (in_l * 0.5 + 1.45), rcy + c_uy * sgn * (in_l * 0.5 + 1.45)
                             bx, by = rcx + c_ux * sgn * (in_l * 0.5 - 0.55), rcy + c_uy * sgn * (in_l * 0.5 - 0.55)
                             add_box(bm_goals, px, py, 0.42, 0.80, 0.60, 0.64, mat_idx=4, rot_z=c_ang)
                             _add_cyl(bm_goals, (px, py, 0.72), (px, py, 3.45), 0.085, segs=8, mat_idx=4)
@@ -903,8 +1139,9 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
                         for sx in (-in_l * 0.17, in_l * 0.17):
                             add_box(bm_lines, rcx + c_ux * sx, rcy + c_uy * sx, 0.116, 0.06, in_w, 0.010, mat_idx=0, rot_z=c_ang)
             else:
-                court_mat = mats["track_red"] if sport in ("badminton", "beachvolleyball") else mats["court_blue"]
-                create_ground_polygon(f"Court_{p['id']}", pts, 0.10, court_mat, col)
+                # Unlabeled stadium infield D-zone polygons match real red EPDM track surface (eliminates bright-blue triangle glitch!)
+                court_mat = mats["track_red"] if (sport in ("badminton", "beachvolleyball", "") or not sport) else mats["court_blue"]
+                create_ground_polygon(f"Court_{p['id']}", pts, 0.095 if not sport else 0.10, court_mat, col)
                 for i in range(len(pts)):
                     p1, p2 = pts[i], pts[(i + 1) % len(pts)]
                     dx, dy = p2[0] - p1[0], p2[1] - p1[1]
@@ -927,6 +1164,10 @@ def _build_sports(osm_data, mats, col, *, daytime=False):
         finish_bmesh_object(bm_courts, "Sports_Court_Surfaces", [m_play_grn, m_apron_red], col)
     else:
         bm_courts.free()
+    if daytime and len(bm_fence.verts) > 0:
+        finish_bmesh_object(bm_fence, "Sports_Court_Fences_And_Lights", [m_fence_post, m_fence_mesh, mats["granite_grey"], mats["dark_metal"], mats["lamp_warm"]], col)
+    else:
+        bm_fence.free()
     finish_bmesh_object(bm_lines, "Sports_Court_Markings", [mats["road_white"]], col)
     goal_mats = [mats["steel_brushed"], mats["dark_metal"], mats["arch_glass"], mats["terracotta_red"]]
     if daytime:
@@ -1225,6 +1466,8 @@ def _build_roads_and_props(osm_data, mats, col):
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 4.8, 0.0585, mats["asphalt_worn"], 2.52, 0.115, "CampusRoad"
             clear_margin, has_dash, has_edge, add_lamps = 0.0, False, True, True
         elif hw == "service":
+            if rid == 1123911299:
+                continue  # skip dead-end uncurbed asphalt stub jutting into Baiweixuan front lawn!
             road_w, road_z, road_mat, curb_hw, curb_z, prefix = 4.6, 0.058, mats["asphalt_worn"], 0.0, 0.0, "CampusRoad"
             clear_margin = 0.0
         elif hw == "pedestrian":
@@ -1503,13 +1746,6 @@ def _build_roads_and_props(osm_data, mats, col):
                         add_box(bm_props, bx_c, by_c, 0.53, 0.235, 0.235, 0.045, mat_idx=7, rot_z=ang)
                         add_box(bm_props, bx_c, by_c, 0.59, 0.19, 0.19, 0.075, mat_idx=5, rot_z=ang)
 
-    # North 至善广场 pedestrian zebra crosswalk (lx in [-10..10], ly=100.0) leading to 升旗台 & 至美楼 steps
-    cos_p, sin_p = math.cos(_PLAZA_ROT), math.sin(_PLAZA_ROT)
-    for lx_s in (-9.6 + k * 1.2 for k in range(17)):
-        wx_s = _PLAZA_CX + lx_s * cos_p - 100.0 * sin_p
-        wy_s = _PLAZA_CY + lx_s * sin_p + 100.0 * cos_p
-        add_box(bm_marks, wx_s, wy_s, 0.095, 0.55, 3.60, 0.012, mat_idx=0, rot_z=_PLAZA_ROT)
-
     finish_bmesh_object(bm_curbs, "Campus_Road_Curbs", [mats["granite_grey"]], col)
     finish_bmesh_object(bm_marks, "Campus_Road_Markings", [mats["road_white"]], col)
     finish_bmesh_object(bm_grates, "Campus_Storm_Drain_Grates", [mats["dark_metal"], mats["dark_interior"]], col)
@@ -1524,15 +1760,18 @@ def _build_roads_and_props(osm_data, mats, col):
         if mkey in mats:
             create_image_quad(f"Campus_StreetSign_{idx}", sx, sy, 2.55, 1.35, 0.45, ang, mats[mkey], col, double_sided=True)
 
-    # 6 Upgraded Glass-Fronted Campus Bulletin Boards (pitched dark-metal canopy hood, steel posts, 3-panel poster grid!)
+    # 4 Upgraded Glass-Fronted Campus Bulletin Boards flanking 明德楼/立德楼 main entrances (removed 2 non-existent red boards beside 至美楼 stairs!)
     noticeboards = [
-        (-36.0, -34.0, math.pi * 0.5 + _PLAZA_ROT),
-        (-36.0, -52.0, math.pi * 0.5 + _PLAZA_ROT),
-        (56.0, -34.0, math.pi * 0.5 + _PLAZA_ROT),   # nudged west of 立德楼(A2) facade x=58.8
-        (58.2, -52.0, math.pi * 0.5 + _PLAZA_ROT),   # nudged west of 立德楼(A2) facade x=61.6
-        (18.0, 12.0, _PLAZA_ROT),
-        (-10.0, 11.5, _PLAZA_ROT),
+        (-37.8, -33.2, math.pi * 0.5 + _PLAZA_ROT),  # Mingde north flank of main entrance
+        (-32.8, -64.2, math.pi * 0.5 + _PLAZA_ROT),  # Mingde south flank of main entrance
+        ( 48.2, -12.0, math.pi * 0.5 + _PLAZA_ROT),  # Lide north flank (clear of relocated main entrance & courtyard portal)
+        ( 55.2, -49.8, math.pi * 0.5 + _PLAZA_ROT),  # Lide south flank of main entrance
     ]
+    # Flush curbed granite walkway pads tying all lawn-side noticeboards cleanly into adjacent campus avenues (zero marooned props!)
+    for nbx, nby, nbang in noticeboards:
+        add_box(bm_props, nbx, nby, 0.042, 4.10, 2.20, 0.084, mat_idx=7, rot_z=nbang)
+        if nbx < -30.0:  # connect Mingde west-lawn noticeboards (path.png) straight east to the avenue & west to Mingde arcade!
+            add_box(bm_props, nbx + 5.8, nby - 0.85, 0.040, 2.10, 12.5, 0.080, mat_idx=7, rot_z=nbang)
     for idx, (nx, ny, ang) in enumerate(noticeboards):
         ux, uy = math.cos(ang), math.sin(ang)
         pnx, pny = -uy, ux
@@ -1579,13 +1818,8 @@ def _build_roads_and_props(osm_data, mats, col):
                     qy = ny + uy * p_du + pny * (sgn_q * 0.072)
                     create_image_quad(f"Campus_Noticeboard_{idx}_{'S' if sgn_q < 0 else 'N'}_{int(round(p_du))}", qx, qy, 1.48, p_w, 1.20, ang + r_off, m_use, col, double_sided=False)
 
-    # 12 Sleek Modern Stone-and-Timber Benches along paved promenade curbs ONLY (never inside lawn beds!)
+    # 4 Sleek Modern Stone-and-Timber Benches along 学海 terrace & 银杏路 outer curb (至善广场 kept clean & uncluttered per real photos!)
     bench_coords = []
-    # East/West 至善广场 promenades: seated at lx=±22.85, flush against inner lawn-bed curb (±23.40),
-    # centered beside each bed & north landing (4m–8m clear of culture pillars at lx=±21.2, ly=29/50/71/92)
-    for lx, b_ang in ((-22.85, _PLAZA_ROT + math.pi * 0.5), (22.85, _PLAZA_ROT - math.pi * 0.5)):
-        for ly in (34.5, 57.5, 80.5, 96.0):
-            bench_coords.append((_PLAZA_CX + lx * cos_p - ly * sin_p, _PLAZA_CY + lx * sin_p + ly * cos_p, b_ang, True))
     # South lakeside terrace of 学海 (already on elevated z=0.42 granite terrace, facing North across water)
     bench_coords.extend([(18.0, 50.0, 0.14 + math.pi, False), (27.0, 51.0, 0.14 + math.pi, False)])
     # 银杏路 north sidewalk curb edges (snapped cleanly outside road curb, parallel to road, with paved pad)
@@ -1621,8 +1855,12 @@ def _build_roads_and_props(osm_data, mats, col):
         # Brushed steel bin neatly beside bench end
         _add_cyl(bm_props, (bx + ux * 1.28, by + uy * 1.28, 0.0), (bx + ux * 1.28, by + uy * 1.28, 0.80), 0.17, segs=10, mat_idx=1)
 
-    # 3 Covered Bicycle Parking Sheds with 3D multi-tube bicycles
-    for cx, cy, ang in [(-66.0, 128.0, 0.15), (122.0, 152.0, -0.15), (-130.0, 22.0, 1.45)]:
+    # 3 Covered Bicycle Parking Sheds with 3D multi-tube bicycles + flush granite pads & walkway tie-ins!
+    for cx, cy, ang in [(-55.5, 129.5, 0.15), (120.5, 159.5, 0.145), (-130.0, 22.0, 1.45)]:
+        add_box(bm_props, cx, cy, 0.042, 8.8, 3.3, 0.084, mat_idx=7, rot_z=ang)
+        if cx > 100.0:
+            # Tie girls' dorm bicycle shed cleanly north into the adjacent girls' dorm perimeter apron!
+            add_box(bm_props, cx - 0.5, cy + 4.8, 0.040, 3.2, 7.2, 0.080, mat_idx=7, rot_z=ang)
         ux, uy = math.cos(ang), math.sin(ang)
         for sx in (-3.6, 0.0, 3.6):
             _add_cyl(bm_props, (cx + ux * sx + uy * 1.1, cy + uy * sx - ux * 1.1, 0.0), (cx + ux * sx + uy * 1.1, cy + uy * sx - ux * 1.1, 2.25), 0.065, segs=8, mat_idx=0)

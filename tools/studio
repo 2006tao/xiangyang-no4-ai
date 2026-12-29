@@ -19,10 +19,12 @@ case "${1:-audit}" in
     elif [[ $2 != default ]]; then exit 2; fi
     exec node tools/viewer-bench.cjs "renders/perf/browser-${2:-rtx}" ;;
   sample|audit) exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/studio.py -- "${1:-audit}" "${@:2}" ;;
+  evening)
+    exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/photo_evening.py -- "${@:2}" ;;
   photo)
     exec "$blender" --background --factory-startup --disable-autoexec -t 6 --python-exit-code 1 -P src/photo_study.py -- "${@:2}" ;;
   proof|frames)
     if [[ $1 == proof ]]; then script=src/render_stills.py; args=(--mode proof --only "${2:-02}"); else script=src/render_film.py; args=(); fi
     exec "$blender" --background --factory-startup --disable-autoexec -t 6 xiangyang_no4_shuiyunshu.blend --python-exit-code 1 -P "$script" -- "${args[@]}" ;;
-  *) echo 'Usage: tools/studio [check|bench [default|rtx]|sample|audit [file.blend]|proof [02]|photo [baseline|preview|save|verify|motion] [views...]|frames]' >&2; exit 2 ;;
+  *) echo 'Usage: tools/studio [check|bench [default|rtx]|sample|audit [file.blend]|evening [preview|save|verify|motion] [views...]|proof [02]|photo [baseline|preview|save|verify|motion] [views...]|frames]' >&2; exit 2 ;;
 esac

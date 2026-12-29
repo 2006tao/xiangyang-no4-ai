@@ -109,13 +109,13 @@ def _add_cyl(bm, p1, p2, r, mat_idx=0, segs=10, r2=None, smooth=False):
 
 
 def _bridge_deck_top(y):
-    """Smooth continuous deck surface Z for Dongjin Bridge across river and both approaches."""
-    if 720.0 <= y <= 1580.0:
+    """Smooth continuous deck surface Z for far-west Han River bridge across river and both approaches."""
+    if 1180.0 <= y <= 1860.0:
         return 12.0
-    if y < 720.0:
-        t = max(0.0, min(1.0, (y - 520.0) / 200.0))
+    if y < 1180.0:
+        t = max(0.0, min(1.0, (y - 980.0) / 200.0))
         return 0.1 + 11.9 * (0.5 - 0.5 * math.cos(math.pi * t))
-    t = max(0.0, min(1.0, (1820.0 - y) / 240.0))
+    t = max(0.0, min(1.0, (2100.0 - y) / 240.0))
     return 0.1 + 11.9 * (0.5 - 0.5 * math.cos(math.pi * t))
 
 
@@ -215,27 +215,26 @@ def _build_terrain_river_horizon(mats, col):
         [(-2400.0, -1600.0), (2400.0, -1600.0), (2400.0, 2600.0), (-2400.0, 2600.0)],
         -0.08, mats["lawn_grass"], col,
     )
-    # Continuous Han River water plane extending across full horizon width (-4800..4800)
+    # Continuous Han River water plane pushed north to realistic horizon distance (y=1180..1860m) with dedicated hazy river shader
+    mat_han_river = _flat_mat("han_river_water", (0.14, 0.19, 0.22), rough=0.28, metal=0.05)
     geom.create_ground_polygon(
         "Han_River_Water",
-        [(-4800.0, 720.0), (4800.0, 720.0), (4800.0, 1580.0), (-4800.0, 1580.0)],
-        0.02, mats["water_lake"], col,
+        [(-4800.0, 1180.0), (4800.0, 1180.0), (4800.0, 1860.0), (-4800.0, 1860.0)],
+        0.02, mat_han_river, col,
     )
     # Continuous granite seawalls, sloped concrete/riprap revetments, coping parapets & riverside promenades
     mat_riprap = _flat_mat("han_riprap_stone", (0.30, 0.31, 0.30), rough=0.90, metal=0.0)
-    for yb, river_dir in ((718.0, 1.0), (1582.0, -1.0)):
+    for yb, river_dir in ((1178.0, 1.0), (1862.0, -1.0)):
         bm_bk = bmesh.new()
         # Stepped granite floodwall & seawall core (x in [-4800..4800])
-        geom.add_box(bm_bk, 0.0, yb - river_dir * 0.5, 0.34, 9600.0, 7.6, 0.96, mat_idx=0)          # main wall -0.14..0.82
-        geom.add_box(bm_bk, 0.0, yb + river_dir * 2.95, 1.02, 9600.0, 0.85, 0.44, mat_idx=0)        # river coping parapet
-        geom.add_box(bm_bk, 0.0, yb - river_dir * 6.8, 0.22, 9600.0, 6.4, 0.64, mat_idx=1)          # riverside promenade
-        # Continuous sloped riprap/concrete embankment descending into the Han River water
+        geom.add_box(bm_bk, 0.0, yb - river_dir * 0.5, 0.34, 9600.0, 7.6, 0.96, mat_idx=0)
+        geom.add_box(bm_bk, 0.0, yb + river_dir * 2.95, 1.02, 9600.0, 0.85, 0.44, mat_idx=0)
+        geom.add_box(bm_bk, 0.0, yb - river_dir * 6.8, 0.22, 9600.0, 6.4, 0.64, mat_idx=1)
         _add_swept_x_quad(
             bm_bk, -4800.0, 4800.0,
             yb + river_dir * 3.10, yb + river_dir * 10.60,
             0.72, -0.55, -0.85, mat_idx=2,
         )
-        # Subtle mid-slope concrete berm shelf + coarse stone riprap toe blocks along visible reach
         geom.add_box(bm_bk, 0.0, yb + river_dir * 5.2, 0.40, 9600.0, 1.35, 0.28, mat_idx=0)
         rng_r = random.Random(int(yb))
         for rx in range(-1600, 1801, 22):
@@ -248,36 +247,24 @@ def _build_terrain_river_horizon(mats, col):
             [mats["granite_grey"], mats["concrete_sidewalk"], mat_riprap], col, recalc_normals=False,
         )
 
-    # 东津大桥 cable-stayed twin A-frame towers, river piers & smoothly sloped approaches at x=-220
-    bx = -220.0
+    # Far-west Han River cable-stayed bridge shifted to x=-1180 so it never photobombs directly behind 至美楼's flagpole!
+    bx = -1180.0
     bm_br = bmesh.new()
-    ys_br = list(range(520, 720, 10)) + list(range(720, 1580, 20)) + list(range(1580, 1821, 10))
+    ys_br = list(range(980, 1180, 10)) + list(range(1180, 1860, 20)) + list(range(1860, 2101, 10))
 
-    # Continuous box girder (mat 0), asphalt deck (mat 1), parapets & median barrier (mat 2)
     _add_swept_quad(bm_br, ys_br, 13.0, _bridge_deck_top, _bridge_girder_bot, bx, 0)
     _add_swept_quad(bm_br, ys_br, 11.2, lambda y: _bridge_deck_top(y) + 0.10, lambda y: _bridge_deck_top(y) - 0.02, bx, 1)
     for sx in (-12.55, 12.55):
         _add_swept_quad(bm_br, ys_br, 0.45, lambda y: _bridge_deck_top(y) + 0.92, lambda y: _bridge_deck_top(y) - 0.05, bx + sx, 2)
     _add_swept_quad(bm_br, ys_br, 0.35, lambda y: _bridge_deck_top(y) + 0.62, lambda y: _bridge_deck_top(y) + 0.05, bx, 0)
 
-    # Solid concrete approach abutments grounding both ramp ends onto the embankments
-    for y0, y1 in ((520.0, 570.0), (1765.0, 1820.0)):
+    for y0, y1 in ((980.0, 1030.0), (2045.0, 2100.0)):
         ys_ab = [float(y) for y in range(int(y0), int(y1) + 1, 10)]
         _add_swept_quad(bm_br, ys_ab, 12.6, lambda y: max(0.05, _bridge_girder_bot(y) + 0.25), lambda y: -0.15, bx, 0)
 
-    # Continuous approach arterial roads tying south ramp directly into 横一路 (y=228) and north ramp into north avenues (y=2380)
-    # South approach: y=228..520 (len=292, cy=374)
-    geom.add_box(bm_br, bx, 374.0, 0.01, 26.0, 292.0, 0.18, mat_idx=0)
-    geom.add_box(bm_br, bx, 374.0, 0.135, 22.4, 292.0, 0.11, mat_idx=1)
-    geom.add_box(bm_br, bx, 374.0, 0.20, 0.70, 292.0, 0.14, mat_idx=0)
-    # North approach: y=1820..2380 (len=560, cy=2100)
-    geom.add_box(bm_br, bx, 2100.0, 0.01, 26.0, 560.0, 0.18, mat_idx=0)
-    geom.add_box(bm_br, bx, 2100.0, 0.135, 22.4, 560.0, 0.11, mat_idx=1)
-    geom.add_box(bm_br, bx, 2100.0, 0.20, 0.70, 560.0, 0.14, mat_idx=0)
-
-    # Concrete piers every 65m descending deep into the river/banks (skip tower stations)
-    tower_ys = (980.0, 1280.0)
-    for yp in range(585, 1756, 65):
+    # Concrete piers every 65m
+    tower_ys = (1380.0, 1660.0)
+    for yp in range(1045, 2036, 65):
         if any(abs(yp - yt) < 28.0 for yt in tower_ys):
             continue
         bot = _bridge_girder_bot(float(yp))
@@ -285,22 +272,21 @@ def _build_terrain_river_horizon(mats, col):
             geom.add_box(bm_br, bx, float(yp), bot - 0.55, 22.0, 2.8, 1.5, mat_idx=0)
         for sx in (-8.2, 8.2):
             _add_cyl(bm_br, (bx + sx, float(yp), -2.0), (bx + sx, float(yp), bot + 0.35), 1.35, mat_idx=0, segs=12, smooth=True)
-        if 710.0 <= yp <= 1590.0:
-            geom.add_box(bm_br, bx, float(yp), -0.58, 22.8, 5.2, 2.84, mat_idx=0)  # waterline pile cap -2.0..0.84
+        if 1170.0 <= yp <= 1870.0:
+            geom.add_box(bm_br, bx, float(yp), -0.58, 22.8, 5.2, 2.84, mat_idx=0)
 
-    # Twin A-frame cable-stayed towers standing deep in the Han River (z=-2..84m at y=980, 1280)
     def _leg_x_off(z):
         return 14.2 + (2.8 - 14.2) * ((z + 2.0) / 86.0)
 
     for yt in tower_ys:
-        geom.add_box(bm_br, bx, yt, 0.40, 34.0, 11.0, 4.80, mat_idx=0)   # submerged pile cap -2.0..2.8
+        geom.add_box(bm_br, bx, yt, 0.40, 34.0, 11.0, 4.80, mat_idx=0)
         for side in (-1.0, 1.0):
             _add_cyl(bm_br, (bx + side * 14.2, yt, -2.0), (bx + side * 2.8, yt, 84.0),
                      2.15, mat_idx=0, segs=12, r2=1.40, smooth=True)
-        geom.add_box(bm_br, bx, yt, 10.1, 27.6, 3.6, 2.4, mat_idx=0)     # lower deck crossbeam
+        geom.add_box(bm_br, bx, yt, 10.1, 27.6, 3.6, 2.4, mat_idx=0)
         geom.add_box(bm_br, bx, yt, 46.0, _leg_x_off(46.0) * 2.0 + 1.2, 3.4, 2.8, mat_idx=0)
         geom.add_box(bm_br, bx, yt, 72.0, _leg_x_off(72.0) * 2.0 + 1.0, 3.2, 3.0, mat_idx=0)
-        geom.add_box(bm_br, bx, yt, 83.2, 8.2, 4.2, 2.8, mat_idx=2)      # apex crown tie
+        geom.add_box(bm_br, bx, yt, 83.2, 8.2, 4.2, 2.8, mat_idx=2)
         for k in range(1, 11):
             za = 49.0 + k * 3.1
             lx = _leg_x_off(za)
@@ -504,18 +490,14 @@ def _build_urban_horizon(mats, col):
             d = 9.0 + di * 18.0
             geom.add_box(bm_sr, x0 + ux * d, y0 + uy * d, 0.115, 5.5, 0.22, 0.014, mat_idx=2, rot_z=ang)
 
-    # South & North Han River riverside boulevards + North inner arterial (meeting bridge stub at y=1895)
-    _add_road_strip(-1650.0, 696.0, 1850.0, 696.0, 14.0)
-    _add_road_strip(-1650.0, 1606.0, 1850.0, 1606.0, 16.0)
-    _add_road_strip(-1650.0, 1895.0, 1850.0, 1895.0, 20.0)
-    # North-bank feeder avenues slicing cleanly between skyline clusters
-    for ax in (-1220.0, -720.0, 320.0, 880.0, 1420.0):
-        _add_road_strip(ax, 1606.0, ax, 2320.0, 14.0)
-    # West / Northwest residential compound secondary streets (start north of Jingzhou Primary & OSM 横一路)
-    _add_road_strip(-1120.0, 388.0, -354.0, 388.0, 11.0)
-    _add_road_strip(-1120.0, 545.0, -380.0, 545.0, 11.0)
-    for ax in (-960.0, -760.0, -560.0):
-        _add_road_strip(ax, 200.0, ax, 696.0, 10.5)
+    # South & North Han River riverside boulevards (aligned to realistic distant riverbanks y=1155 & y=1885)
+    _add_road_strip(-1650.0, 1155.0, 1850.0, 1155.0, 14.0)
+    _add_road_strip(-1650.0, 1885.0, 1850.0, 1885.0, 16.0)
+    # West / Northwest suburban arterial roads (start well west of campus)
+    _add_road_strip(-1120.0, 480.0, -450.0, 480.0, 11.0)
+    _add_road_strip(-1120.0, 740.0, -450.0, 740.0, 11.0)
+    for ax in (-960.0, -760.0):
+        _add_road_strip(ax, 200.0, ax, 1155.0, 10.5)
 
     geom.finish_bmesh_object(
         bm_sr, "Xiangyang_Secondary_Roads",
@@ -528,7 +510,7 @@ def _build_urban_horizon(mats, col):
     city_bluegrey = _get_city_mat(mats, "city_facade_bluegrey", "granite_grey", (0.34, 0.39, 0.44), rough=0.82)
     city_win_dark = _flat_mat("city_win_ribbon_dark", (0.06, 0.08, 0.11), rough=0.14, metal=0.30)
     city_podium = _flat_mat("city_podium_slate", (0.26, 0.27, 0.29), rough=0.80)
-    city_terracotta = _flat_mat("city_roof_terracotta", (0.38, 0.19, 0.14), rough=0.86)
+    city_terracotta = _flat_mat("city_roof_terracotta", (0.26, 0.19, 0.16), rough=0.88)
     city_roof_dark = mats.get("dark_roof", _flat_mat("city_roof_dark", (0.19, 0.21, 0.23), rough=0.88))
 
     bm_u = bmesh.new()
@@ -571,135 +553,125 @@ def _build_urban_horizon(mats, col):
     def _try_place(cx, cy, w, d, floors, floor_h, facade_mi, rot_z=0.0, zone="north", pitched=False, crown=False):
         r_pad = 0.5 * math.hypot(w, d)
         if zone == "north":
-            if cy - r_pad < 1620.0 or cy + r_pad > 2310.0:
-                return False
-            if not _clear_north_arterials(cx, cy, r_pad):
+            if cy - r_pad < 1900.0 or cy + r_pad > 2560.0:
                 return False
         elif zone == "west":
-            if cy - r_pad < 60.0 or cy + r_pad > 684.0 or cx - r_pad < -1115.0 or cx + r_pad > -235.0:
+            if cy - r_pad < 120.0 or cy + r_pad > 1080.0 or cx - r_pad < -1180.0 or cx + r_pad > -560.0:
                 return False
             if not _clear_west_roads(cx, cy, r_pad):
                 return False
-        else:  # south/pangong north of campus
-            if abs(cx - (-220.0)) < r_pad + 26.0:
+        else:  # sparse low rural/suburban village houses across open north valley (step_57_shot_5 & step_57_shot_3!)
+            if abs(cx - _ylp_cx(cy)) < r_pad + 34.0:
                 return False
-            if abs(cx - _ylp_cx(cy)) < r_pad + 30.0:
-                return False
-            if cy - r_pad < 414.0 or cy + r_pad > 684.0:
+            if cy - r_pad < 380.0 or cy + r_pad > 1100.0:
                 return False
         for px, py, pr in placed:
-            if math.hypot(cx - px, cy - py) < r_pad + pr + 3.2:
+            if math.hypot(cx - px, cy - py) < r_pad + pr + 4.5:
                 return False
         _add_urban_block(bm_u, cx, cy, w, d, floors, floor_h, facade_mi, rot_z=rot_z, pitched_roof=pitched, crown=crown)
         placed.append((cx, cy, r_pad))
         return True
 
-    # === 1. Dense Multi-Tier Far North Bank Xiangyang Skyline (y in [1620..2300], x in [-1600..1800]) ===
-    cluster_hubs = (-1380.0, -960.0, -480.0, 40.0, 560.0, 1080.0, 1580.0)
+    # === 1. Authentic Distant Xiangyang Horizon Skyline Clusters (y in [1920..2520], matching step_57_shot_5 & step_65_shot_1!) ===
+    # Real aerials show 3 distinct distant high-rise clusters separated by open green/river horizon gaps (NOT an unbroken solid wall!).
+    cluster_hubs = (-1080.0, -160.0, 1060.0)
     def _hub_factor(x):
-        return max(math.exp(-((x - h) / 170.0) ** 2) for h in cluster_hubs)
+        return max(math.exp(-((x - h) / 210.0) ** 2) for h in cluster_hubs)
 
     n_count = 0
-    # Tier 1: Waterfront front row (4F-8F mid-rise commercial/residential blocks)
-    for base_y in (1652.0, 1704.0):
-        for bx in range(-1580, 1781, 68):
-            cx = bx + rng.uniform(-12.0, 12.0)
-            cy = base_y + rng.uniform(-8.0, 8.0)
-            floors = rng.randint(4, 8)
-            w = rng.uniform(30.0, 50.0)
-            d = rng.uniform(14.0, 20.0)
-            rot = rng.uniform(-0.07, 0.07)
-            f_mi = rng.choices((0, 1, 2), weights=(0.38, 0.36, 0.26))[0]
-            if _try_place(cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, zone="north", pitched=(floors <= 6 and rng.random() < 0.35)):
-                n_count += 1
-
-    # Tier 2: Mid-depth dense urban fabric (6F-12F slabs + emerging 16F-24F cluster towers)
-    for base_y in (1764.0, 1824.0, 1864.0):
-        for bx in range(-1580, 1781, 66):
-            cx = bx + rng.uniform(-14.0, 14.0)
-            cy = base_y + rng.uniform(-10.0, 10.0)
-            hf = _hub_factor(cx)
-            if hf > 0.52 and rng.random() < 0.58:
-                floors = rng.randint(16, 25)
-                w, d = rng.uniform(22.0, 36.0), rng.uniform(17.0, 24.0)
-                crown = rng.random() < 0.45
-                pitched = False
-            else:
-                floors = rng.randint(6, 12)
-                w, d = rng.uniform(28.0, 48.0), rng.uniform(14.0, 19.5)
-                crown = False
-                pitched = (floors <= 7 and rng.random() < 0.25)
+    for base_y in (1960.0, 2050.0, 2150.0, 2260.0, 2380.0):
+        for bx in range(-1520, 1681, 68):
+            hf = _hub_factor(float(bx))
+            if hf < 0.24:
+                continue  # preserve genuine open horizon breathing gaps between distant city clusters!
+            if rng.random() > (0.28 + 0.62 * hf):
+                continue
+            cx = bx + rng.uniform(-16.0, 16.0)
+            cy = base_y + rng.uniform(-16.0, 16.0)
+            floors = rng.randint(14, 28) if hf > 0.55 else rng.randint(6, 14)
+            w, d = rng.uniform(22.0, 38.0), rng.uniform(16.0, 24.0)
             rot = rng.uniform(-0.08, 0.08)
-            f_mi = rng.choices((0, 1, 2), weights=(0.34, 0.34, 0.32))[0]
-            if _try_place(cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, zone="north", pitched=pitched, crown=crown):
-                n_count += 1
-
-    # Tier 3: Inner skyline backdrop (16F-32F clustered high-rise towers above 5F-10F infill podium blocks)
-    for base_y in (1944.0, 2012.0, 2088.0, 2168.0, 2248.0):
-        for bx in range(-1580, 1781, 64):
-            cx = bx + rng.uniform(-15.0, 15.0)
-            cy = base_y + rng.uniform(-13.0, 13.0)
-            hf = _hub_factor(cx)
-            if hf > 0.36 and rng.random() < (0.48 + 0.38 * hf):
-                floors = rng.randint(18, 32)
-                w, d = rng.uniform(22.0, 38.0), rng.uniform(17.0, 26.0)
-                crown = rng.random() < 0.55
-            else:
-                floors = rng.randint(5, 11)
-                w, d = rng.uniform(28.0, 48.0), rng.uniform(14.0, 20.0)
-                crown = False
-            rot = rng.uniform(-0.09, 0.09)
-            f_mi = rng.choices((0, 1, 2), weights=(0.30, 0.34, 0.36))[0]
+            f_mi = rng.choices((0, 1, 2), weights=(0.30, 0.36, 0.34))[0]
+            crown = (floors >= 18 and rng.random() < 0.45)
             if _try_place(cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, zone="north", pitched=False, crown=crown):
                 n_count += 1
 
-    # === 2. West & Northwest Urban Fabric (x in [-1100..-230], y in [60..710], 5F-11F compounds) ===
+    # === 2. Far-West Suburban Compounds (pushed strictly west of x=-580, clear of immediate campus sightlines!) ===
     w_count = 0
-    for gy_i, base_y in enumerate(range(92, 672, 46)):
-        # Alternate compound orientation slightly for realistic Chinese xiaoqu courtyards
-        base_rot = 0.08 if (gy_i % 3 == 0) else (-0.06 if (gy_i % 3 == 1) else 0.0)
-        for bx in range(-1080, -248, 52):
-            cx = bx + rng.uniform(-8.0, 8.0)
-            cy = base_y + rng.uniform(-7.0, 7.0)
-            # Small courtyard breathing pockets
-            if rng.random() < 0.14:
+    for gy_i, base_y in enumerate(range(220, 980, 74)):
+        for bx in range(-1140, -590, 78):
+            if rng.random() < 0.38:
                 continue
-            floors = rng.randint(5, 11)
-            w = rng.uniform(24.0, 40.0)
-            d = rng.uniform(12.5, 17.0)
-            if rng.random() < 0.22:
-                w, d = d, w  # perpendicular flanking wing block
-            rot = base_rot + rng.uniform(-0.06, 0.06)
-            f_mi = rng.choices((0, 1, 2), weights=(0.44, 0.34, 0.22))[0]
-            pitched = (floors <= 7 and rng.random() < 0.48)
-            if _try_place(cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, zone="west", pitched=pitched):
+            cx = bx + rng.uniform(-10.0, 10.0)
+            cy = base_y + rng.uniform(-10.0, 10.0)
+            floors = rng.randint(3, 8)
+            w, d = rng.uniform(22.0, 34.0), rng.uniform(12.0, 16.0)
+            f_mi = rng.choices((0, 1, 2), weights=(0.48, 0.32, 0.20))[0]
+            if _try_place(cx, cy, w, d, floors, 3.10, f_mi, rot_z=rng.uniform(-0.06, 0.06), zone="west", pitched=(floors <= 5)):
                 w_count += 1
 
-    # === 3. Pangong suburban low/mid-rise blocks north/east of campus (4F-9F, y in [420..680]) ===
+    # === 3. Authentic Tightly Clustered Hubei Village Hamlets across Immediate North Plain (y in [420..1080], per step_57_shot_5!) ===
     s_count = 0
-    xs_east = (-142.0, -76.0, -10.0, 56.0, 122.0, 188.0, 254.0, 320.0, 386.0, 452.0, 514.0, 580.0, 648.0)
-    ys_south = (452.0, 518.0, 584.0, 650.0)
-    for row_idx, base_y in enumerate(ys_south):
-        for bx in xs_east:
-            cx = bx + rng.uniform(-7.0, 7.0)
-            cy = base_y + rng.uniform(-8.0, 8.0)
-            if rng.random() < 0.10 and s_count > 10:
-                continue
-            w = rng.uniform(26.0, 42.0)
-            d = rng.uniform(13.0, 17.5)
-            floors = rng.randint(4, 7) if row_idx == 0 else rng.randint(5, 10)
-            rot = rng.uniform(-0.05, 0.05)
-            f_mi = rng.choices((0, 1, 2), weights=(0.38, 0.38, 0.24))[0]
-            pitched = (floors <= 6 and rng.random() < 0.42)
-            if _try_place(cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, zone="south", pitched=pitched):
+    village_clusters = ((-210.0, 580.0), (150.0, 500.0), (390.0, 560.0), (-50.0, 820.0), (310.0, 860.0), (610.0, 640.0))
+    for vcx, vcy in village_clusters:
+        for _ in range(14):
+            cx = vcx + rng.gauss(0.0, 38.0)
+            cy = vcy + rng.gauss(0.0, 28.0)
+            floors = rng.choices((2, 3), weights=(0.68, 0.32))[0]
+            w = rng.uniform(10.0, 17.5)
+            d = rng.uniform(7.5, 11.5)
+            f_mi = rng.choices((0, 1, 2), weights=(0.55, 0.35, 0.10))[0]
+            if _try_place(cx, cy, w, d, floors, 2.95, f_mi, rot_z=rng.uniform(-0.24, 0.24), zone="south", pitched=(rng.random() < 0.72)):
                 s_count += 1
+
+    # === 4. Far-East Suburban Compounds (pushed strictly east of x=520, keeping immediate eastern campus perimeter open!) ===
+    e_count = 0
+    for base_y in range(-260, 860, 86):
+        for bx in range(540, 1260, 88):
+            if rng.random() < 0.42:
+                continue
+            cx = bx + rng.uniform(-12.0, 12.0)
+            cy = base_y + rng.uniform(-12.0, 12.0)
+            w, d = rng.uniform(22.0, 38.0), rng.uniform(13.0, 18.0)
+            floors = rng.randint(4, 10) if cx < 820.0 else rng.randint(8, 18)
+            rot = 0.14 + rng.uniform(-0.07, 0.07)
+            f_mi = rng.choices((0, 1, 2), weights=(0.40, 0.36, 0.24))[0]
+            r_pad = 0.5 * math.hypot(w, d)
+            if any(math.hypot(cx - px, cy - py) < r_pad + pr + 5.0 for px, py, pr in placed):
+                continue
+            _add_urban_block(bm_u, cx, cy, w, d, floors, 3.15, f_mi, rot_z=rot, pitched_roof=(floors <= 6), crown=(floors >= 15))
+            placed.append((cx, cy, r_pad))
+            e_count += 1
+
+    # Authentic Hubei peri-urban farmland patchwork, rural lanes & white polytunnel strips north of campus (`step_57_shot_5.png`!)
+    mat_field_a = _flat_mat("suburban_field_olive", (0.115, 0.142, 0.078), rough=0.96)
+    mat_field_b = _flat_mat("suburban_field_earth", (0.165, 0.145, 0.102), rough=0.96)
+    mat_field_c = _flat_mat("suburban_field_tilled", (0.135, 0.125, 0.095), rough=0.97)
+    mat_poly = _flat_mat("suburban_polytunnel", (0.58, 0.60, 0.62), rough=0.68)
+    bm_fd = bmesh.new()
+    for fx, fy, fw, fd, fang, fmi in (
+        (-130.0, 540.0, 290.0, 130.0, 0.14, 0),
+        ( 190.0, 610.0, 310.0, 150.0, 0.15, 1),
+        (-280.0, 790.0, 340.0, 180.0, 0.13, 2),
+        (  80.0, 900.0, 380.0, 190.0, 0.14, 0),
+        ( 460.0, 790.0, 290.0, 200.0, 0.15, 1),
+        (-490.0, 600.0, 240.0, 180.0, 0.12, 2),
+        ( -40.0, 690.0, 260.0, 120.0, 0.14, 1),
+        ( 350.0, 990.0, 320.0, 150.0, 0.13, 2),
+    ):
+        geom.add_box(bm_fd, fx, fy, -0.04, fw, fd, 0.04, mat_idx=fmi, rot_z=fang)
+    # Narrow agricultural polytunnel greenhouse strips (signature Xiangyang peri-urban detail in step_57_shot_5!)
+    for gx_p, gy_p, gn in ((-110.0, 660.0, 5), (220.0, 740.0, 6), (480.0, 510.0, 4)):
+        for k_g in range(gn):
+            geom.add_box(bm_fd, gx_p + k_g * 9.5, gy_p + k_g * 1.4, 1.05, 6.2, 42.0, 2.1, mat_idx=3, rot_z=0.14)
+    geom.finish_bmesh_object(bm_fd, "Xiangyang_Suburban_Fields", [mat_field_a, mat_field_b, mat_field_c, mat_poly], col, recalc_normals=False)
 
     geom.finish_bmesh_object(
         bm_u, "Xiangyang_Urban_Horizon",
         [city_beige, city_grey, city_bluegrey, city_win_dark, city_roof_dark, city_podium, city_terracotta],
         col, recalc_normals=False,
     )
-    print(f"[CityRoads] Urban skyline placed: north={n_count}, west={w_count}, south={s_count}", flush=True)
+    print(f"[CityRoads] Urban skyline placed: north={n_count}, west={w_count}, south={s_count}, east={e_count}", flush=True)
 
     # Continuous perimeter treeline, lush BOTH-bank Han River tree belts & West/NW compound canopies
     bm_tr = bmesh.new()
@@ -728,41 +700,43 @@ def _build_urban_horizon(mats, col):
     for xi in range(-635, 560, 17):
         xf = float(xi) + rng.uniform(-3.0, 3.0)
         yt = 398.0 + 0.015 * (xf + 200.0) + rng.uniform(-7.0, 9.0)
+        # Skip campus-facing north canteen horizon (-260..320) -> real instanced multi-leaf trees placed in build_foliage.py (zero sphere blobs!)
+        if -260.0 <= xf <= 320.0:
+            continue
         if not _clear_north_road(xf, yt):
             continue
         th = rng.uniform(8.2, 13.0)
         _add_organic_tree(bm_tr, xf, yt, th, t_seed, bark_mi=0, leaf_mi=1 if rng.random() < 0.72 else 2, detail="med")
         t_seed += 1
 
-    # Continuous lush SOUTH bank riverside tree belt (y ~ 704..710, x in [-1600..1800])
-    for xi in range(-1580, 1781, 20):
+    # Continuous lush SOUTH & NORTH bank riverside tree belts + suburban field hedgerows (aligned to y=1168 / y=1875!)
+    for xi in range(-1580, 1781, 24):
         xf = float(xi) + rng.uniform(-4.5, 4.5)
-        yt = 706.5 + rng.uniform(-2.6, 2.6)
-        if abs(xf - _ylp_cx(yt)) < 22.0 or abs(xf - (-220.0)) < 24.0:
+        yt = 1168.0 + rng.uniform(-3.0, 3.0)
+        if abs(xf - (-1180.0)) < 24.0:
             continue
         det = "med" if -900.0 <= xf <= 600.0 else "low"
         _add_organic_tree(bm_tr, xf, yt, rng.uniform(8.8, 13.2), t_seed, bark_mi=0, leaf_mi=1 if (t_seed % 5) else 2, detail=det)
         t_seed += 1
 
-    # Continuous lush NORTH bank riverside tree belt (y ~ 1590..1599, x in [-1600..1800])
-    for xi in range(-1580, 1781, 22):
+    for xi in range(-1580, 1781, 26):
         xf = float(xi) + rng.uniform(-5.0, 5.0)
-        yt = 1594.0 + rng.uniform(-3.5, 3.5)
-        if abs(xf - (-220.0)) < 24.0:
+        yt = 1874.0 + rng.uniform(-3.5, 3.5)
+        if abs(xf - (-1180.0)) < 24.0:
             continue
         _add_organic_tree(bm_tr, xf, yt, rng.uniform(9.5, 14.5), t_seed, bark_mi=0, leaf_mi=1 if (t_seed % 6) else 2, detail="low")
         t_seed += 1
 
-    # Dense interspersed dark-green canopy clumps throughout West/NW residential compounds (matching step_12.png!)
-    for _ in range(210):
-        tx = rng.uniform(-1090.0, -250.0)
-        ty = rng.uniform(68.0, 682.0)
-        if not _clear_west_roads(tx, ty, 5.5):
+    # Natural field-boundary tree clumps scattered across open northern suburban valley (matching step_57_shot_5.png!)
+    for _ in range(180):
+        tx = rng.uniform(-850.0, 720.0)
+        ty = rng.uniform(415.0, 1135.0)
+        if abs(tx - _ylp_cx(ty)) < 26.0:
             continue
-        if any(math.hypot(tx - px, ty - py) < pr + 3.5 for px, py, pr in placed):
+        if any(math.hypot(tx - px, ty - py) < pr + 4.5 for px, py, pr in placed):
             continue
-        th = rng.uniform(8.0, 13.8)
-        _add_organic_tree(bm_tr, tx, ty, th, t_seed, bark_mi=0, leaf_mi=1 if rng.random() < 0.85 else 2, detail="low")
+        th = rng.uniform(7.5, 12.8)
+        _add_organic_tree(bm_tr, tx, ty, th, t_seed, bark_mi=0, leaf_mi=1 if rng.random() < 0.82 else 2, detail="low")
         t_seed += 1
 
     geom.finish_bmesh_object(
@@ -771,9 +745,79 @@ def _build_urban_horizon(mats, col):
         col, recalc_normals=False,
     )
 
+    # Subtle distant Xiangyang Xian Mountain (`岘山 / 远山`) horizon ridges placed strictly BEHIND all city towers & Han River bridge!
+    # r = 2420..2980m (well outside North skyline y<=2310m and bridge y<=1895m; camera clip_end raised to 3600m!)
+    bm_mt = bmesh.new()
+    mt_mat = _flat_mat("xiangyang_distant_hills", (0.24, 0.29, 0.34), rough=0.98)
+    mt_mat2 = _flat_mat("xiangyang_far_ridge", (0.28, 0.33, 0.39), rough=0.98)
+    for ring_i, (r_in, r_pk, r_out, h_base, h_amp, phase, mi_m) in enumerate((
+        (2380.0, 2580.0, 2790.0, 14.0, 34.0, 0.4, 0),
+        (2640.0, 2860.0, 3100.0, 22.0, 48.0, 2.1, 1),
+    )):
+        segs = 144
+        v_in, v_pk, v_out = [], [], []
+        for s in range(segs):
+            a = math.tau * s / segs
+            # Multi-octave organic irregular mountain ridgeline (never smooth geometric domes!)
+            ridge = (
+                0.48
+                + 0.24 * math.sin(a * 3.0 + phase)
+                + 0.18 * math.cos(a * 7.0 - phase * 1.4)
+                + 0.14 * math.sin(a * 17.0 + phase * 0.7)
+                + 0.09 * math.cos(a * 31.0 - phase * 2.3)
+                + 0.05 * math.sin(a * 53.0 + phase * 1.1)
+            )
+            dir_w = 0.72 + 0.36 * max(0.0, -math.cos(a - 0.55))
+            hz = max(6.0, (h_base + h_amp * max(0.0, ridge)) * dir_w)
+            ca, sa = math.cos(a), math.sin(a)
+            v_in.append(bm_mt.verts.new((ca * r_in, sa * r_in, -8.0)))
+            v_pk.append(bm_mt.verts.new((ca * r_pk, sa * r_pk, hz)))
+            v_out.append(bm_mt.verts.new((ca * r_out, sa * r_out, -8.0)))
+        for s in range(segs):
+            sn = (s + 1) % segs
+            for quad in ((v_in[s], v_in[sn], v_pk[sn], v_pk[s]), (v_pk[s], v_pk[sn], v_out[sn], v_out[s])):
+                f = bm_mt.faces.new(quad)
+                f.material_index = mi_m
+                f.smooth = True
+    geom.finish_bmesh_object(bm_mt, "Xiangyang_Distant_Hills", [mt_mat, mt_mat2], col, recalc_normals=True)
+
+
+def _add_ribbon_to_bm(bm, pts_xy, width, z, thickness=0.0):
+    if len(pts_xy) < 2:
+        return
+    hw = width * 0.5
+    prev_l = prev_r = None
+    faces = []
+    for i, (x, y) in enumerate(pts_xy):
+        if i == 0:
+            dx, dy = pts_xy[1][0] - x, pts_xy[1][1] - y
+        elif i == len(pts_xy) - 1:
+            dx, dy = x - pts_xy[-2][0], y - pts_xy[-2][1]
+        else:
+            d1x, d1y = x - pts_xy[i - 1][0], y - pts_xy[i - 1][1]
+            l1 = math.hypot(d1x, d1y) or 1.0
+            d2x, d2y = pts_xy[i + 1][0] - x, pts_xy[i + 1][1] - y
+            l2 = math.hypot(d2x, d2y) or 1.0
+            dx, dy = d1x / l1 + d2x / l2, d1y / l1 + d2y / l2
+        l = math.hypot(dx, dy) or 1.0
+        nx, ny = -dy / l, dx / l
+        vl = bm.verts.new((x + nx * hw, y + ny * hw, z))
+        vr = bm.verts.new((x - nx * hw, y - ny * hw, z))
+        if prev_l is not None:
+            try:
+                faces.append(bm.faces.new((prev_l, prev_r, vr, vl)))
+            except ValueError:
+                pass
+        prev_l, prev_r = vl, vr
+    if thickness > 0.0 and faces:
+        ret = bmesh.ops.extrude_face_region(bm, geom=faces)
+        ext_v = [g for g in ret["geom"] if isinstance(g, bmesh.types.BMVert)]
+        bmesh.ops.translate(bm, verts=ext_v, vec=(0.0, 0.0, thickness))
+
 
 def _build_osm_roads(osm_data, mats, col):
     roads = osm_data.get("cityRoads") or osm_data.get("roads", [])
+    bm_rd, bm_sw, bm_cb = bmesh.new(), bmesh.new(), bmesh.new()
     for idx, r in enumerate(roads):
         name = r.get("name", "")
         hw = r.get("highway", "")
@@ -782,23 +826,36 @@ def _build_osm_roads(osm_data, mats, col):
         pts_bl = [geom.osm_to_bl(p) for p in r.get("points", [])]
         for ci, chain in enumerate(_clip_polyline(pts_bl)):
             if "环城南路" in name or hw == "trunk":
-                w, mk_curb = 20.0, True
+                w, mk_curb, z_rd = 20.0, True, 0.056 + (idx % 5) * 0.0007
             elif "辅路" in name or hw in ("secondary", "secondary_link"):
-                w, mk_curb = 12.0, ("辅路" in name or "环城" in name)
+                w, mk_curb, z_rd = 12.0, ("辅路" in name or "环城" in name), 0.052 + (idx % 5) * 0.0007
             elif hw in ("tertiary", "tertiary_link"):
-                w, mk_curb = 11.0, False
+                w, mk_curb, z_rd = 11.0, False, 0.050 + (idx % 5) * 0.0006
             elif hw == "footway":
-                w, mk_curb = 3.0, False
+                w, mk_curb, z_rd = 3.0, False, 0.048 + (idx % 5) * 0.0005
             else:
-                w, mk_curb = 8.0, False
-            geom.create_road_ribbon(f"CityRoad_{idx}_{ci}", chain, w, 0.05, mats["asphalt_worn"], col)
+                w, mk_curb, z_rd = 8.0, False, 0.047 + (idx % 7) * 0.0005
+            _add_ribbon_to_bm(bm_rd, chain, w, z_rd, thickness=0.0)
             if w >= 8.0 and hw != "trunk":
+                z_sw = 0.050 + (idx % 7) * 0.0008
                 for side in (-1, 1):
                     sw_pts = _offset_poly(chain, side * (w * 0.5 + 1.6))
-                    geom.create_road_ribbon(f"CitySW_{idx}_{ci}_{side}", sw_pts, 3.2, 0.05, mats["concrete_sidewalk"], col, thickness=0.09)
+                    _add_ribbon_to_bm(bm_sw, sw_pts, 3.2, z_sw, thickness=0.09)
                     if mk_curb:
                         cb_pts = _offset_poly(chain, side * (w * 0.5 + 0.11))
-                        geom.create_road_ribbon(f"CityCurb_{idx}_{ci}_{side}", cb_pts, 0.22, 0.05, mats["granite_grey"], col, thickness=0.11)
+                        _add_ribbon_to_bm(bm_cb, cb_pts, 0.22, z_sw + 0.001, thickness=0.11)
+    if len(bm_rd.faces):
+        geom.finish_bmesh_object(bm_rd, "CityRoad_All_Asphalt", [mats["asphalt_worn"]], col, recalc_normals=False)
+    else:
+        bm_rd.free()
+    if len(bm_sw.faces):
+        geom.finish_bmesh_object(bm_sw, "CitySW_All_Sidewalks", [mats["concrete_sidewalk"]], col, recalc_normals=False)
+    else:
+        bm_sw.free()
+    if len(bm_cb.faces):
+        geom.finish_bmesh_object(bm_cb, "CityCurb_All_Granite", [mats["granite_grey"]], col, recalc_normals=False)
+    else:
+        bm_cb.free()
 
 
 def _add_vehicle(bm, cx, cy, rot_z, kind, paint_idx, glass_idx, metal_idx, lamp_idx, red_idx):
@@ -854,12 +911,12 @@ def _build_yuliangping_streetscape(mats, col):
         _flat_mat("car_bus_green", (0.12, 0.40, 0.24), rough=0.35, metal=0.30),
     ]
 
-    # Roadbed y in [-850..712] along _ylp_cx(y), stopping cleanly at south Han River bank
-    ylp_pts = [(_ylp_cx(y), float(y)) for y in list(range(-850, 701, 50)) + [712]]
-    geom.create_road_ribbon("Yuliangping_Asphalt", ylp_pts, 18.0, 0.05, mats["asphalt_worn"], col)
+    # Roadbed y in [-850..1155] along _ylp_cx(y), joining the South Han River riverside boulevard cleanly (never dead-ends in grass!)
+    ylp_pts = [(_ylp_cx(y), float(y)) for y in list(range(-850, 1151, 50)) + [1155]]
+    geom.create_road_ribbon("Yuliangping_Asphalt", ylp_pts, 18.0, 0.060, mats["asphalt_worn"], col)
     for side in (-1, 1):
-        geom.create_road_ribbon(f"Yuliangping_SW_{side}", _offset_poly(ylp_pts, side * 10.6), 3.2, 0.05, mats["concrete_sidewalk"], col, thickness=0.09)
-        geom.create_road_ribbon(f"Yuliangping_Curb_{side}", _offset_poly(ylp_pts, side * 9.11), 0.22, 0.05, mats["granite_grey"], col, thickness=0.11)
+        geom.create_road_ribbon(f"Yuliangping_SW_{side}", _offset_poly(ylp_pts, side * 10.6), 3.2, 0.056, mats["concrete_sidewalk"], col, thickness=0.09)
+        geom.create_road_ribbon(f"Yuliangping_Curb_{side}", _offset_poly(ylp_pts, side * 9.11), 0.22, 0.057, mats["granite_grey"], col, thickness=0.11)
 
     ang = _ylp_ang()
     bm_mark = bmesh.new()

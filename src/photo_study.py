@@ -54,6 +54,15 @@ VIEWS = {
     'canteen_siweixuan': ((61.5,187.0,3.6),(73.5,216.0,5.6),25),
     'boys_store_bridge': ((-9.0,200.5,2.3),(-20.0,193.0,2.0),26),
     'girls_store_bridge': ((102.5,184.5,2.3),(113.5,196.5,2.2),28),
+    'dorms_overview': ((108.0,104.0,29.0),(146.0,168.0,9.5),26),
+    'track_courts': ((115.0,-94.0,30.0),(188.0,-32.0,4.0),24),
+    'lab_houde': ((22.0,56.0,22.0),(86.0,92.0,8.0),26),
+    'library_atrium': ((-3.2,17.2,2.85),(2.2,30.5,4.10),21),
+    # 3 exact 1:1 drone reference audit views (matching step_27_shot_7, step_57_shot_4, step_16_shot_4/step_27_shot_4!)
+    'aerial_front_axis': ((16.0,-228.0,56.0),(22.0,-68.0,8.0),26),
+    'aerial_xuehai': ((34.0,34.0,25.0),(44.0,86.0,4.0),24),
+    'aerial_canteens': ((52.0,148.0,32.0),(48.0,214.0,7.5),26),
+    'corridor_mingde_2f': ((-51.1,-44.6,5.62),(-48.1,-64.0,5.32),24),
 }
 
 # Photographic DSLR metering per shaded interior/north camera (sunlit exteriors keep base -0.18 EV).
@@ -64,6 +73,8 @@ EXPOSURE_OVERRIDES = {
     'gym_ext_north': 0.38,
     'gym_arena_2f': 0.32,
     'girls_store_bridge': 0.25,
+    'library_atrium': 0.72,
+    'corridor_mingde_2f': 0.56,
 }
 
 
@@ -76,7 +87,7 @@ def cameras(scene):
         camera.location = loc
         camera.rotation_euler = (Vector(aim)-Vector(loc)).to_track_quat('-Z','Y').to_euler()
         camera.data.lens = lens
-        camera.data.clip_end = 2500
+        camera.data.clip_end = 3600
         # Subtle physical full-frame architectural lens DoF focused on exact aim target.
         camera.data.dof.use_dof = True
         camera.data.dof.focus_distance = (Vector(aim) - Vector(loc)).length
@@ -104,6 +115,7 @@ def build(scene):
     plants.water_garden(group)
     plants.understory(group)
     plants.foreground_lawns(group)
+    plants.tree_pits_and_fallen_leaves(group)
 
 
 def main():
@@ -165,13 +177,20 @@ def main():
             if render_png(scene,out/(name+'.png')):
                 times[name] = round(time.perf_counter()-start,3)
         if stage=='motion':
-            cam = scene.camera = bpy.data.objects['Photo_isle']
+            # Dynamic 4.6m lateral Xuehai shoreline tracking glide framing BOTH full mirrored willow island & timber promenade (劝学长廊)!
+            cam = scene.camera = bpy.data.objects['Photo_garden']
             base_exp = scene.view_settings.exposure
             scene.view_settings.exposure = -0.18
-            start = cam.location.copy()
+            p_start = Vector((52.5, 86.5, 2.35))
+            p_end = Vector((49.2, 81.2, 2.25))
+            a_start = Vector((35.5, 72.0, 3.20))
+            a_end = Vector((32.0, 62.5, 3.00))
+            cam.data.lens = 24.0
             for i in range(12):
-                cam.location = start+Vector((-.054,.094,0))*(i-5.5)
-                cam.rotation_euler = (Vector(VIEWS['isle'][1])-cam.location).to_track_quat('-Z','Y').to_euler()
+                t = i / 11.0
+                cam.location = p_start.lerp(p_end, t)
+                cam.rotation_euler = (a_start.lerp(a_end, t) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+                cam.data.dof.focus_distance = (a_start.lerp(a_end, t) - cam.location).length
                 shot('track-%02d'%i)
             scene.view_settings.exposure = base_exp
         elif stage=='motion_piloti':
@@ -208,10 +227,14 @@ def main():
             scene.view_settings.exposure = base_exp
         else:
             base_exp = scene.view_settings.exposure
+            base_spp = scene.cycles.samples
+            high_spp_interiors = {'corridor_mingde_2f', 'library_atrium', 'gym_arena_2f', 'gym_piloti', 'gym_piloti_close'}
             for name in views or ['isle','path','hall']:
                 scene.view_settings.exposure = EXPOSURE_OVERRIDES.get(name, base_exp)
+                scene.cycles.samples = max(base_spp, 96) if (stage == 'verify' and name in high_spp_interiors) else base_spp
                 scene.camera = bpy.data.objects['Photo_'+name]
                 shot(name)
+            scene.cycles.samples = base_spp
             scene.view_settings.exposure = base_exp
         if times:
             report['render_s'] = round(sum(times.values())/len(times),3)

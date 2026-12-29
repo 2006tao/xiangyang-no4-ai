@@ -1,11 +1,11 @@
 {
   "name": "xiangyang-no4-campus",
   "productName": "XiangyangNo4",
-  "version": "5.0.0",
-  "description": "湖北省襄阳市第四中学（环城南路新校区）↔ 冠通·水云墅三期 1:1 实时3D漫游与随身听歌",
+  "version": "7.0.0",
+  "description": "湖北省襄阳市第四中学 3D 实时第一人称校园漫游与随身听歌",
   "main": "main.cjs",
-  "author": "taomengzheng-dev <2889896214@qq.com>",
-  "homepage": "https://github.com/taomengzheng-dev/xiangyang-no4-ai",
+  "author": "Tao20060602 <2889896214@qq.com>",
+  "homepage": "https://github.com/Tao20060602/xiangyang-no4-ai",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -37,12 +37,58 @@
     "extraResources": [
       {
         "from": "../viewer",
-        "to": "app_assets/viewer"
+        "to": "app_assets/viewer",
+        "filter": [
+          "*.html",
+          "*.js",
+          "*.css",
+          "*.webp",
+          "!*.test.js",
+          "!start.mjs"
+        ]
       },
       {
-        "from": "../audio",
-        "to": "app_assets/audio",
-        "filter": ["*.mp3", "*.json"]
+        "from": "../viewer/node_modules/three/build",
+        "to": "app_assets/viewer/vendor",
+        "filter": [
+          "three.module.js",
+          "three.core.js"
+        ]
+      },
+      {
+        "from": "../viewer/node_modules/three/examples/jsm",
+        "to": "app_assets/viewer/vendor/addons",
+        "filter": [
+          "loaders/DRACOLoader.js",
+          "loaders/GLTFLoader.js",
+          "math/SimplexNoise.js",
+          "objects/Lensflare.js",
+          "objects/Reflector.js",
+          "postprocessing/EffectComposer.js",
+          "postprocessing/GTAOPass.js",
+          "postprocessing/MaskPass.js",
+          "postprocessing/OutputPass.js",
+          "postprocessing/Pass.js",
+          "postprocessing/RenderPass.js",
+          "postprocessing/ShaderPass.js",
+          "postprocessing/UnrealBloomPass.js",
+          "shaders/CopyShader.js",
+          "shaders/GTAOShader.js",
+          "shaders/LuminosityHighPassShader.js",
+          "shaders/OutputShader.js",
+          "shaders/PoissonDenoiseShader.js",
+          "utils/BufferGeometryUtils.js",
+          "utils/SkeletonUtils.js"
+        ]
+      },
+      {
+        "from": "../viewer/node_modules/three/examples/jsm/libs/draco/gltf",
+        "to": "app_assets/viewer/vendor/draco",
+        "filter": [
+          "draco_decoder.js",
+          "draco_decoder.wasm",
+          "draco_wasm_wrapper.js"
+        ]
       },
       {
         "from": "../export/campus_normal.glb",
@@ -57,11 +103,11 @@
       "target": ["deb", "AppImage"],
       "icon": "build/icon.png",
       "category": "Education",
-      "maintainer": "taomengzheng-dev <2889896214@qq.com>",
+      "maintainer": "Tao20060602 <2889896214@qq.com>",
       "desktop": {
         "entry": {
-          "Name": "襄阳四中 1:1 校园漫游",
-          "Comment": "湖北省襄阳四中 1:1 3D第一人称校园漫游与YesPlayMusic听歌"
+          "Name": "襄阳四中 3D 校园漫游",
+          "Comment": "湖北省襄阳市第四中学 3D 实时第一人称校园漫游与随身听歌"
         }
       }
     },

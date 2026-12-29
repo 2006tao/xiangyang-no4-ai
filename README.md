@@ -1,105 +1,111 @@
-# 襄阳四中 · 3D 校园漫游
+# 襄阳四中 3D 校园漫游
 
-从南大门出发，绕过至善广场的校徽花坛，沿林荫路走进明德楼，顺着楼梯上二楼。也可以飞到空中俯瞰教学楼群、体育馆和学海，或从西门出发前往冠通·水云墅三期。
+基于 Three.js 与 Blender 构建的湖北省襄阳市第四中学（环城南路新校区）3D 实时第一人称校园漫游软件。打开即可直接以步行或飞行视角游览校园全境，支持高清画质切换、实时太阳轨迹、冬日初雪、随身手机听歌（本地音乐 / 网易云扫码登录）及横竖屏原图直出拍照。
 
-**[下载最新版 ZIP](https://github.com/Tao20060602/xiangyang-no4-ai/archive/refs/heads/main.zip)** · [桌面客户端下载](https://github.com/Tao20060602/xiangyang-no4-ai/releases/latest) · [操作按键](#操作按键)
+![至善广场与至美楼实机画面](docs/images/campus-plaza.jpg)
 
-![傍晚从至善广场向西看，WebGL 实机画面](docs/images/campus-sunset.jpg)
+## 下载客户端（推荐）
 
-## 启动最新版
+桌面客户端内置完整的 3D 校园模型、离线渲染引擎与本地网易云音乐接口，无需安装 Node.js 或 Blender，下载后即可运行。
 
-推荐使用支持 WebGL 2 的桌面版 Chrome 或 Edge。实时漫游使用 Three.js。主分支包含日常版校园模型和传送点，无需安装 Blender。
+| 平台 | 下载文件 | 大小 | 使用方式 |
+| --- | --- | --- | --- |
+| **Windows (x64)** | [XiangyangNo4-7.0.0-win.zip](https://github.com/Tao20060602/xiangyang-no4-ai/releases/download/v7.0.0/XiangyangNo4-7.0.0-win.zip) | 151 MB | 解压后双击运行 `XiangyangNo4.exe` |
+| **Linux (x64 AppImage)** | [XiangyangNo4-7.0.0.AppImage](https://github.com/Tao20060602/xiangyang-no4-ai/releases/download/v7.0.0/XiangyangNo4-7.0.0.AppImage) | 148 MB | 执行 `chmod +x XiangyangNo4-7.0.0.AppImage && ./XiangyangNo4-7.0.0.AppImage` |
+| **Linux (Ubuntu / Debian)** | [xiangyang-no4-campus_7.0.0_amd64.deb](https://github.com/Tao20060602/xiangyang-no4-ai/releases/download/v7.0.0/xiangyang-no4-campus_7.0.0_amd64.deb) | 122 MB | 执行 `sudo apt install ./xiangyang-no4-campus_7.0.0_amd64.deb` |
 
-1. 安装 [Node.js LTS](https://nodejs.org/zh-cn/download)，解压上方 ZIP。
-2. 在包含 `README.md` 的文件夹打开终端，依次执行以下两条命令。首次安装依赖需要联网。
+全部发布文件与校验信息可在 [Releases 页面](https://github.com/Tao20060602/xiangyang-no4-ai/releases/latest) 查看。
 
-   ```sh
-   npm --prefix viewer ci
-   npm --prefix viewer start
-   ```
+## 校园实景一览
 
-3. 打开 [本机校园漫游](http://127.0.0.1:5173/viewer/)，等待模型加载，点击画面后用鼠标转向。再次启动只需第二条命令，按 `Ctrl+C` 关闭服务。
-
-**Linux 双显卡电脑**可以在项目目录运行 `./tools/launch-rtx.sh`，用独立的 Chrome 窗口体验。左下角显示显卡和实时帧率。如果仍显示 Intel，请确认在新窗口内体验。页面右上角可以切换画质。
-
-**第一次来**可以按 `1` 看南门，按 `2` 到校徽岛，按 `3` 站在明德楼二楼外廊，按 `4` 进入高三（29）班。想看屋顶和连廊，按 `F` 进入飞行模式，再按住空格升高。
-
-**想看日出和晚霞？** 按 `Esc` 释放鼠标，点右上角「襄阳时间」。默认跟随北京时间，也可以拖动滑条、选择清晨、正午、傍晚或夜晚，或点「播放一天」用 60 秒看完一个昼夜。点「跟随北京时间」恢复实时光照。
-
-**看学海夜景**可以按 `7` 到至美楼，按 `F` 飞到楼外，绕到临水一侧，找到湖心的柳树。切到夜晚，树池灯带和分区亮起的窗灯会映入水面。固定时间后水波仍会流动。
-
-| 从学海看至美楼 | 体育馆与游泳馆 |
+| 南大门与校训石书 | 校徽岛与至善广场 |
 | --- | --- |
-| ![至美楼临水立面与前后楼高差](docs/images/campus-zhimei.jpg) | ![体育馆南立面和游泳馆屋顶](docs/images/campus-arena.jpg) |
-| **南大门** | **明德楼** |
-| ![南门实机画面](docs/images/campus-gate.jpg) | ![明德楼实机画面](docs/images/campus-mingde.jpg) |
-| **校徽岛** | **至善广场** |
-| ![校徽石浮雕与弧形石阶](docs/images/campus-crest.jpg) | ![从南向北俯瞰至善广场](docs/images/campus-plaza.jpg) |
-| **立德楼与东运动场** | **学海倒影** |
-| ![从至善广场看立德楼、内庭院和东运动场](docs/images/campus-lide.jpg) | ![学海岸边的柳树和至美楼倒影](docs/images/campus-lake.jpg) |
-| **广场林荫道** | **学海夜色** |
-| ![林荫道的阔叶树与银杏](docs/images/campus-canopy.jpg) | ![学海树岛和至美楼窗灯](docs/images/campus-night.jpg) |
+| ![南大门实机画面](docs/images/campus-gate.jpg) | ![校徽岛实机画面](docs/images/campus-crest.jpg) |
+| **明德楼与五层教学区** | **至美楼中庭图书馆** |
+| ![明德楼实机画面](docs/images/campus-mingde.jpg) | ![至美楼中庭图书馆实机画面](docs/images/campus-atrium.jpg) |
+| **学海与木质劝学长廊** | **樱花大道** |
+| ![学海与劝学长廊实机画面](docs/images/campus-pergola.jpg) | ![樱花大道实机画面](docs/images/campus-sakura.jpg) |
+| **百味轩食堂** | **体育馆、架空乒乓球区与室外篮球场** |
+| ![百味轩食堂实机画面](docs/images/campus-canteen.jpg) | ![体育馆与室外篮球场实机画面](docs/images/campus-arena.jpg) |
+| **傍晚至善广场** | **学海夜景倒影** |
+| ![傍晚至善广场实机画面](docs/images/campus-sunset.jpg) | ![学海夜景实机画面](docs/images/campus-night.jpg) |
+
+![襄阳四中全校全景俯瞰](docs/images/campus-aerial.jpg)
+
+## 当前特性
+
+- **全校三维空间漫游**：涵盖南大门、校徽岛、至善广场、至美楼（含可步入的中庭图书馆）、明德楼 / 立德楼 / 至真楼 / 至善楼 / 厚德楼五层教学楼群（含二楼走廊与书柜、高三教室、教师办公室、理化实验室）、学海与木质劝学长廊、樱花大道与银杏路、体育馆（含一楼架空乒乓球区与室内篮球场）、室外篮球场与双 400 米田径场、百味轩 / 思味轩双食堂、男女宿舍区、小卖部与校园小桥。
+- **高清画质与实时光影**：右上角提供「流畅 / 标准 / 高画质」三档切换。独立显卡高画质自动开启超采样分辨率、GTAO 环境光遮蔽、SSGI / SSR 反射、太阳体积光束与自适应锐化；核显采用单 Pass 硬件 MSAA 前向渲染与高倍率各向异性过滤，兼顾清晰度与帧率。
+- **实时襄阳时间与冬日初雪**：按校园经纬度实时跟随北京时间计算太阳高度角与方位角，支持手动拖动任意时刻、一键切换清晨 / 正午 / 傍晚 / 夜晚、60 秒昼夜延时播放以及「冬日初雪」降雪效果。
+- **随身手机（听歌与拍照）**：按 `M` 举起手机，可导入本地音频文件或文件夹（支持拖拽 `.mp3 / .flac / .wav / .ogg / .m4a`）离线播放，也可使用网易云音乐扫码登录同步个人歌单、在线搜歌与实时歌词；点击手机顶部「拍照」可选择横屏或竖屏原图直出并保存高清 PNG 到本地。
 
 ## 操作按键
 
 | 按键 | 功能 |
 | --- | --- |
-| `W A S D` / `Shift` / 空格 | 移动 / 加速 / 跳跃 |
-| `F` 或双击空格 | 切换步行与飞行。飞行时空格上升，`C` 下降 |
-| `Esc` / `T` | 释放鼠标或收起手机 / 展开或收起传送栏 |
-| `1` `2` `3` `4` | 南门、校徽岛、明德楼外廊、教室 |
-| `5` `6` `7` | 教师办公室、理化实验室、至美楼图书馆 |
-| `8` `9` `0` | 百味轩、体育馆、水云墅三期 |
-| `M` / `K` / `B` `N` | 举起或收起手机 / 播放或暂停 / 上一首、下一首 |
+| `W A S D` | 前后左右移动 |
+| `Shift` | 加速 / 冲刺 |
+| `Space` | 跳跃；快速双击 `Space` 或按 `F` 切换步行 / 飞行模式 |
+| `Space` / `C`（飞行模式） | 上升 / 下降 |
+| `M` | 举起或收起手机（听歌、网易云扫码登录、拍照） |
+| `K` / `B` / `N` | 音乐播放暂停 / 上一首 / 下一首 |
+| `Esc` | 释放鼠标指针或关闭手机 / 相机界面 |
 
-漫游与本地音乐可独立使用。需要在线音乐时，在项目根目录另开终端，依次运行 `npm --prefix music-server ci` 和 `npm --prefix music-server start`，再刷新页面。
+## 浏览器源码运行
 
-## 桌面客户端
+如需直接从源码在桌面浏览器（推荐 Chrome 或 Edge）中运行：
 
-[安装包 v6.1.0](https://github.com/Tao20060602/xiangyang-no4-ai/releases/tag/v6.1.0) 内置独立场景。要体验本页截图中的模型，请使用上方主分支 ZIP。安装包文件名中的版本号为 `5.0.0`，每个平台只需下载对应格式的 **4 个分卷**，放在同一文件夹。
+1. 安装 [Node.js LTS](https://nodejs.org/zh-cn/download) 并克隆或下载本仓库。
+2. 在项目根目录执行：
 
-- **Windows x64** 下载 `XiangyangNo4-5.0.0-win.zip.001` 到 `.004`，用 7-Zip 打开 `.001` 并解压，再运行 `XiangyangNo4.exe`。
-- **Linux x64** 下载 `XiangyangNo4-5.0.0.AppImage.part1` 到 `.part4`，在下载目录用 Bash 执行以下命令。
+   ```bash
+   npm --prefix viewer ci
+   npm --prefix viewer start
+   ```
 
-  ```bash
-  cat XiangyangNo4-5.0.0.AppImage.part{1..4} > XiangyangNo4.AppImage
-  chmod +x XiangyangNo4.AppImage
-  ./XiangyangNo4.AppImage
-  ```
+3. 浏览器打开 [http://127.0.0.1:5173/viewer/](http://127.0.0.1:5173/viewer/) 即可体验。
+4. **Linux 双显卡设备**可运行 `./tools/launch-rtx.sh`，自动通过独立显卡启动浏览窗口。
+5. **浏览器版开启网易云扫码登录**：另开终端执行 `npm --prefix music-server ci && npm --prefix music-server start`，刷新页面即可连接本地网易云接口（桌面客户端已内置，无需额外启动）。
 
-## 模型说明
+## 项目结构
 
-本项目根据襄阳四中环城南路新校区的平面图、[公开航拍](https://www.bilibili.com/video/BV17841137KZ/) 和实景资料制作。建筑尺寸与室内陈设包含估算，仅供虚拟漫游。太阳方向和日出日落时刻按新校区经纬度及当天日期用 [NOAA 近似公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) 计算。楼宇和树木会遮挡阳光，天色与夜间灯光为美术模拟。独立冬景模型未随 ZIP 提供。
-
-阔叶和柳叶贴图使用 [Poly Haven · Tree Small 02](https://polyhaven.com/a/tree_small_02) 的叶面颜色样本（[CC0](https://polyhaven.com/license)）。枝叶、树皮、石材、窗灯和水面细节由 `viewer/` 加载，单独打开 GLB 只能看到基础材质。
-
-<details>
-<summary>本地制作与性能检查</summary>
-
-完整制作工作区使用 Linux、Blender 4.5 LTS 和 Python 3。Blender 可在 PATH 或 `~/.local/blender/blender`，也可设置 `BLENDER`。日常漫游无需这些工具。检查校园需要本地母版和烘焙输入，源码 ZIP 里的 GLB 可以直接漫游。
-
-| 目标 | 在项目根目录执行 |
-| --- | --- |
-| 创建、保存、重新打开并渲染测试廊架 | `tools/studio sample` |
-| 测试和只读校园审计 | `tools/studio check` |
-| 检查其他 Blender 资产 | `tools/studio audit 路径.blend` |
-| 单张至善广场小样 | `tools/studio proof 02` |
-| 只检查成片缺帧 | `tools/studio frames` |
-| 校园服务运行后对比浏览器默认显卡和独显 | 依次执行 `tools/studio bench default`、`tools/studio bench rtx` |
-
-浏览器基准需要本机 Chrome 和 Playwright Core，可用 `npm --prefix renders/qa install --no-save playwright-core@1.66.1` 准备。结果在 `renders/perf/`，工作约定见 [AGENTS.md](AGENTS.md)。
-
-</details>
+```text
+├── viewer/         Three.js 实时漫游前端、高清光影管线、随身手机与拍照界面
+├── desktop/        Electron 桌面客户端封装（支持打包 Windows / Linux 安装包）
+├── export/         实时漫游使用的 Draco 压缩校园场景模型与坐标数据
+├── src/            Blender 4.5 校园建模、材质与 GLB 导出脚本
+├── assets/         树叶、校牌与材质贴图资源
+├── data/           校园建筑与路网基础数据
+├── music-server/   浏览器版可选的本地网易云音乐接口服务
+├── tools/          本地启动、测试与场景检查脚本
+└── docs/images/    当前版本实机截图
+```
 
 <details>
-<summary>开发者选读 · 重建日常模型</summary>
+<summary>开发者文档：桌面端打包与 Blender 模型重建</summary>
 
-在仓库根目录使用 Blender 4.5 LTS、Python 3、NumPy、Pillow。中文标牌使用 Noto CJK，南门校名优先使用文鼎楷书（Linux 软件包 `fonts-arphic-ukai`）。以下命令会重新生成模型和传送点。烘焙前需具备 `assets/pbr_hq/` 中的 asphalt_04、leafy_grass、red_brick_03 和 bark_brown_02 三通道素材。已有可用烘焙贴图可跳过第一步。
+### 打包 Windows / Linux 客户端
 
-```sh
-python3 src/bake_pbr_textures.py
+```bash
+npm --prefix viewer ci
+npm --prefix desktop ci
+npm --prefix desktop run build:all
+```
+
+产物生成在 `desktop/dist/` 下，包含 Windows x64 ZIP、Linux AppImage 与 Debian `.deb` 安装包。
+
+### 重建 3D 校园模型（需 Blender 4.5 LTS + Python 3）
+
+```bash
 blender -b --python-exit-code 1 -P src/assemble.py -- --season normal
 blender -b xiangyang_no4_shuiyunshu.blend --python-exit-code 1 -P src/export_glb.py -- --out export/campus_normal.glb
+./tools/studio check
 ```
 
 </details>
+
+## 声明与素材致谢
+
+- 校园三维场景依据湖北省襄阳市第四中学环城南路新校区公开平面图、航拍与实景资料制作，部分建筑尺寸与室内陈设含合理估算，仅供学习交流与虚拟漫游体验。
+- 太阳轨迹按新校区经纬度采用 [NOAA 太阳位置近似公式](https://gml.noaa.gov/grad/solcalc/solareqns.PDF) 实时计算。
+- 部分阔叶与垂柳叶面纹理素材源自 [Poly Haven · Tree Small 02](https://polyhaven.com/a/tree_small_02)（[CC0 协议](https://polyhaven.com/license)）。

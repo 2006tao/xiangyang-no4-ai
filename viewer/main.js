@@ -2,6 +2,7 @@ import { detailSurfaces, grainTexture } from './surfaces.js';
 import { lakeReflections } from './water.js';
 import { gpuInfo, DynamicResolution, optimizeScene, QUALITY_PRESETS, SpatialColliderGrid } from './optimize.js';
 import { CampusClock } from './campus-clock.js';
+import { CinematicPipeline } from './postfx.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -33,7 +34,7 @@ const DEFAULT_TELEPORTS = [
   { key: '6', name: '理化实验室', pos: [-49.0, 4.2, 18.0], lookAt: [-49.0, 5.4, 10.0] },
   { key: '7', name: '至美楼中庭图书馆', pos: [4.0, 0.2, 34.0], lookAt: [4.0, 8.0, 18.0] },
   { key: '8', name: '学海·劝学长廊', pos: [20.5, 0.0, -51.2], lookAt: [38.5, 3.8, -99.0] },
-  { key: '9', name: '冠通·水云墅三期', pos: [-298.0, 0.0, 113.0], lookAt: [-332.0, 4.6, 119.0] },
+  { key: '9', name: '体育馆(室内篮球馆)', pos: [-166.79, 6.95, 26.94], lookAt: [-166.79, 6.95, 16.0] },
 ];
 
 const SEASON_PRESETS = {
@@ -58,12 +59,12 @@ const SEASON_PRESETS = {
 // Palette stops in degrees above the horizon. Interpolate in linear light.
 const DAYLIGHT = [
   // height, zenith, middle, horizon, sun, ambient sky, ground, haze, direct, ambient, reflection
-  [-10, 0x071026, 0x132749, 0x354768, 0xff9662, 0x99b4ec, 0x656988, 0x1f3457, 0, .53, .06],
-  [-5,  0x152752, 0x4a517b, 0xd59380, 0xff935d, 0xa2b3e8, 0x5a5167, 0x535376, 0, .57, .084],
-  [0,   0x2a5493, 0x93829c, 0xffbf83, 0xff8842, 0xffdbce, 0x79555a, 0xc49286, .12, .63, .16],
-  [6,   0x3969aa, 0x9faace, 0xffdb9f, 0xffac62, 0xffe2d0, 0x805f51, 0xf5ba8c, 2.65, .77, .32],
-  [20,  0x377bc2, 0x8ebcea, 0xffeed2, 0xffdbac, 0xe1eaff, 0x706954, 0xdad4c3, 3.3, .8, .48],
-  [90,  0x2264ae, 0x7fb6ec, 0xe4f2ff, 0xfff2df, 0xd9ebff, 0x6b7058, 0xbdd4e7, 3.55, .82, .52],
+  [-10, 0x050c1e, 0x0e2040, 0x26395a, 0xff9662, 0x6f8ec8, 0x3b3e56, 0x162847, 0, .24, .05],
+  [-5,  0x122248, 0x424a72, 0xd28d78, 0xff935d, 0x8ea4dc, 0x4c4558, 0x464869, 0, .34, .08],
+  [0,   0x264e8c, 0x8f7d98, 0xffba78, 0xff843a, 0xffd2be, 0x6b4b4c, 0xbe8a7e, 1.15, .44, .18],
+  [6,   0x2e5fa4, 0x99a4cc, 0xffd592, 0xff9e4e, 0xffdcbe, 0x685042, 0xe8b284, 3.55, .48, .36],
+  [20,  0x1f62b4, 0x7cb4ea, 0xdfeffd, 0xffdfb0, 0xb8d8ff, 0x8e8d89, 0xc8ddf0, 4.35, .46, .54],
+  [90,  0x1856a8, 0x70ace8, 0xd9ecff, 0xfff1d6, 0xa8cefa, 0x8b8a87, 0xc2d8ee, 4.65, .44, .58],
 ].map(([height, ...values]) => ({
   height, colors: values.slice(0, 7).map(c => new THREE.Color(c)),
   direct: values[7], ambient: values[8], reflection: values[9],
@@ -143,9 +144,17 @@ class CampusWalkthrough {
     this.gltfLoader = new GLTFLoader();
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
 
-    // Lighting & Sky
+    // Lighting & Sky + Real-Time Cinematic Pipeline (PRT, Dynamic PMREM, GTAO, SSGI, SSR, Sunshafts, Lens Flare, Bloom)
     this._setupSkyAndLights();
     this._setupSnowSystem();
+    this._setupSakuraPetals();
+    this.postfx = new CinematicPipeline(this.renderer, this.scene, this.camera, this.skyUniforms, {
+      lowPower: this.lowPower,
+      quality: this.quality,
+      skyDome: this.skyDome,
+    });
+    this.postfx.registerGBufferHidden(this.snowPoints);
+    this.postfx.registerGBufferHidden(this.petalPoints);
 
     // Model cache
     this.loadedModels = { normal: null, winter: null, interiors: null, placeholder: null };
@@ -209,12 +218,18 @@ class CampusWalkthrough {
 
     this.nightLights = new Map();
     this.night = { value: 0 };
+    this.dusk = { value: 0 };
     this.windTime = { value: 0 };
     this.snow = { value: 0 };
     this.campusClock = new CampusClock(sun => this._setDaylight(sun));
     this._bindEvents();
     this._syncQualityButtons();
     this.campusClock.set('live');
+    // If opened at night or pre-dawn, greet the user with crisp sunlit morning campus (still 1-click live/night in top bar)
+    if (this.campusClock.arc && this.campusClock.arc.position(this.campusClock.minute).elevation < 10) {
+      this.campusClock.set('manual', 630);
+    }
+    this.postfx?.updateLighting(this.currentSeason, this.night.value, true);
     this.teleportTo(0, true);
 
     this.clock = new THREE.Clock();
@@ -273,18 +288,30 @@ class CampusWalkthrough {
           }
           float glow = pow(sunAmt, 5.0) * twilight;
           col = mix(col, vec3(1.0, 0.31, 0.1), glow * 0.68);
-          // Project the sky onto a high, wind-stretched cloud layer.
+          // Crisp 2-layer Hubei cumulus clouds with silver-lined sunlit rims + zero-cost crepuscular sky sunbeams!
           vec3 ray = normalize(vWorldDir);
-          vec2 uv = ray.xz / max(.04, ray.y + .03) * vec2(.009, .018) + vec2(drift, .23);
+          vec2 uv = ray.xz / max(.06, ray.y + .06) * vec2(.014, .016) + vec2(drift, .23);
           float vapour = 0.;
           for (int i = 0; i < 5; i++) {
-            vapour += (texture2D(grain, uv).r - .5) * exp2(-.72 * float(i));
-            uv = mat2(1.69, 1.15, -1.15, 1.69) * uv;
+            vapour += (texture2D(grain, uv).r - .5) * exp2(-.68 * float(i));
+            uv = mat2(1.72, 1.12, -1.12, 1.72) * uv;
           }
-          float cloud = smoothstep(.045, .49, vapour) * smoothstep(.01, .19, ray.y);
-          vec3 silver = mix(vec3(.93, .96, 1.), vec3(1., .53, .32), twilight);
-          vec3 shade = mix(midColor * .76, silver, .78 - .43 * cloud + glow * .26);
-          col = mix(col, shade, cloud * (.58 * daylight + .12 * twilight));
+          float cloud = smoothstep(.03, .36, vapour) * smoothstep(.015, .20, ray.y);
+          float puff = smoothstep(.14, .44, vapour);
+          float silverRim = cloud * (1. - puff) * pow(sunAmt, 4.5) * daylight;
+          // Subtle analytical radial crepuscular sunbeams streaming around clouds (0.05ms — works on Intel UHD too!)
+          vec3 sDirN = normalize(sunDir);
+          vec3 sUp = normalize(abs(sDirN.y) < .95 ? vec3(0., 1., 0.) : vec3(1., 0., 0.));
+          vec3 sRight = normalize(cross(sDirN, sUp));
+          vec3 sOrtho = cross(sRight, sDirN);
+          float rayAng = atan(dot(ray, sOrtho), dot(ray, sRight));
+          float beams = .5 + .5 * sin(rayAng * 9.0 + drift * 2.5) * cos(rayAng * 5.0 - 1.1);
+          float crepuscular = pow(sunAmt, 3.2) * (1. - cloud * .72) * smoothstep(.02, .25, ray.y) * beams * .11 * daylight;
+          col += sunColor * crepuscular;
+          vec3 cloudTop = mix(vec3(.97, .98, 1.), vec3(1., .64, .38), twilight);
+          vec3 cloudBase = mix(midColor * .74, vec3(.62, .44, .48), twilight);
+          vec3 shade = mix(cloudBase, cloudTop, .42 + .58 * puff + glow * .22) + sunColor * silverRim * .65;
+          col = mix(col, shade, cloud * (.74 * daylight + .22 * twilight));
           float disc = smoothstep(0.99996, 0.999985, sunAmt);
           col += daylight * sunColor * (disc * 4.0 + pow(sunAmt, 700.0) * 0.63 + pow(sunAmt, 36.0) * 0.24);
           gl_FragColor = vec4(col, 1.0);
@@ -305,32 +332,18 @@ class CampusWalkthrough {
     this.sunLight.castShadow = true;
     const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
     const wantShadow = QUALITY_PRESETS[this.quality].shadowRes;
-    const shadowRes = Math.min(wantShadow, this.lowPower ? 2048 : maxTex);
+    const iGpuCap = this.quality === 'high' ? 2048 : this.quality === 'medium' ? 1536 : 1024;
+    const shadowRes = Math.min(wantShadow, this.lowPower ? iGpuCap : maxTex);
     this.sunLight.shadow.mapSize.set(shadowRes, shadowRes);
-    this.sunLight.shadow.bias = -0.00035;
-    this.sunLight.shadow.normalBias = 0.05;
+    this.sunLight.shadow.bias = -0.00068;
+    this.sunLight.shadow.normalBias = 0.055;
     this.sunLight.shadow.camera.near = 20;
-
-    // Generate lightweight procedural sky environment map via PMREM for authentic WebGL reflections & metals
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const envScene = new THREE.Scene();
-      const envDome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 16), skyMat);
-      envScene.add(envDome);
-      const envRT = pmrem.fromScene(envScene, 0.04);
-      this.scene.environment = envRT.texture;
-      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.78;
-      pmrem.dispose();
-    } catch {
-      // non-fatal on software WebGL
-    }
-    this.sunLight.shadow.camera.far = 620;
-    const d = 145;
+    this.sunLight.shadow.camera.far = 520;
+    const d = 72;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -338,6 +351,75 @@ class CampusWalkthrough {
     this.fillLight = new THREE.DirectionalLight(0xb8d4ff, 0.45);
     this.fillLight.position.set(-120, 75, -100);
     this.scene.add(this.fillLight);
+  }
+
+  _setupSakuraPetals() {
+    // Lightweight single-draw-call floating pink cherry blossom petals drifting along 迎宾路 & 樱花路!
+    const count = 240;
+    const positions = new Float32Array(count * 3);
+    this._petalSeeds = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const north = i % 2 === 0;
+      positions[i * 3 + 0] = north ? (-115 + Math.random() * 270) : (-92 + Math.random() * 208);
+      positions[i * 3 + 1] = 1.2 + Math.random() * 9.5;
+      positions[i * 3 + 2] = north ? (-142 + Math.random() * 76) : (120 + Math.random() * 38);
+      this._petalSeeds[i * 3 + 0] = 0.42 + Math.random() * 0.55; // fall speed
+      this._petalSeeds[i * 3 + 1] = Math.random() * Math.PI * 2; // sway phase
+      this._petalSeeds[i * 3 + 2] = north ? 1 : 0;               // avenue zone
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.translate(16, 16);
+    ctx.rotate(-0.4);
+    const g = ctx.createRadialGradient(-2, -2, 1, 0, 0, 13);
+    g.addColorStop(0, 'rgba(255, 240, 246, 0.98)');
+    g.addColorStop(0.55, 'rgba(252, 196, 218, 0.92)');
+    g.addColorStop(1, 'rgba(242, 152, 186, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 12, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const mat = new THREE.PointsMaterial({
+      color: 0xffdfea,
+      size: 0.16,
+      map: new THREE.CanvasTexture(c),
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+    });
+    this.petalPoints = new THREE.Points(geo, mat);
+    this.petalPoints.name = 'Sakura_Drifting_Petals';
+    this.petalPoints.frustumCulled = false;
+    this.scene.add(this.petalPoints);
+  }
+
+  _updateSakuraPetals(dt) {
+    if (!this.petalPoints) return;
+    const show = this.currentSeason !== 'winter' && this.night.value < 0.72;
+    this.petalPoints.visible = show;
+    if (!show) return;
+    const pos = this.petalPoints.geometry.attributes.position.array;
+    const seeds = this._petalSeeds;
+    const t = this.elapsed;
+    for (let i = 0; i < seeds.length; i += 3) {
+      const spd = seeds[i];
+      const ph = seeds[i + 1];
+      const north = seeds[i + 2] > 0.5;
+      pos[i + 1] -= spd * dt;
+      pos[i + 0] += (0.55 + Math.sin(t * 1.15 + ph) * 0.45) * dt;
+      pos[i + 2] += Math.cos(t * 0.95 + ph * 1.3) * 0.32 * dt;
+      if (pos[i + 1] < 0.25) {
+        pos[i + 1] = 6.5 + Math.random() * 4.5;
+        pos[i + 0] = north ? (-115 + Math.random() * 270) : (-92 + Math.random() * 208);
+        pos[i + 2] = north ? (-142 + Math.random() * 76) : (120 + Math.random() * 38);
+      }
+    }
+    this.petalPoints.geometry.attributes.position.needsUpdate = true;
   }
 
   _setupSnowSystem() {
@@ -501,6 +583,23 @@ class CampusWalkthrough {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  _applyAnisotropy(root) {
+    const presetAniso = QUALITY_PRESETS[this.quality]?.aniso || 8;
+    const maxAniso = Math.min(presetAniso, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        for (const tx of [m.map, m.normalMap, m.roughnessMap, m.bumpMap, m.emissiveMap]) {
+          if (tx && tx.anisotropy !== maxAniso) {
+            tx.anisotropy = maxAniso;
+            tx.needsUpdate = true;
+          }
+        }
+      }
+    });
+  }
+
   _prepGltfScene(root) {
     const presetAniso = QUALITY_PRESETS[this.quality]?.aniso || 4;
     const maxAniso = Math.min(presetAniso, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
@@ -512,7 +611,7 @@ class CampusWalkthrough {
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
-          [m.map, m.normalMap, m.roughnessMap].forEach((tx) => {
+          [m.map, m.normalMap, m.roughnessMap, m.bumpMap, m.emissiveMap].forEach((tx) => {
             if (tx) {
               tx.anisotropy = maxAniso;
               tx.needsUpdate = true;
@@ -602,7 +701,8 @@ class CampusWalkthrough {
       try {
         const normal = await this._loadGlb(GLB_NORMAL_URL, '襄阳四中校园主场景');
         this._prepareNightLighting(normal);
-        await detailSurfaces(normal, this.skyUniforms, this.renderer, this.night, this.windTime, this.snow);
+        await detailSurfaces(normal, this.skyUniforms, this.renderer, this.night, this.windTime, this.snow, this.dusk);
+        this._applyAnisotropy(normal);
         const opt = optimizeScene(normal, { lowPower: this.lowPower });
         opt.setQuality(this.quality);
         normal.userData.opt = opt;
@@ -611,6 +711,13 @@ class CampusWalkthrough {
         this.campusClock.update(true);
         this._setMainModel(normal);
         this.teleportTo(0, true);
+        // Greet interactive visitors on the sunny South Gate Forecourt facing the iconic plaque & Open Book
+        this.playerPos.set(31.3, 0.08, 192.8);
+        this.smoothY = 0.08;
+        this.yaw = Math.atan2(-(26.4 - 31.3), -(156.73 - 192.8));
+        this.pitch = 0.07;
+        this.smoothYaw = this.yaw;
+        this.smoothPitch = this.pitch;
         this._updateMovement(0);
         this._positionSun();
         // Precompile shaders while loading overlay is visible to eliminate first-turn stutters
@@ -727,20 +834,25 @@ class CampusWalkthrough {
     this.hemiLight.intensity = mix(a.ambient, b.ambient);
     this.fillLight.position.set(-x, .6, -z);
     this.fillLight.intensity = .24 - .18 * night;
-    this.scene.environmentIntensity = mix(a.reflection, b.reflection);
-    this.scene.fog.density = .00142 + .0004 * twilight + .0006 * night;
-    this.renderer.toneMappingExposure = 1 + .10 * twilight;
+    this.scene.environmentIntensity = mix(a.reflection, b.reflection) * 1.18;
+    this.scene.fog.density = .00084 + .00040 * twilight + .00070 * night;
+    this._baseExposure = 1.03 + .10 * twilight;
+    this.renderer.toneMappingExposure = Math.max(0.55, this._baseExposure + (this.postfx?.fx.exposureBias || 0));
     this.night.value = night;
+    this.dusk.value = 1 - THREE.MathUtils.smoothstep(elevation, 1, 13);
     this.snow.value = 0;
     for (const [m, light] of this.nightLights) {
-      m.emissiveIntensity = light.base + night * light.gain;
+      const k = Math.max(night, this.dusk.value * 0.65);
+      m.emissiveIntensity = light.base + k * light.gain;
     }
+    this.postfx?.updateLighting('sunny', night, false);
   }
 
   _winterLight() {
     const p = SEASON_PRESETS.winter;
     this.skyUniforms.daylight.value = -1;
     this.night.value = 0;
+    this.dusk.value = 0;
     this.snow.value = 1;
     this.fillLight.position.set(-120, 75, -100);
     for (const [m, light] of this.nightLights) m.emissiveIntensity = light.base;
@@ -757,11 +869,13 @@ class CampusWalkthrough {
     this.hemiLight.groundColor.setHex(p.hemiGround);
     this.hemiLight.intensity = p.hemiIntensity;
     this.fillLight.intensity = 0.45;
-    this.scene.environmentIntensity = 0.78;
+    this.scene.environmentIntensity = 0.85;
 
     this.scene.fog.color.setHex(p.fogColor);
     this.scene.fog.density = p.fogDensity;
-    this.renderer.toneMappingExposure = p.exposure;
+    this._baseExposure = p.exposure;
+    this.renderer.toneMappingExposure = Math.max(0.55, p.exposure + (this.postfx?.fx.exposureBias || 0));
+    this.postfx?.updateLighting('winter', 0, true);
   }
 
   async applySeason(seasonKey, trySwapGlb = true) {
@@ -883,8 +997,9 @@ class CampusWalkthrough {
 
   capturePhoto() {
     const portrait = this.cameraOrient === 'portrait';
-    const outW = portrait ? 1080 : 1920;
-    const outH = portrait ? 1920 : 1080;
+    const hiRes = (this.renderer.capabilities.maxTextureSize || 2048) >= 4096;
+    const outW = portrait ? (hiRes ? 1440 : 1080) : (hiRes ? 2560 : 1920);
+    const outH = portrait ? (hiRes ? 2560 : 1920) : (hiRes ? 1440 : 1080);
 
     // Match the exact crop visible inside #cam-frame without distortion or zoom
     const rect = this.camFrame.getBoundingClientRect();
@@ -903,8 +1018,12 @@ class CampusWalkthrough {
       this.camera.aspect = outW / outH;
       this.camera.fov = cropFov;
       this.camera.updateProjectionMatrix();
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
+      this.postfx?.resize(outW, outH);
+      if (this.postfx) this.postfx.render();
+      else {
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.camera);
+      }
       dataUrl = this.renderer.domElement.toDataURL('image/png');
     } finally {
       this.renderer.setPixelRatio(prevPR);
@@ -912,8 +1031,12 @@ class CampusWalkthrough {
       this.camera.aspect = prevAspect;
       this.camera.fov = prevFov;
       this.camera.updateProjectionMatrix();
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
+      this.postfx?.resize(prevSize.x, prevSize.y);
+      if (this.postfx) this.postfx.render();
+      else {
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.camera);
+      }
     }
 
     if (!dataUrl) return;
@@ -955,9 +1078,10 @@ class CampusWalkthrough {
     this.drs.setQuality(level, window.devicePixelRatio || 1);
     this._shadowMoveSq = p.shadowMoveDist * p.shadowMoveDist;
 
-    // Resize directional shadow map cleanly on the fly
+    // Resize directional shadow map cleanly on the fly (1024/1536/2048 on iGPU, up to 4096 on discrete GPU)
     const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
-    const targetShadow = Math.min(p.shadowRes, this.lowPower ? 2048 : maxTex);
+    const iGpuCap = level === 'high' ? 2048 : level === 'medium' ? 1536 : 1024;
+    const targetShadow = Math.min(p.shadowRes, this.lowPower ? iGpuCap : maxTex);
     if (this.sunLight.shadow.mapSize.width !== targetShadow) {
       this.sunLight.shadow.mapSize.set(targetShadow, targetShadow);
       this.sunLight.shadow.map?.dispose();
@@ -965,25 +1089,13 @@ class CampusWalkthrough {
     }
 
     // Update texture anisotropy on all loaded campus meshes
-    const maxAniso = Math.min(p.aniso, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
     for (const grp of Object.values(this.loadedModels)) {
-      if (!grp) continue;
-      grp.traverse((obj) => {
-        if (!obj.isMesh || !obj.material) return;
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          for (const tx of [m.map, m.normalMap, m.roughnessMap]) {
-            if (tx && tx.anisotropy !== maxAniso) {
-              tx.anisotropy = maxAniso;
-              tx.needsUpdate = true;
-            }
-          }
-        }
-      });
+      if (grp) this._applyAnisotropy(grp);
     }
 
     this.activeOpt?.setQuality(level, this.camera.position);
     this.waterCtrl?.setQuality(p);
+    this.postfx?.setQuality(level);
     this._shadowAnchor.set(Infinity, Infinity, Infinity);
     this.renderer.shadowMap.needsUpdate = true;
   }
@@ -1003,6 +1115,7 @@ class CampusWalkthrough {
       this.camera.updateProjectionMatrix();
       this.drs.setDpr(window.devicePixelRatio || 1);
       this.renderer.setSize(w, h);
+      this.postfx?.resize(w, h);
       this.phoneVM.resize(w / h, 68);
     });
 
@@ -1338,7 +1451,9 @@ class CampusWalkthrough {
     requestAnimationFrame(this._animate);
     const now = performance.now();
     if (this._lastFrameTs > 0 && this.loadedModels.normal) {
-      this.drs.record(now - this._lastFrameTs, this._isMoving);
+      if (this.drs.record(now - this._lastFrameTs, this._isMoving)) {
+        this.postfx?.resize();
+      }
     }
     this._lastFrameTs = now;
     const dt = Math.min(this.clock.getDelta(), 0.05);
@@ -1350,13 +1465,19 @@ class CampusWalkthrough {
     this.activeOpt?.updateCulling(this.camera.position);
     this._positionSun();
     this._updateSnow(dt);
+    this._updateSakuraPetals(dt);
 
     if (this.phoneVM.isVisible || this.phoneVM.state !== 'idle') {
       this.phoneVM.update(dt, this.elapsed, this.musicApp.getState());
     }
 
-    this.renderer.clear();
-    this.renderer.render(this.scene, this.camera);
+    if (this.postfx) {
+      this.postfx.render();
+      this.renderer.clearDepth();
+    } else {
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    }
     this.phoneVM.render(this.renderer);
 
     if (this.loadedModels.normal) {

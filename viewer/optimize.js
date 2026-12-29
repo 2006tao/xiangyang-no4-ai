@@ -4,7 +4,7 @@ const INTERIOR_RE = /^Proto_(Classroom|TeachersOffice|ScienceLab)_/;
 const GROUNDCOVER_RE = /^(Proto_(Purple_Shrub|Shrub_Boxwood|Ornamental_Bush|Lakeside_Reed)|Hedge_Tuft_)/;
 const SHRUB_DOME_RE = /^(Proto_Purple_Shrub_1|Hedge_Tuft_)/;
 const TREE_LEAF_RE = /^Proto_Tree_.*_1$/;
-const TREE_TRUNK_RE = /^Proto_Tree_[^_]+(_2)?$/;
+const TREE_TRUNK_RE = /^Proto_Tree_(?!.*_1$)/;
 const TOPIARY_LEAF_RE = /^Proto_Topiary_Sphere_1$/;
 const FLAT_NO_SHADOW_RE = /^(CampusPath|Court|CitySW)/;
 const FINE_TRIM_MATS = new Set(['dark_metal', 'bronze_metal', 'steel_brushed', 'ac_white']);
@@ -226,31 +226,31 @@ export const QUALITY_PRESETS = {
   low: {
     label: '流畅',
     adaptive: true,
-    minScale: 0.62,
-    maxScaleCap: 0.92,
-    startScale: 0.72,
+    minScale: 0.78,
+    maxScaleCap: 1.0,
+    startScale: 0.90,
     shadowRes: 1024,
     shadowMoveDist: 16,
-    aniso: 2,
+    aniso: 4,
     distScale: 0.68,
     lodScale: 0.58,
-    reflectW: 320,
-    reflectH: 180,
+    reflectW: 384,
+    reflectH: 216,
     reflectMs: 110,
   },
   medium: {
     label: '标准',
     adaptive: true,
-    minScale: 0.85,
-    maxScaleCap: 1.25,
+    minScale: 1.0,
+    maxScaleCap: 1.5,
     startScale: 1.0,
     shadowRes: 2048,
     shadowMoveDist: 10,
-    aniso: 4,
+    aniso: 8,
     distScale: 1.0,
     lodScale: 1.0,
-    reflectW: 512,
-    reflectH: 288,
+    reflectW: 640,
+    reflectH: 360,
     reflectMs: 65,
   },
   high: {
@@ -261,11 +261,11 @@ export const QUALITY_PRESETS = {
     startScale: 1.5,
     shadowRes: 4096,
     shadowMoveDist: 6,
-    aniso: 8,
+    aniso: 16,
     distScale: 2.2,
     lodScale: 3.0,
-    reflectW: 800,
-    reflectH: 450,
+    reflectW: 1024,
+    reflectH: 576,
     reflectMs: 33,
   },
 };
@@ -286,13 +286,32 @@ export class DynamicResolution {
     const p = QUALITY_PRESETS[key];
     this.quality = key;
     this.adaptive = p.adaptive;
-    this.minScale = p.minScale;
-    this.maxScale = key === 'high'
-      ? Math.min(Math.max(dpr, p.startScale), p.maxScaleCap)
-      : Math.min(Math.max(dpr, 1), p.maxScaleCap);
-    this.scale = key === 'high'
-      ? this.maxScale
-      : Math.min(p.startScale, this.maxScale);
+    // Preserve high crispness across HiDPI & 1080p screens:
+    // - iGPU: '高画质' locks crisp 1.25x-1.5x SSAA/native, '标准' starts native >=1.0x (floor 0.92), '流畅' stays >=0.76
+    // - dGPU: '高画质' locks 1.5x-2.0x SSAA, '标准' stays >=1.0x native up to 1.5x
+    if (this.lowPower) {
+      if (key === 'high') {
+        this.minScale = 1.0;
+        this.maxScale = Math.min(Math.max(dpr, 1.0), 1.5);
+        this.scale = this.maxScale;
+      } else if (key === 'medium') {
+        this.minScale = 0.92;
+        this.maxScale = Math.min(Math.max(dpr, 1.0), 1.25);
+        this.scale = Math.min(Math.max(dpr, 1.0), 1.15);
+      } else {
+        this.minScale = 0.76;
+        this.maxScale = Math.min(Math.max(dpr, 1.0), 1.0);
+        this.scale = Math.min(0.88, this.maxScale);
+      }
+    } else {
+      this.minScale = p.minScale;
+      this.maxScale = key === 'high'
+        ? Math.min(Math.max(dpr, p.startScale), p.maxScaleCap)
+        : Math.min(Math.max(dpr, 1.0), p.maxScaleCap);
+      this.scale = key === 'high'
+        ? this.maxScale
+        : Math.min(Math.max(dpr, p.startScale), this.maxScale);
+    }
     this._samples.length = 0;
     this._winMs = 0;
     this._upStreak = 0;
@@ -301,9 +320,17 @@ export class DynamicResolution {
 
   setDpr(dpr) {
     const p = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.medium;
-    this.maxScale = this.quality === 'high'
-      ? Math.min(Math.max(dpr, p.startScale), p.maxScaleCap)
-      : Math.min(Math.max(dpr, 1), p.maxScaleCap);
+    if (this.lowPower) {
+      this.maxScale = this.quality === 'high'
+        ? Math.min(Math.max(dpr, 1.0), 1.5)
+        : this.quality === 'medium'
+          ? Math.min(Math.max(dpr, 1.0), 1.25)
+          : Math.min(Math.max(dpr, 1.0), 1.0);
+    } else {
+      this.maxScale = this.quality === 'high'
+        ? Math.min(Math.max(dpr, p.startScale), p.maxScaleCap)
+        : Math.min(Math.max(dpr, 1.0), p.maxScaleCap);
+    }
     if (!this.adaptive || this.scale > this.maxScale) {
       this.scale = this.maxScale;
       this.renderer.setPixelRatio(this.scale);
@@ -362,7 +389,12 @@ export function optimizeScene(root, { lowPower = false } = {}) {
   root.traverse(obj => {
     if (!obj.isMesh || !obj.geometry || Array.isArray(obj.material)) return;
     if (obj.name.startsWith('Lake_') || obj.name === 'Han_River_Water') return;
-    if (INTERIOR_RE.test(obj.name) || GROUNDCOVER_RE.test(obj.name) || FLAT_NO_SHADOW_RE.test(obj.name)) {
+    const matName = obj.material?.name || '';
+    const isHeroTrim = /Quanxue|SouthGate|Flagpole|Zhimei_Louvered/i.test(obj.name || '');
+    const isFineTrim = FINE_TRIM_MATS.has(matName) && !isHeroTrim;
+    const isDistantContext = /^(City_|JingzhouPrimary_|Xiangyang_North_)/.test(obj.name || '');
+    if (INTERIOR_RE.test(obj.name) || GROUNDCOVER_RE.test(obj.name) || FLAT_NO_SHADOW_RE.test(obj.name)
+        || TOPIARY_LEAF_RE.test(obj.name) || isFineTrim || isDistantContext) {
       obj.castShadow = false;
     }
     const key = `${obj.geometry.uuid}|${obj.material.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}`;
@@ -389,7 +421,7 @@ export function optimizeScene(root, { lowPower = false } = {}) {
     const isTreeLeaf = TREE_LEAF_RE.test(sample.name);
     const isTreeTrunk = TREE_TRUNK_RE.test(sample.name);
     const isTopiaryLeaf = TOPIARY_LEAF_RE.test(sample.name);
-    const cellSize = isInterior ? 65 : isGroundcover ? 105 : 170;
+    const cellSize = isInterior ? 48 : isGroundcover ? 100 : (lowPower ? 135 : 180);
 
     const cells = new Map();
     for (const mesh of list) {
@@ -414,21 +446,22 @@ export function optimizeScene(root, { lowPower = false } = {}) {
     let baseLodDist = Infinity;
     let baseLod2Dist = Infinity;
     if (isShrubDome) {
-      const heavy = geoTriCount(origGeo) > 550;
-      lod0 = heavy ? simplifyByComponents(origGeo, 4, 1.35, 12) : origGeo;
-      lod1 = lazyLOD(origGeo, 0, 1.0, 12);
-      baseLodDist = 52;
-    } else if (isTreeLeaf) {
-      const heavyLeaf = geoTriCount(origGeo) > 900;
       lod0 = origGeo;
-      lod1 = lazyLOD(origGeo, heavyLeaf ? 3 : 2, heavyLeaf ? 1.30 : 1.28, 0);
-      lod2 = lazyLOD(origGeo, heavyLeaf ? 6 : 4, heavyLeaf ? 1.55 : 1.50, 0);
-      baseLodDist = 85;
-      baseLod2Dist = 210;
+      lod1 = lazyLOD(origGeo, 3, 1.38, 12);
+      lod2 = lazyLOD(origGeo, 0, 1.0, 12);
+      baseLodDist = lowPower ? 18 : 28;
+      baseLod2Dist = lowPower ? 44 : 76;
+    } else if (isTreeLeaf) {
+      const heavyLeaf = geoTriCount(origGeo) > 1050;
+      lod0 = origGeo;
+      lod1 = lazyLOD(origGeo, heavyLeaf ? 3 : 2, heavyLeaf ? 1.26 : 1.20, 0);
+      lod2 = lazyLOD(origGeo, heavyLeaf ? 5 : 4, heavyLeaf ? 1.44 : 1.38, 0);
+      baseLodDist = lowPower ? 58 : 115;
+      baseLod2Dist = lowPower ? 125 : 240;
     } else if (isTopiaryLeaf) {
       const heavyTop = geoTriCount(origGeo) > 220;
-      lod1 = lazyLOD(origGeo, heavyTop ? 3 : 2, 1.32, 0);
-      baseLodDist = 60;
+      lod1 = lazyLOD(origGeo, heavyTop ? 3 : 2, 1.34, 0);
+      baseLodDist = lowPower ? 26 : 52;
     }
 
     for (const [ck, meshes] of cells) {
@@ -467,19 +500,21 @@ export function optimizeScene(root, { lowPower = false } = {}) {
         baseLod2Dist: lod2 ? baseLod2Dist : Infinity,
         lodDist: lod1 ? inst.boundingSphere.radius + baseLodDist : Infinity,
         lod2Dist: lod2 ? inst.boundingSphere.radius + baseLod2Dist : Infinity,
+        baseCastShadow: inst.castShadow,
+        shadowCutoff: (isTreeLeaf || isTreeTrunk || isTopiaryLeaf) ? (lowPower ? 64 : 140) : Infinity,
       };
       if (isInterior) {
         inst.userData.interiorChunk = true;
-        entry.baseMaxDist = 52;
+        entry.baseMaxDist = lowPower ? 20 : 34;
         reflectionHidden.push(inst);
       } else if (isGroundcover) {
         inst.userData.groundcoverChunk = true;
-        entry.baseMaxDist = 140;
+        entry.baseMaxDist = lowPower ? 95 : 140;
         reflectionHidden.push(inst);
       } else if (isTreeTrunk) {
-        entry.baseMaxDist = 230;
+        entry.baseMaxDist = lowPower ? 185 : 230;
       } else if (isTopiaryLeaf) {
-        entry.baseMaxDist = 175;
+        entry.baseMaxDist = lowPower ? 125 : 175;
       }
       if (entry.baseMaxDist < Infinity) entry.maxDist = entry.radius + entry.baseMaxDist;
       if (entry.baseMaxDist < Infinity || lod1) managedChunks.push(entry);
@@ -488,21 +523,21 @@ export function optimizeScene(root, { lowPower = false } = {}) {
   }
 
   // 2. Merge remaining small static meshes sharing material + attributes within spatial cells
+  // Use smaller cells (105m) for fine sub-pixel trim so distant dorm mullions & bars cull cleanly on Intel UHD!
   const mergeBuckets = new Map();
-  const mergeCell = 150;
   for (const mesh of staticSingles) {
     if (!mesh.visible || (mesh.geometry.morphAttributes && Object.keys(mesh.geometry.morphAttributes).length)) continue;
-    if (mesh.material.name === 'bark_dark') continue;
     _box.setFromObject(mesh);
     if (_box.isEmpty()) continue;
     _box.getSize(_size);
     const tris = geoTriCount(mesh.geometry);
-    if (tris > 35000 || _size.x > 220 || _size.z > 220) continue;
-    const cx = Math.floor(((_box.min.x + _box.max.x) * 0.5) / mergeCell);
-    const cz = Math.floor(((_box.min.z + _box.max.z) * 0.5) / mergeCell);
+    if (tris > 75000 || _size.x > 260 || _size.z > 260) continue;
     const n = (mesh.name || '').toLowerCase();
     const nonSolid = /leaf|leaves|foliage|grass|flower|bush|shrub|hedge|reed|glass|window_glass|water|lake|pond|snow|cloud|sky|sign|banner|decal/.test(n) ? 1 : 0;
-    const isTrim = FINE_TRIM_MATS.has(mesh.material.name) && !/gate|flag|mingde|plaque/i.test(mesh.name || '') ? 1 : 0;
+    const isTrim = FINE_TRIM_MATS.has(mesh.material.name) && !/gate|flag|mingde|plaque|quanxue|zhimei/i.test(mesh.name || '') ? 1 : 0;
+    const mergeCell = isTrim && lowPower ? 105 : 240;
+    const cx = Math.floor(((_box.min.x + _box.max.x) * 0.5) / mergeCell);
+    const cz = Math.floor(((_box.min.z + _box.max.z) * 0.5) / mergeCell);
     const key = `${mesh.material.uuid}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${nonSolid}|${isTrim}|${attrSignature(mesh.geometry)}|${cx},${cz}`;
     let entry = mergeBuckets.get(key);
     if (!entry) mergeBuckets.set(key, entry = { nonSolid, isTrim, meshes: [] });
@@ -527,13 +562,14 @@ export function optimizeScene(root, { lowPower = false } = {}) {
         m.geometry.dispose();
       }
       if (isTrim) {
-        // Sub-pixel distant metal mullions/railings/AC brackets
+        // Sub-pixel distant metal mullions/railings/AC brackets cull cleanly beyond 95m on Intel UHD!
+        const trimDist = lowPower ? 95 : 230;
         managedChunks.push({
           mesh: combined,
           center: mergedGeo.boundingSphere.center,
           radius: mergedGeo.boundingSphere.radius,
-          baseMaxDist: 230,
-          maxDist: mergedGeo.boundingSphere.radius + 230,
+          baseMaxDist: trimDist,
+          maxDist: mergedGeo.boundingSphere.radius + trimDist,
           lod0: mergedGeo,
           lod1: null,
           lod2: null,
@@ -565,6 +601,10 @@ export function optimizeScene(root, { lowPower = false } = {}) {
       if (c.maxDist < Infinity) {
         c.mesh.visible = dSq <= c.maxDist * c.maxDist;
       }
+      if (c.baseCastShadow && c.shadowCutoff < Infinity) {
+        const sLim = c.radius + c.shadowCutoff;
+        c.mesh.castShadow = c.mesh.visible && dSq <= sLim * sLim;
+      }
       if (c.lod1 && c.mesh.visible) {
         const want = c.lod2 && dSq > c.lod2Dist * c.lod2Dist ? c.lod2()
           : dSq > c.lodDist * c.lodDist ? c.lod1() : c.lod0;
@@ -575,11 +615,16 @@ export function optimizeScene(root, { lowPower = false } = {}) {
 
   function setQuality(level, camPos = null) {
     const p = QUALITY_PRESETS[level] || QUALITY_PRESETS.medium;
+    // Keep iGPU (Intel UHD) LOD & cull curves lean even in '高画质' so far closed rooms & distant 560-tri shrubs never flood the GPU!
+    const dScale = lowPower ? (level === 'high' ? 1.12 : level === 'medium' ? 0.88 : 0.64) : p.distScale;
+    const lScale = lowPower ? (level === 'high' ? 0.92 : level === 'medium' ? 0.68 : 0.48) : p.lodScale;
     for (let i = 0; i < managedChunks.length; i++) {
       const c = managedChunks[i];
-      c.maxDist = c.baseMaxDist < Infinity ? c.radius + c.baseMaxDist * p.distScale : Infinity;
-      c.lodDist = c.baseLodDist < Infinity ? c.radius + c.baseLodDist * p.lodScale : Infinity;
-      c.lod2Dist = c.baseLod2Dist < Infinity ? c.radius + c.baseLod2Dist * p.lodScale : Infinity;
+      const scaled = c.baseMaxDist * dScale;
+      const cap = c.mesh.userData.interiorChunk ? Math.min(lowPower ? 26 : 52, scaled) : scaled;
+      c.maxDist = c.baseMaxDist < Infinity ? c.radius + cap : Infinity;
+      c.lodDist = c.baseLodDist < Infinity ? c.radius + c.baseLodDist * lScale : Infinity;
+      c.lod2Dist = c.baseLod2Dist < Infinity ? c.radius + c.baseLod2Dist * lScale : Infinity;
     }
     if (camPos) updateCulling(camPos, true);
   }

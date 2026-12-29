@@ -88,20 +88,34 @@ assert.equal(grid.hasHitWithin(wallRay, 2.2, 0, 0.5), false, 'should not hit wal
 let appliedPR = 0;
 const fakeRenderer = { setPixelRatio(v) { appliedPR = v; } };
 const drs = new DynamicResolution(fakeRenderer, { lowPower: true, dpr: 1, quality: 'low' });
-assert.equal(drs.scale, 0.72);
+assert.equal(drs.scale, 0.88);
 for (let i = 0; i < 16; i++) drs.record(36, true);
-assert(drs.scale < 0.72 && drs.scale >= 0.62 && appliedPR === drs.scale, `expected step down, got ${drs.scale}`);
+assert(drs.scale < 0.88 && drs.scale >= 0.76 && appliedPR === drs.scale, `expected step down, got ${drs.scale}`);
 const lowScale = drs.scale;
 // Fast frames while idle over 2 windows should gently step back up
 for (let i = 0; i < 70; i++) drs.record(14, false);
 assert(drs.scale > lowScale, `expected calm recovery above ${lowScale}, got ${drs.scale}`);
 
-// Switching to high locks crisp resolution without DRS downscaling even on slow frames
+// On iGPU (lowPower), medium starts at crisp native 1.0x and never drops below 0.92; high locks crisp 1.25x-1.5x!
+drs.setQuality('medium', 1);
+assert.equal(drs.scale, 1.0);
+for (let i = 0; i < 30; i++) drs.record(45, true);
+assert(drs.scale >= 0.92, `iGPU medium floor must stay >=0.92 for clarity, got ${drs.scale}`);
+
 drs.setQuality('high', 1);
-assert.equal(drs.scale, 1.5);
-assert.equal(appliedPR, 1.5);
+assert.equal(drs.scale, 1.0);
+assert.equal(appliedPR, 1.0);
 for (let i = 0; i < 20; i++) drs.record(45, true);
-assert.equal(drs.scale, 1.5, 'high preset must not auto-downscale pixelRatio');
+assert.equal(drs.scale, 1.0, 'iGPU high preset must stay locked at crisp native 1.0x');
+drs.setQuality('high', 2);
+assert.equal(drs.scale, 1.5, 'iGPU high preset on HiDPI should render up to 1.5x');
+
+// On discrete GPU (!lowPower), high preset locks crisp 1.5x supersampling without DRS downscaling
+const drsDgpu = new DynamicResolution(fakeRenderer, { lowPower: false, dpr: 1, quality: 'high' });
+assert.equal(drsDgpu.scale, 1.5);
+assert.equal(appliedPR, 1.5);
+for (let i = 0; i < 20; i++) drsDgpu.record(45, true);
+assert.equal(drsDgpu.scale, 1.5, 'discrete GPU high preset must not auto-downscale pixelRatio');
 
 // Live quality switch on optimizeScene restores full lod0 detail at mid-range in high mode
 opt.setQuality('high', new THREE.Vector3(160, 2, 0));

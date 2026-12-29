@@ -214,7 +214,7 @@ def _convert_all_materials_for_gltf(is_winter=False):
         "stone_step":          ("plaza_granite",    2.0, None, 0.0, 0.80),
         "granite_warm":        ("plaza_granite",    2.6, None, 0.0, 0.75),
         "granite_grey":        ("sidewalk_granite", 2.4, None, 0.0, 0.80),
-        "paver_dark":          ("dark_granite",     2.2, None, 0.0, 0.85),
+        "paver_dark":          ("sidewalk_granite", 2.2, None, 0.0, 0.80),
         "concrete_sidewalk":   ("sidewalk_granite", 2.4, 0.42 if is_winter else None, 0.0, 0.80),
         "stucco_cream":        ("dryhung_cream",    4.8, None, 0.0, 0.85),
         "wall_cream":          ("dryhung_cream",    4.8, None, 0.0, 0.85),
@@ -251,22 +251,26 @@ def _convert_all_materials_for_gltf(is_winter=False):
 
     # 3. Clean physical glTF colors for procedural solid / glass / water / sports / hedge materials
     solids = {
-        "roof_blue_waterproof": ((0.22, 0.42, 0.60), 0.65, 0.0, 1.0),
+        "roof_blue_waterproof": ((0.27, 0.38, 0.48), 0.70, 0.0, 1.0),
         "dark_roof":            ((0.18, 0.20, 0.22), 0.72, 0.0, 1.0),
-        "track_red":            ((0.52, 0.14, 0.11), 0.78, 0.0, 1.0),
-        "soccer_turf":          ((0.86, 0.90, 0.94) if is_winter else (0.14, 0.34, 0.12), 0.85, 0.0, 1.0),
-        "court_blue":           ((0.13, 0.30, 0.54), 0.68, 0.0, 1.0),
-        "court_green":          ((0.14, 0.38, 0.24), 0.68, 0.0, 1.0),
-        "hedge_olive":          ((0.14, 0.29, 0.11), 0.70, 0.0, 1.0),
-        "hedge_purple":         ((0.26, 0.07, 0.10), 0.68, 0.0, 1.0),
-        "leaf_camphor":         ((0.14, 0.30, 0.12), 0.65, 0.0, 1.0),
-        "leaf_shrub":           ((0.16, 0.34, 0.13), 0.65, 0.0, 1.0),
-        "leaf_ginkgo":          ((0.66, 0.54, 0.18), 0.62, 0.0, 1.0),
-        "leaf_sakura":          ((0.86, 0.74, 0.78), 0.62, 0.0, 1.0),
-        "garden_mulch":         ((0.11, 0.08, 0.05), 0.94, 0.0, 1.0),
-        "white_marble":         ((0.84, 0.83, 0.80), 0.38, 0.0, 1.0),
-        "interior_plaster_white": ((0.85, 0.83, 0.79), 0.78, 0.0, 1.0),
-        "arch_glass":           ((0.20, 0.30, 0.38), 0.08, 0.15, 0.38),
+        "track_red":            ((0.48, 0.14, 0.11), 0.78, 0.0, 1.0),
+        "soccer_turf":          ((0.86, 0.90, 0.94) if is_winter else (0.12, 0.30, 0.11), 0.86, 0.0, 1.0),
+        "court_blue":           ((0.14, 0.29, 0.48), 0.68, 0.0, 1.0),
+        "court_green":          ((0.13, 0.34, 0.22), 0.68, 0.0, 1.0),
+        "hedge_olive":          ((0.088, 0.175, 0.050), 0.76, 0.0, 1.0),
+        "hedge_purple":         ((0.185, 0.042, 0.054), 0.74, 0.0, 1.0),
+        "island_olive":         ((0.085, 0.172, 0.048), 0.76, 0.0, 1.0),
+        "island_burgundy":      ((0.182, 0.040, 0.052), 0.74, 0.0, 1.0),
+        "leaf_camphor":         ((0.078, 0.168, 0.050), 0.72, 0.0, 1.0),
+        "leaf_shrub":           ((0.092, 0.186, 0.054), 0.74, 0.0, 1.0),
+        "leaf_ginkgo":          ((0.64, 0.52, 0.16), 0.65, 0.0, 1.0),
+        "leaf_sakura":          ((0.84, 0.72, 0.76), 0.66, 0.0, 1.0),
+        "tree_limewash":        ((0.75, 0.73, 0.69), 0.94, 0.0, 1.0),
+        "garden_mulch":         ((0.18, 0.16, 0.11), 0.94, 0.0, 1.0),
+        "white_marble":         ((0.83, 0.82, 0.79), 0.42, 0.0, 1.0),
+        "interior_plaster_white": ((0.84, 0.82, 0.78), 0.80, 0.0, 1.0),
+        "arch_glass":           ((0.05, 0.09, 0.13), 0.04, 0.18, 0.90),
+        "court_inner_ochre":    ((0.56, 0.44, 0.30), 0.82, 0.0, 1.0),
         "classroom_clear_glass":((0.72, 0.82, 0.88), 0.06, 0.08, 0.22),
         "canteen_clear_glass":  ((0.72, 0.82, 0.88), 0.06, 0.08, 0.24),
         "atrium_glass_rail":    ((0.68, 0.80, 0.86), 0.06, 0.08, 0.30),
@@ -287,6 +291,9 @@ def _convert_all_materials_for_gltf(is_winter=False):
         "glass_shuiyunshu_warm":((0.68, 0.48, 0.26), 0.12, 0.15, 1.0),
         "basketball_backboard_glass": ((0.86, 0.91, 0.94), 0.06, 0.04, 0.24),
         "gym_terrazzo_floor":   ((0.64, 0.61, 0.56), 0.28, 0.0, 1.0),
+        "corridor_terrazzo":    ((0.62, 0.61, 0.58), 0.28, 0.0, 1.0),
+        "corridor_louver_blue": ((0.06, 0.12, 0.20), 0.48, 0.26, 1.0),
+        "dorm_stair_charcoal":  ((0.10, 0.11, 0.13), 0.58, 0.06, 1.0),
         "gym_piloti_wall_white":((0.86, 0.85, 0.82), 0.72, 0.0, 1.0),
         "gym_piloti_pipe_galv": ((0.64, 0.67, 0.70), 0.34, 0.85, 1.0),
         "pingpong_leg_orange":  ((0.76, 0.17, 0.07), 0.32, 0.0, 1.0),
@@ -294,6 +301,14 @@ def _convert_all_materials_for_gltf(is_winter=False):
         "gym_gunmetal_shell":   ((0.16, 0.19, 0.24), 0.42, 0.48, 1.0),
         "gym_recess_red":       ((0.52, 0.11, 0.09), 0.44, 0.12, 1.0),
         "gym_maple_court":      ((0.64, 0.46, 0.25), 0.24, 0.0, 1.0),
+        "gym_fire_pipe_red":    ((0.66, 0.06, 0.05), 0.28, 0.22, 1.0),
+        "canteen_terrace_tile": ((0.56, 0.36, 0.27), 0.72, 0.0,  1.0),
+        "xiangyang_distant_hills": ((0.20, 0.25, 0.26), 0.96, 0.0, 1.0),
+        "xiangyang_far_ridge":     ((0.26, 0.31, 0.35), 0.98, 0.0, 1.0),
+        "gym_brass_valve":      ((0.76, 0.56, 0.20), 0.28, 0.90, 1.0),
+        "court_fence_post":     ((0.05, 0.22, 0.11), 0.40, 0.42, 1.0),
+        "court_fence_mesh":     ((0.06, 0.24, 0.13), 0.45, 0.25, 0.30),
+        "dorm_solar_collector": ((0.03, 0.06, 0.14), 0.18, 0.35, 1.0),
     }
     for mname, (rgb, r, met, alp) in solids.items():
         if mname in mats:
@@ -522,6 +537,7 @@ def main(args, report):
         "Grass_Tuft",
         "Fallen_",
         "Tulip_Patch",
+        "Shuiyunshu",
     )
     hidden = 0
     for obj in bpy.data.objects:
@@ -530,11 +546,11 @@ def main(args, report):
             obj.hide_render = True
             hidden += 1
 
-    # Convert FONT signage to meshes with trimmed curve subdivisions (~10x fewer text tris)
+    # Convert FONT and 2D calligraphy CURVE signage to meshes with trimmed subdivisions
     converted = 0
     bpy.ops.object.select_all(action="DESELECT")
     for obj in list(bpy.data.objects):
-        if obj.type == "FONT" and not obj.hide_viewport:
+        if obj.type in ("FONT", "CURVE") and not obj.hide_viewport:
             if obj.data:
                 obj.data.resolution_u = min(getattr(obj.data, "resolution_u", 12), 3)
                 obj.data.bevel_resolution = min(getattr(obj.data, "bevel_resolution", 2), 1)
@@ -547,17 +563,14 @@ def main(args, report):
                 pass
             obj.select_set(False)
 
-    # Slim ultra-dense groundcover shrub/hedge & tree prototypes (keep hero Xuehai Willow 100% full!)
+    # Slim dense shrub/hedge prototypes (reconstructed multi-lobe trees are already budgeted cleanly!)
     slimmed = 0
     for me in bpy.data.meshes:
         if me.name.startswith(("Proto_Purple_Shrub", "Proto_Hedge_Tuft_")):
-            _slim_shrub_prototype(me, keep_step=5, leaf_scale=1.45)
-            slimmed += 1
-        elif me.name.startswith(("Proto_Tree_Camphor", "Proto_Tree_Ginkgo", "Proto_Tree_Magnolia", "Proto_Tree_Sakura")):
-            _slim_tree_prototype(me, leaf_step=2, leaf_scale=1.20)
+            _slim_shrub_prototype(me, keep_step=3, leaf_scale=1.34)
             slimmed += 1
         elif me.name.startswith("Proto_Topiary_Sphere"):
-            _slim_tree_prototype(me, leaf_step=2, leaf_scale=1.22)
+            _slim_shrub_prototype(me, keep_step=2, leaf_scale=1.24)
             slimmed += 1
 
     # Thin repetitive sub-pixel metal pickets/slats/mullions without touching walls, floors, stairs, or handrails
@@ -571,16 +584,13 @@ def main(args, report):
         seen_bar_me.add(me.name)
         n = obj.name
         if n in ("Campus_Perimeter_Fence", "Shuiyunshu3_PerimeterFence", "Campus_Storm_Drain_Grates"):
-            thinned_faces += _thin_bar_components(me, metal_mats, keep_step=3)
+            thinned_faces += _thin_bar_components(me, metal_mats, keep_step=4)
         elif n.startswith(("Shuiyunshu2_", "Context_Bldg")):
             thinned_faces += _thin_bar_components(me, metal_mats, keep_step=4, all_small_boxes=True)
         elif n.startswith("Shuiyunshu3_") and "#" in n:
             thinned_faces += _thin_bar_components(me, metal_mats, keep_step=3, all_small_boxes=True)
         elif n.startswith("Campus_") and any(k in n for k in ("宿舍", "兰心", "兰蕙", "兰质", "荆玉", "楚玉", "抱玉")):
-            thinned_faces += _thin_bar_components(me, metal_mats, keep_step=3, all_small_boxes=True)
-        elif n.startswith(("Campus_1124", "Campus_1123911308", "JingzhouPrimary_")):
-            # Teaching wings: thin only narrow railing spindles & AC louver slats; keep all structure/handrails
-            thinned_faces += _thin_bar_components(me, metal_mats, keep_step=2)
+            thinned_faces += _thin_bar_components(me, metal_mats, keep_step=4, all_small_boxes=True)
 
     # Decimate distant 1km treeline spheres across the Han River and dense bicycle racks
     for name, ratio in (("Xiangyang_North_Treeline", 0.30), ("Campus_Bicycles_And_Racks", 0.55)):
@@ -613,6 +623,7 @@ def main(args, report):
         export_apply=True,
         export_texcoords=True,
         export_normals=True,
+        export_vertex_color="ACTIVE",
         export_materials="EXPORT",
         export_image_format="WEBP",
         export_image_quality=78,

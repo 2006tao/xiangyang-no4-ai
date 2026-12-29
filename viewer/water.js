@@ -40,10 +40,10 @@ export async function lakeReflections(root, night, sky, hiddenDuringReflect = []
   mirror.position.y = .22;
   mirror.updateMatrixWorld();
   const water = lakes[0].material.clone();
-  water.color.setHex(0x3a5438);
-  water.roughness = .16;
-  water.metalness = .04;
-  water.opacity = .96;
+  water.color.setHex(0x14291f);
+  water.roughness = .11;
+  water.metalness = .05;
+  water.opacity = .98;
   const strength = { value: 0 };
   const phase = { value: 0 };
   if (river?.material.normalMap) {
@@ -57,6 +57,7 @@ export async function lakeReflections(root, night, sky, hiddenDuringReflect = []
     Object.assign(shader.uniforms, {
       lakeMap: tDiffuse, lakeMatrix: textureMatrix, strength, night,
       snowCover: snow,
+      skyMid: sky.midColor, skyBot: sky.bottomColor,
       sunDir: sky.sunDir, sunColor: sky.sunColor, sunVisible: sky.daylight,
     });
     shader.vertexShader = 'varying vec4 vLake; uniform mat4 lakeMatrix;\n' + shader.vertexShader.replace(
@@ -66,22 +67,28 @@ export async function lakeReflections(root, night, sky, hiddenDuringReflect = []
     shader.fragmentShader = `
       varying vec4 vLake;
       uniform sampler2D lakeMap;
-      uniform vec3 sunDir, sunColor;
+      uniform vec3 sunDir, sunColor, skyMid, skyBot;
       uniform float strength, night, snowCover, sunVisible;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 viewDir = normalize(vViewPosition);
       float grazing = 1. - clamp(abs(dot(normal, viewDir)), 0., 1.);
-      float fresnel = .12 + .76 * pow(grazing, 2.2);
+      float fresnel = .12 + .68 * pow(grazing, 2.3);
+      // Deep emerald-slate pond fallback so viewport edges blend invisibly into Xuehai water (ZERO bright baby-blue edge strip!)
+      vec3 fallbackRefl = mix(vec3(.045, .095, .082), mix(vec3(.10, .18, .16), skyMid * .36, .28), .24 + .30 * grazing) * (1. - .72 * night);
+      vec3 reflCol = fallbackRefl;
+      float reflWeight = fresnel * .72;
       if (strength > 0. && vLake.w > 0.) {
         vec2 uv = vLake.xy / vLake.w;
-        vec2 edge = smoothstep(vec2(0.), vec2(.05), min(uv, 1. - uv));
+        vec2 edge = smoothstep(vec2(0.), vec2(.095), min(uv, 1. - uv));
         vec2 bend = (mat3(viewMatrix) * vec3(slope.x, 0., slope.y)).xy;
         vec2 distorted = clamp(uv + vec2(bend.x * .11, (bend.y + slope.x * .35 + slope.y * .42) * .36), .002, .998);
         vec3 reflected = texture2D(lakeMap, distorted).rgb;
-        float weight = strength * edge.x * edge.y * fresnel;
-        vec3 tint = mix(vec3(.86, .94, .84), vec3(.84, .90, .96), snowCover);
-        outgoingLight = mix(outgoingLight, reflected * tint, weight);
+        float planarMix = strength * edge.x * edge.y;
+        reflCol = mix(fallbackRefl, reflected, planarMix);
+        reflWeight = fresnel * mix(.52, .80, planarMix);
       }
+      vec3 tint = mix(vec3(.68, .80, .72), vec3(.82, .88, .95), snowCover);
+      outgoingLight = mix(outgoingLight, reflCol * tint, reflWeight);
       // Subtle sunlit wave sparkle during daylight
       vec3 lightV = normalize(mat3(viewMatrix) * sunDir);
       vec3 halfV = normalize(lightV + viewDir);

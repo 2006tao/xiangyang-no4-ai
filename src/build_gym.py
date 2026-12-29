@@ -285,6 +285,8 @@ def build_gymnasium(mats, col, *, daytime=False):
         mi_piloti_led = len(mat_list); mat_list.append(_make_mat("gym_piloti_led", (0.86, 0.86, 0.84), rough=0.45))
         mi_bb_glass = len(mat_list); mat_list.append(gmats["backboard_glass"])
         mi_exit_green = len(mat_list); mat_list.append(_make_mat("gym_exit_green", (0.06, 0.68, 0.22), rough=0.25, emit_col=(0.08, 0.85, 0.28), emit_str=3.5))
+        mi_fire_pipe = len(mat_list); mat_list.append(_make_mat("gym_fire_pipe_red", (0.66, 0.055, 0.048), rough=0.26, metal=0.22, coat=0.35, coat_rough=0.16))
+        mi_brass = len(mat_list); mat_list.append(_make_mat("gym_brass_valve", (0.76, 0.56, 0.20), rough=0.28, metal=0.92))
     else:
         mi_bb_glass = 4
 
@@ -307,19 +309,25 @@ def build_gymnasium(mats, col, *, daytime=False):
             x_end = 37.8
             _lbox(bm, gx, gy, gang, (x_start + x_end) * 0.5, jy, z_floor + 0.0004, x_end - x_start, 0.006, 0.0008, mi_joint)
 
-        # Crisp 3-step granite approaches cleanly bounded inside colonnade openings (zero protruding west step nub!)
+        # Crisp 3-step granite approaches cleanly flush between flanking piers with squared granite cheek curbs (zero triangular step nub!)
         for st in range(3):
             z_step_top = 0.42 - st * 0.14
             z_step_cz = z_step_top * 0.5
-            # South steps (ly = -24.5 .. -25.85, lx = -3.8 .. 34.6 cleanly flush inside pier reveal!)
-            _lbox(bm, gx, gy, gang, 15.40, yb0 - 0.225 - st * 0.45, z_step_cz, 38.4, 0.45, z_step_top, 5)
+            # South steps spanning cleanly from West-South pier (-4.80) to East-South pier (36.40) -> zero exposed gap!
+            _lbox(bm, gx, gy, gang, 15.80, yb0 - 0.225 - st * 0.45, z_step_cz, 41.2, 0.45, z_step_top, 5)
             # North steps (ly = 16.5 .. 17.85 — 4.4m clear walkway before outdoor basketball hoops!)
-            _lbox(bm, gx, gy, gang, 14.85, yb1 + 0.225 + st * 0.45, z_step_cz, 39.3, 0.45, z_step_top, 5)
+            _lbox(bm, gx, gy, gang, 15.80, yb1 + 0.225 + st * 0.45, z_step_cz, 41.2, 0.45, z_step_top, 5)
             # East steps (lx = 38.0 .. 39.35)
             _lbox(bm, gx, gy, gang, xb1 + 0.225 + st * 0.45, -4.0, z_step_cz, 0.45, 33.0, z_step_top, 5)
-        # Flush paved threshold aprons (South top=0.068m flush with 0.06m intersecting walkways -> zero cliff shadow!)
-        _lbox(bm, gx, gy, gang, 13.5, yb0 - 4.35, 0.032, 46.0, 5.8, 0.072, 6)
-        _lbox(bm, gx, gy, gang, 14.85, yb1 + 4.15, 0.052, 48.0, 5.6, 0.104, 6)
+        # Squared granite cheek curbs neatly capping step ends cleanly flush with flanking piers (zero protruding west nub!)
+        for cx_ck in (-4.68, 36.52):
+            _lbox(bm, gx, gy, gang, cx_ck, yb0 - 0.675, 0.23, 0.24, 1.38, 0.46, 5)
+            _lbox(bm, gx, gy, gang, cx_ck, yb1 + 0.675, 0.23, 0.24, 1.38, 0.46, 5)
+        for cy_ck in (-20.62, 12.62):
+            _lbox(bm, gx, gy, gang, xb1 + 0.675, cy_ck, 0.23, 1.38, 0.24, 0.46, 5)
+        # Flush paved threshold aprons (South extended west to seal corner lawn sliver flush with intersecting sidewalk!)
+        _lbox(bm, gx, gy, gang, 13.5, yb0 - 4.35, 0.032, 51.0, 5.8, 0.072, 6)
+        _lbox(bm, gx, gy, gang, 15.0, yb1 + 4.15, 0.052, 49.0, 5.6, 0.104, 6)
         _lbox(bm, gx, gy, gang, xb1 + 2.65, -4.0, 0.035, 2.6, 36.0, 0.076, 6)
     else:
         _lbox(bm, gx, gy, gang, 13.5, -4.0, 0.28, 54.0, 44.0, 0.56, 5)
@@ -400,86 +408,120 @@ def build_gymnasium(mats, col, *, daytime=False):
         panel((x_east(9.25), -23.0, 9.25), (x_east(9.25), 12.7, 9.25), (x_in_e(9.25), 12.7, 9.25), (x_in_e(9.25), -23.0, 9.25), 1)
         panel((x_in_e(11.60), -23.0, 11.60), (x_in_e(11.60), 12.7, 11.60), (x_east(11.60), 12.7, 11.60), (x_east(11.60), -23.0, 11.60), 1)
 
-        # East-South & East-North slim flared corner shear piers (lx = 36.4..38.0 -> clean corner silhouette, ZERO jutting wedge!)
+        # East-South & East-North corner shear piers: exterior keeps flared ACP shell, NE interior trimmed to slim vertical column at y=15.35 (eliminates slanted white fin inside NE piloti!)
         panel((xb1, yb0, z_floor), (xb1, -21.8, z_floor), (xe_b, -21.8, base), (xe_b, ys_b, base), 0)
-        panel((xb1, 13.8, z_floor), (xb1, yb1, z_floor), (xe_b, yn_b, base), (xe_b, 13.8, base), 0)
-        panel((36.4, -21.8, z_floor), (xb1, -21.8, z_floor), (xe_b, -21.8, base), (36.4, -21.8, base), 1)
-        panel((36.4, -21.8, z_floor), (36.4, yb0, z_floor), (36.4, ys_b, base), (36.4, -21.8, base), 1)
-        panel((xb1, 13.8, z_floor), (36.4, 13.8, z_floor), (36.4, 13.8, base), (xe_b, 13.8, base), 1)
-        panel((36.4, yb1, z_floor), (36.4, 13.8, z_floor), (36.4, 13.8, base), (36.4, yn_b, base), 1)
+        panel((xb1, 15.35, z_floor), (xb1, yb1, z_floor), (xe_b, yn_b, base), (xe_b, 15.35, base), 0)
+        panel((37.05, -21.8, z_floor), (xb1, -21.8, z_floor), (xe_b, -21.8, base), (37.05, -21.8, base), mi_plaster)
+        panel((37.05, -21.8, z_floor), (37.05, yb0, z_floor), (37.05, ys_b, base), (37.05, -21.8, base), mi_plaster)
+        panel((xb1, 15.35, z_floor), (37.05, 15.35, z_floor), (37.05, 15.35, base), (xe_b, 15.35, base), mi_plaster)
+        panel((37.05, yb1, z_floor), (37.05, 15.35, z_floor), (37.05, 15.35, base), (37.05, yb1, base), mi_plaster)
 
-        # South facade: corner ground-to-base piers + wide-open piloti (-4.8..36.4)
+        # South facade: corner ground-to-base piers + wide-open piloti (-4.8..37.05)
         panel(south(xb0, z_floor), south(-4.8, z_floor), south(-4.8, base), south(xw_b, base), 0)
-        panel(south(36.4, z_floor), south(xb1, z_floor), south(xe_b, base), south(36.4, base), 0)
+        panel(south(37.05, z_floor), south(xb1, z_floor), south(xe_b, base), south(37.05, base), 0)
         # Exterior-only dark jamb return at West-South cantilever (stops strictly at yb0, never overlaps white interior wall!)
         panel(south(-4.8, z_floor), (-4.8, yb0, z_floor), (-4.8, yb0, base), south(-4.8, base), 1)
         # Downward-facing (-Z normal!) cantilevered overhang soffit caps closing South, North & East eaves cleanly!
-        panel(south(36.4, base), south(-4.8, base), (-4.8, yb0, base), (36.4, yb0, base), mi_plaster)
-        panel(north(-4.8, base), north(36.4, base), (36.4, yb1, base), (-4.8, yb1, base), mi_plaster)
+        panel(south(37.05, base), south(-4.8, base), (-4.8, yb0, base), (37.05, yb0, base), mi_plaster)
+        panel(north(-4.8, base), north(37.05, base), (37.05, yb1, base), (-4.8, yb1, base), mi_plaster)
         panel((xe_b, 13.8, base), (xe_b, -21.8, base), (xb1, -21.8, base), (xb1, 13.8, base), mi_plaster)
 
-        # Upper South facade (z = base..z_top) with signature stepped dark-glass & clay-red reveal
+        # Upper South facade (z = base..z_top) with TRUE 3D stepped dark-glass & recessed terracotta clay reveal (+ sloped aluminum divider frame!)
         panel(south(xw_b, base), south(xe_b, base), south(span(sill)[1], sill), south(span(sill)[0], sill), 0)
         panel(south(span(head)[0], head), south(span(head)[1], head), south(xt1, z_top), south(xt0, z_top), 0)
         back = yb0 + 0.15
+        back_red = back + 0.22  # step terracotta 22cm deeper than dark glazing for genuine architectural recess shadow!
         for z0, z1, x0, x1, red0, red1 in ((sill, step, -12, -12, 7, 9.8),
                                            (step, head, 4, 5.9, 9.8, 15.5)):
             panel(south(span(z0)[0], z0), south(x0, z0), south(x1, z1), south(span(z1)[0], z1), 0)
             panel(south(32, z0), south(span(z0)[1], z0), south(span(z1)[1], z1), south(32, z1), 0)
             panel((x0, back, z0), (red0, back, z0), (red1, back, z1), (x1, back, z1), 17)
-            panel((red0, back, z0), (32, back, z0), (32, back, z1), (red1, back, z1), 2)
-            for a, b in ((x0, x1), (32, 32)):
-                panel(south(a, z0), south(b, z1), (b, back, z1), (a, back, z0), 1)
-        for a, b, z in ((-12, 32, sill), (-12, 4, step), (5.9, 32, head)):
-            panel(south(a, z), south(b, z), (b, back, z), (a, back, z), 1)
-        for x in range(-11, 8, 2):
+            panel((red0, back_red, z0), (32, back_red, z0), (32, back_red, z1), (red1, back_red, z1), 2)
+            # True 3D recessed reveal return & proud diagonal aluminum mullion separating glass from recessed terracotta!
+            panel((red0, back, z0), (red0, back_red, z0), (red1, back_red, z1), (red1, back, z1), 1)
+            _lcyl(bm, gx, gy, gang, (red0, back - 0.05, z0), (red1, back - 0.05, z1), 0.085, segs=8, mi=1, smooth=False)
+            panel(south(x0, z0), south(x1, z1), (x1, back, z1), (x0, back, z0), 1)
+            panel(south(32, z0), south(32, z1), (32, back_red, z1), (32, back_red, z0), 1)
+        for a, b, z, y_b in ((-12, 7, sill, back), (7, 32, sill, back_red), (-12, 4, step, back),
+                             (5.9, 15.5, head, back), (15.5, 32, head, back_red)):
+            panel(south(a, z), south(b, z), (b, y_b, z), (a, y_b, z), 1)
+        # Clip vertical mullions cleanly to their own glass vs recessed terracotta planes (zero bars slicing across diagonal!)
+        for x in range(-11, 15, 2):
             if 4 <= x <= 5:
-                continue  # diagonal step cutout runs from x=4..5.9
-            high = head if x >= 6 else step
-            _lbox(bm, gx, gy, gang, x, back - 0.05, (sill + high) / 2, 0.09, 0.12, high - sill, 1)
+                continue
+            z_lo_g = sill if x <= 7 else (sill + (step - sill) * (x - 7.0) / 2.8 if x < 9.8 else step + (head - step) * (x - 9.8) / 5.7)
+            z_hi_g = step if x < 6 else head
+            if z_hi_g > z_lo_g + 0.35:
+                _lbox(bm, gx, gy, gang, x, back - 0.04, (z_lo_g + z_hi_g) * 0.5, 0.08, 0.10, z_hi_g - z_lo_g, 1)
         for x in range(9, 32, 2):
-            _lbox(bm, gx, gy, gang, x, back - 0.04, (sill + head) / 2, 0.055, 0.08, head - sill, 1)
-        # Inner south 2F arena wall — strictly north of back=-24.35 across full height!
+            z_hi_r = head if x >= 15.5 else (step + (head - step) * (x - 9.8) / 5.7 if x >= 9.8 else sill + (step - sill) * (x - 7.0) / 2.8)
+            if z_hi_r > sill + 0.35:
+                _lbox(bm, gx, gy, gang, x, back_red - 0.04, (sill + z_hi_r) * 0.5, 0.055, 0.08, z_hi_r - sill, 1)
+        # Inner south 2F arena wall — split cleanly around upper glazed clerestory band (z=9.25..11.60, lx=-10..12) for daylight coherence!
         panel((xw_b + 1.2, y_in_s(z_arena), z_arena), (x_in_e(z_arena), y_in_s(z_arena), z_arena),
+              (x_in_e(9.25), y_in_s(9.25), 9.25), (xw_b + 1.2, y_in_s(9.25), 9.25), 1)
+        panel((xw_b + 1.2, y_in_s(11.60), 11.60), (x_in_e(11.60), y_in_s(11.60), 11.60),
               (x_in_e(z_top), y_in_s(z_top), z_top), (xt0 + 1.4, y_in_s(z_top), z_top), 1)
+        panel((14.0, y_in_s(9.25), 9.25), (x_in_e(9.25), y_in_s(9.25), 9.25),
+              (x_in_e(11.60), y_in_s(11.60), 11.60), (14.0, y_in_s(11.60), 11.60), 1)
+        panel((xw_b + 1.2, y_in_s(9.25), 9.25), (14.0, y_in_s(9.25), 9.25),
+              (14.0, y_in_s(11.60), 11.60), (xw_b + 1.2, y_in_s(11.60), 11.60), 4)
 
-        # Unified ACP curtain-wall seams are driven cleanly by gym_gunmetal_shell (zero redundant double-grid wireframe strips!)
-
-        # North facade: corner ground-to-base piers + wide-open piloti (-4.8..36.4)
+        # North facade: corner ground-to-base piers + wide-open piloti (-4.8..37.05)
         panel(north(-4.8, z_floor), north(xb0, z_floor), north(xw_b, base), north(-4.8, base), 0)
-        panel(north(xb1, z_floor), north(36.4, z_floor), north(36.4, base), north(xe_b, base), 0)
+        panel(north(xb1, z_floor), north(37.05, z_floor), north(37.05, base), north(xe_b, base), 0)
         # Exterior-only dark jamb return at West-North cantilever (stops strictly at yb1, zero overlap with white interior wall!)
         panel((-4.8, yb1, z_floor), north(-4.8, z_floor), north(-4.8, base), (-4.8, yb1, base), 1)
 
-        # Inner 2F north wall split cleanly around upper glazed clerestory band (z=9.25..11.60, lx=-10..6) for exterior-interior coherence!
+        # Inner 2F north wall: acoustic architectural panels behind solid west ACP shell (-16.8..5.9) & real glazed clerestory aligned with exterior window (5.9..32.0)!
         panel((xw_b + 1.2, y_in_n(z_arena), z_arena), (x_in_e(z_arena), y_in_n(z_arena), z_arena),
               (x_in_e(9.25), y_in_n(9.25), 9.25), (xw_b + 1.2, y_in_n(9.25), 9.25), 1)
         panel((xw_b + 1.2, y_in_n(11.60), 11.60), (x_in_e(11.60), y_in_n(11.60), 11.60),
               (x_in_e(z_top), y_in_n(z_top), z_top), (xt0 + 1.4, y_in_n(z_top), z_top), 1)
-        panel((14.0, y_in_n(9.25), 9.25), (x_in_e(9.25), y_in_n(9.25), 9.25),
-              (x_in_e(11.60), y_in_n(11.60), 11.60), (14.0, y_in_n(11.60), 11.60), 1)
-        # Clerestory translucent glass along 2F North upper opening (-10..14, z=9.25..11.60)
-        panel((14.0, y_in_n(9.25), 9.25), (xw_b + 1.2, y_in_n(9.25), 9.25),
-              (xw_b + 1.2, y_in_n(11.60), 11.60), (14.0, y_in_n(11.60), 11.60), 4)
+        panel((32.0, y_in_n(9.25), 9.25), (x_in_e(9.25), y_in_n(9.25), 9.25),
+              (x_in_e(11.60), y_in_n(11.60), 11.60), (32.0, y_in_n(11.60), 11.60), 1)
+        # Solid warm acoustic-slat backing on left side behind opaque ACP exterior (ZERO pitch-black dead cavity next to scoreboard!)
+        panel((5.9, y_in_n(9.25), 9.25), (xw_b + 1.2, y_in_n(9.25), 9.25),
+              (xw_b + 1.2, y_in_n(11.60), 11.60), (5.9, y_in_n(11.60), 11.60), 15)
+        # Glazed clerestory ribbon where exterior north facade has its glazed trapezoid & terracotta recess (5.9..32.0)
+        panel((32.0, y_in_n(9.25), 9.25), (5.9, y_in_n(9.25), 9.25),
+              (5.9, y_in_n(11.60), 11.60), (32.0, y_in_n(11.60), 11.60), 4)
+        for mx_cl in range(-10, 33, 2):
+            _lbox(bm, gx, gy, gang, float(mx_cl), y_in_n(10.42) - 0.04, 10.425, 0.08, 0.14, 2.35, 1)
+        _lbox(bm, gx, gy, gang, 11.0, y_in_n(10.42) - 0.04, 10.42, 43.0, 0.12, 0.08, 1)
         panel(north(xe_b, base), north(xw_b, base), north(span(sill)[0], sill), north(span(sill)[1], sill), 0)
         panel(north(span(head)[1], head), north(span(head)[0], head), north(xt0, z_top), north(xt1, z_top), 0)
         n_back = yb1 - 0.45
+        n_back_red = n_back - 0.22
         for z0, z1, x0, x1, red0, red1 in ((sill, step, -12, -12, 7, 9.8),
                                            (step, head, 4, 5.9, 9.8, 15.5)):
             panel(north(x0, z0), north(span(z0)[0], z0), north(span(z1)[0], z1), north(x1, z1), 0)
             panel(north(span(z0)[1], z0), north(32, z0), north(32, z1), north(span(z1)[1], z1), 0)
             panel((red0, n_back, z0), (x0, n_back, z0), (x1, n_back, z1), (red1, n_back, z1), 17)
-            panel((32, n_back, z0), (red0, n_back, z0), (red1, n_back, z1), (32, n_back, z1), 2)
+            panel((32, n_back_red, z0), (red0, n_back_red, z0), (red1, n_back_red, z1), (32, n_back_red, z1), 2)
+            # True 3D recessed reveal & proud diagonal aluminum mullion separating North glass from recessed terracotta!
+            panel((red0, n_back_red, z0), (red0, n_back, z0), (red1, n_back, z1), (red1, n_back_red, z1), 1)
+            _lcyl(bm, gx, gy, gang, (red0, n_back + 0.05, z0), (red1, n_back + 0.05, z1), 0.085, segs=8, mi=1, smooth=False)
             panel((x0, n_back, z0), north(x0, z0), north(x1, z1), (x1, n_back, z1), 1)
-            panel(north(32, z0), (32, n_back, z0), (32, n_back, z1), north(32, z1), 1)
-        for a, b, z, up in ((-12, 32, sill, True), (-12, 4, step, True), (5.9, 32, head, False)):
+            panel(north(32, z0), (32, n_back_red, z0), (32, n_back_red, z1), north(32, z1), 1)
+        for a, b, z, y_nb, up in ((-12, 7, sill, n_back, True), (7, 32, sill, n_back_red, True),
+                                  (-12, 4, step, n_back, True), (5.9, 15.5, head, n_back, False),
+                                  (15.5, 32, head, n_back_red, False)):
             if up:
-                panel((a, n_back, z), (b, n_back, z), north(b, z), north(a, z), 1)
+                panel((a, y_nb, z), (b, y_nb, z), north(b, z), north(a, z), 1)
             else:
-                panel(north(a, z), north(b, z), (b, n_back, z), (a, n_back, z), 1)
-        for x in range(-11, 32, 2):
-            high = head if x >= 6 else step
-            _lbox(bm, gx, gy, gang, x, n_back + 0.045, (sill + high) / 2, 0.06, 0.09, high - sill, 1)
+                panel(north(a, z), north(b, z), (b, y_nb, z), (a, y_nb, z), 1)
+        for x in range(-11, 15, 2):
+            if 4 <= x <= 5:
+                continue
+            z_lo_g = sill if x <= 7 else (sill + (step - sill) * (x - 7.0) / 2.8 if x < 9.8 else step + (head - step) * (x - 9.8) / 5.7)
+            z_hi_g = step if x < 6 else head
+            if z_hi_g > z_lo_g + 0.35:
+                _lbox(bm, gx, gy, gang, x, n_back + 0.045, (z_lo_g + z_hi_g) * 0.5, 0.06, 0.09, z_hi_g - z_lo_g, 1)
+        for x in range(9, 32, 2):
+            z_hi_r = head if x >= 15.5 else (step + (head - step) * (x - 9.8) / 5.7 if x >= 9.8 else sill + (step - sill) * (x - 7.0) / 2.8)
+            if z_hi_r > sill + 0.35:
+                _lbox(bm, gx, gy, gang, x, n_back_red + 0.045, (sill + z_hi_r) * 0.5, 0.055, 0.08, z_hi_r - sill, 1)
 
         # East upper glazed ribbon (transparent arch_glass letting real daylight into 2F!) & crimson 3D sign
         slope_e = (xt1 - xb1) / (z_top - z_floor)
@@ -518,12 +560,23 @@ def build_gymnasium(mats, col, *, daytime=False):
             _lbox(bm, gx, gy, gang, x_perim_e, cy, (z_floor + base) * 0.5, 0.58, 0.58, base - z_floor, mi_plaster)
             _lbox(bm, gx, gy, gang, x_perim_e, cy, z_floor + 0.06, 0.64, 0.64, 0.12, 5)
 
-        # Recessed crimson fire-hydrant cabinets flush on west masonry core walls with clear reflective glass front!
+        # Recessed crimson fire-hydrant cabinets flush on west masonry core walls with visible hose reel + brass nozzle behind clear glass
+        # PLUS floor-standing twin-cylinder fire extinguisher stations (`灭火器箱`)!
         for h_x, h_y in ((-4.78, -16.8), (-4.78, -0.5), (-1.18, 9.5)):
-            _lbox(bm, gx, gy, gang, h_x, h_y, z_floor + 1.18, 0.08, 0.62, 0.82, mi_hydrant)
-            _lbox(bm, gx, gy, gang, h_x + 0.044, h_y, z_floor + 1.25, 0.012, 0.48, 0.46, mi_plaster)
-            _lbox(bm, gx, gy, gang, h_x + 0.056, h_y, z_floor + 1.25, 0.008, 0.48, 0.46, mi_bb_glass)
-            _lbox(bm, gx, gy, gang, h_x + 0.045, h_y, z_floor + 0.90, 0.015, 0.48, 0.14, 1)
+            _lbox(bm, gx, gy, gang, h_x, h_y, z_floor + 1.18, 0.14, 0.66, 0.86, mi_hydrant)
+            _lbox(bm, gx, gy, gang, h_x + 0.045, h_y, z_floor + 1.26, 0.03, 0.50, 0.50, 1)            # recessed dark inner cavity
+            # Visible coiled fire-hose reel + brass valve & spray nozzle inside cabinet!
+            _lcyl(bm, gx, gy, gang, (h_x + 0.055, h_y - 0.10, z_floor + 1.32), (h_x + 0.088, h_y - 0.10, z_floor + 1.32), 0.14, segs=12, mi=mi_fire_pipe)
+            _lcyl(bm, gx, gy, gang, (h_x + 0.065, h_y + 0.14, z_floor + 1.16), (h_x + 0.065, h_y + 0.14, z_floor + 1.44), 0.022, segs=8, mi=mi_brass)
+            _lbox(bm, gx, gy, gang, h_x + 0.082, h_y, z_floor + 1.26, 0.008, 0.50, 0.50, mi_bb_glass)  # clear glass door
+            _lbox(bm, gx, gy, gang, h_x + 0.075, h_y, z_floor + 0.90, 0.016, 0.50, 0.14, mi_plaster)   # lower white placard band
+            _lbox(bm, gx, gy, gang, h_x + 0.085, h_y + 0.24, z_floor + 1.18, 0.025, 0.025, 0.12, 14)   # chrome latch handle
+            # Floor-standing twin-cylinder fire extinguisher box (`灭火器箱`) seated cleanly below/beside hydrant
+            _lbox(bm, gx, gy, gang, h_x + 0.14, h_y - 0.72, z_floor + 0.31, 0.24, 0.52, 0.62, mi_hydrant)
+            _lbox(bm, gx, gy, gang, h_x + 0.25, h_y - 0.72, z_floor + 0.40, 0.02, 0.42, 0.34, 1)
+            for ex_dy in (-0.11, 0.11):
+                _lcyl(bm, gx, gy, gang, (h_x + 0.17, h_y - 0.72 + ex_dy, z_floor + 0.05), (h_x + 0.17, h_y - 0.72 + ex_dy, z_floor + 0.48), 0.068, segs=12, mi=mi_fire_pipe)
+                _lcyl(bm, gx, gy, gang, (h_x + 0.17, h_y - 0.72 + ex_dy, z_floor + 0.48), (h_x + 0.17, h_y - 0.72 + ex_dy, z_floor + 0.56), 0.022, segs=8, mi=mi_brass)
 
         # Crisp White Coffered Waffle-Slab Ceiling (`密肋井字梁`, ~1.6m coffer pitch, shallower open daylight profile!)
         # Solid ceiling soffit plane (z = 4.76..4.80m, strictly below 2F slab bottom z=4.80m -> zero coplanarity!)
@@ -565,7 +618,7 @@ def build_gymnasium(mats, col, *, daytime=False):
                         _lcyl(bm, gx, gy, gang, (lx_d, ly_d, base - 0.14), (lx_d, ly_d, base), 0.085, segs=12, mi=mi_plaster)
                         _lcyl(bm, gx, gy, gang, (lx_d, ly_d, base - 0.15), (lx_d, ly_d, base - 0.135), 0.068, segs=12, mi=mi_piloti_led)
 
-        # Exposed Galvanized Steel Overhead Conduits (segs=16, cleanly wall/soffit terminated — ZERO floating stubs or wall piercing!)
+        # Exposed Galvanized Overhead Conduits + Crimson Fire-Sprinkler Mains (`消防喷淋红管`), Bolted Flanges, Brass Sprinkler Heads & Gate Valves!
         z_pipe_ew = 4.00
         z_pipe_ns = 3.88
         for yp in (-12.35, -2.85, 6.65):
@@ -574,15 +627,27 @@ def build_gymnasium(mats, col, *, daytime=False):
             x_end_p = 33.8
             _lcyl(bm, gx, gy, gang, (x_start_p, yp, z_pipe_ew), (x_end_p, yp, z_pipe_ew), 0.052, segs=16, mi=mi_conduit)
             _lcyl(bm, gx, gy, gang, (x_start_p, yp + 0.20, z_pipe_ew + 0.04), (x_end_p, yp + 0.20, z_pipe_ew + 0.04), 0.025, segs=12, mi=mi_conduit)
+            # Parallel crimson steel fire-sprinkler header pipe (`Ø60mm`) routed at yp+0.36 (+1.01m clear of round columns -> ZERO column piercing!)
+            yp_fire = yp + 0.36
+            _lcyl(bm, gx, gy, gang, (x_start_p, yp_fire, z_pipe_ew), (x_end_p, yp_fire, z_pipe_ew), 0.032, segs=12, mi=mi_fire_pipe)
+            _lcyl(bm, gx, gy, gang, (x_start_p, yp_fire, z_pipe_ew), (x_start_p + 0.06, yp_fire, z_pipe_ew), 0.062, segs=12, mi=mi_fire_pipe)
+            _lcyl(bm, gx, gy, gang, (x_end_p, yp_fire, z_pipe_ew), (x_end_p, yp_fire, base), 0.032, segs=12, mi=mi_fire_pipe)
+            for xf in range(int(math.ceil(x_start_p + 2.0)), 34, 4):
+                # Pipe coupling flange collar + brass pendent sprinkler drop
+                _lcyl(bm, gx, gy, gang, (float(xf) - 0.03, yp_fire, z_pipe_ew), (float(xf) + 0.03, yp_fire, z_pipe_ew), 0.052, segs=10, mi=1)
+                _lcyl(bm, gx, gy, gang, (float(xf), yp_fire, z_pipe_ew - 0.11), (float(xf), yp_fire, z_pipe_ew), 0.012, segs=8, mi=mi_brass)
+                _lcyl(bm, gx, gy, gang, (float(xf), yp_fire, z_pipe_ew - 0.13), (float(xf), yp_fire, z_pipe_ew - 0.11), 0.028, segs=10, mi=mi_brass)
             # Wall flange at west entry + 90-deg upward turn into ceiling soffit at east end (zero open mid-air stub!)
             _lcyl(bm, gx, gy, gang, (x_start_p, yp, z_pipe_ew), (x_start_p + 0.05, yp, z_pipe_ew), 0.085, segs=14, mi=1)
             _lcyl(bm, gx, gy, gang, (x_end_p, yp, z_pipe_ew), (x_end_p, yp, base), 0.052, segs=16, mi=mi_conduit)
             _lcyl(bm, gx, gy, gang, (x_end_p, yp + 0.20, z_pipe_ew + 0.04), (x_end_p, yp + 0.20, base), 0.025, segs=12, mi=mi_conduit)
-            # Threaded rod hangers & horizontal bracket clamps
+            # Threaded rod hangers, horizontal trapeze brackets & overhead electrical junction boxes
             for xh in range(int(math.ceil(x_start_p + 1.5)), 34, 4):
-                _lcyl(bm, gx, gy, gang, (float(xh), yp - 0.07, z_pipe_ew - 0.02), (float(xh), yp - 0.07, base), 0.009, segs=8, mi=mi_conduit)
-                _lcyl(bm, gx, gy, gang, (float(xh), yp + 0.27, z_pipe_ew - 0.02), (float(xh), yp + 0.27, base), 0.009, segs=8, mi=mi_conduit)
-                _lbox(bm, gx, gy, gang, float(xh), yp + 0.10, z_pipe_ew - 0.052, 0.04, 0.40, 0.026, mi_conduit)
+                _lcyl(bm, gx, gy, gang, (float(xh), yp - 0.08, z_pipe_ew - 0.02), (float(xh), yp - 0.08, base), 0.009, segs=8, mi=mi_conduit)
+                _lcyl(bm, gx, gy, gang, (float(xh), yp_fire + 0.08, z_pipe_ew - 0.02), (float(xh), yp_fire + 0.08, base), 0.009, segs=8, mi=mi_conduit)
+                _lbox(bm, gx, gy, gang, float(xh), yp + 0.18, z_pipe_ew - 0.054, 0.04, 0.62, 0.026, mi_conduit)
+                if xh % 8 == 3:
+                    _lbox(bm, gx, gy, gang, float(xh), yp + 0.20, z_pipe_ew + 0.04, 0.16, 0.12, 0.12, mi_conduit)
         for xp in (3.70, 19.70):
             _lcyl(bm, gx, gy, gang, (xp, -22.8, z_pipe_ns), (xp, 14.8, z_pipe_ns), 0.044, segs=16, mi=mi_conduit)
             # Turn both ends cleanly 90-deg upward into ceiling soffit
@@ -590,15 +655,24 @@ def build_gymnasium(mats, col, *, daytime=False):
             _lcyl(bm, gx, gy, gang, (xp, 14.8, z_pipe_ns), (xp, 14.8, base), 0.044, segs=16, mi=mi_conduit)
             for yh in (-20, -14, -8, -2, 4, 10, 14):
                 _lcyl(bm, gx, gy, gang, (xp, float(yh), z_pipe_ns), (xp, float(yh), base), 0.009, segs=8, mi=mi_conduit)
-        # Vertical galvanized downpipes hugging round columns with real stand-off wall brackets
-        for dcx, dcy, y_pipe in ((3.0, 6.0, 6.65), (11.0, -3.5, -2.85), (19.0, 6.0, 6.65), (27.0, -13.0, -12.35)):
+        # Vertical galvanized downpipes & crimson fire-standpipe risers hugging round columns with wall brackets & red wheel gate valves!
+        for d_idx, (dcx, dcy, y_pipe) in enumerate(((3.0, 6.0, 6.65), (11.0, -3.5, -2.85), (19.0, 6.0, 6.65), (27.0, -13.0, -12.35))):
             px_d, py_d = dcx, dcy + 0.38
             _lcyl(bm, gx, gy, gang, (px_d, py_d, z_floor), (px_d, py_d, z_pipe_ew), 0.052, segs=16, mi=mi_conduit)
             _lcyl(bm, gx, gy, gang, (px_d, py_d, z_pipe_ew), (px_d, y_pipe, z_pipe_ew), 0.052, segs=16, mi=mi_conduit)
             for z_cl in (1.4, 2.6, 3.6):
                 _lcyl(bm, gx, gy, gang, (px_d, py_d, z_cl), (px_d, py_d, z_cl + 0.05), 0.066, segs=12, mi=1)
-                # Bracket bar anchoring pipe collar directly into column body
                 _lbox(bm, gx, gy, gang, px_d, dcy + 0.33, z_cl + 0.025, 0.04, 0.14, 0.035, 1)
+            # Paired crimson fire standpipe + brass valve body + red handwheel on columns (11,-3.5) and (27,-13)
+            if d_idx in (1, 3):
+                fx_r, fy_r = dcx + 0.14, dcy + 0.37
+                _lcyl(bm, gx, gy, gang, (fx_r, fy_r, z_floor), (fx_r, fy_r, z_pipe_ew), 0.034, segs=12, mi=mi_fire_pipe)
+                _lcyl(bm, gx, gy, gang, (fx_r, fy_r, z_pipe_ew), (fx_r, y_pipe + 0.36, z_pipe_ew), 0.034, segs=12, mi=mi_fire_pipe)
+                # Brass gate valve body + red wheel + pressure gauge dial at z_floor + 1.38m
+                _lcyl(bm, gx, gy, gang, (fx_r, fy_r, z_floor + 1.30), (fx_r, fy_r, z_floor + 1.46), 0.055, segs=10, mi=mi_brass)
+                _lcyl(bm, gx, gy, gang, (fx_r, fy_r + 0.04, z_floor + 1.38), (fx_r, fy_r + 0.14, z_floor + 1.38), 0.012, segs=8, mi=mi_brass)
+                _lcyl(bm, gx, gy, gang, (fx_r, fy_r + 0.13, z_floor + 1.38), (fx_r, fy_r + 0.16, z_floor + 1.38), 0.085, segs=14, mi=mi_fire_pipe)
+                _lcyl(bm, gx, gy, gang, (fx_r + 0.06, fy_r + 0.05, z_floor + 1.56), (fx_r + 0.06, fy_r + 0.09, z_floor + 1.56), 0.038, segs=12, mi=mi_plaster)
         # Clean floor-to-1.9m light-teal protective pipe/column chase wrapping column (19.0, 6.0) downpipe neatly
         _lbox(bm, gx, gy, gang, 19.0, 6.38, z_floor + 0.94, 0.24, 0.24, 1.88, mi_pad_teal)
 
@@ -670,9 +744,9 @@ def build_gymnasium(mats, col, *, daytime=False):
         m_pp_net = _make_mat("pingpong_net_mesh", (0.032, 0.035, 0.042), rough=0.48, metal=0.18)
         pp_mesh = _build_pingpong_prototype(m_pp_blue, m_pp_edge, m_pp_orange, mats["road_white"], m_pp_net)
 
-        # 30 Linked Instances with generous >=1.5m clearance from all columns, service doors & exterior drip-lines
-        tt_xs = (2.4, 9.0, 15.6, 22.2, 28.8)
-        tt_ys = (-18.0, -9.8, -6.2, -0.6, 3.0, 10.6)
+        # 30 Linked Instances with generous >=2.0m clearance from all columns, service doors & exterior drip-lines
+        tt_xs = (3.4, 9.6, 15.8, 22.0, 28.0)
+        tt_ys = (-17.8, -9.8, -6.2, -0.6, 3.0, 10.2)
         idx_pp = 0
         for ty_l in tt_ys:
             for tx_l in tt_xs:
@@ -888,7 +962,17 @@ def build_gymnasium(mats, col, *, daytime=False):
         _lbox(bm, gx, gy, gang, kx, ccy - 2.45, z_ln, 5.8, 0.055, 0.004, 9)
         _lbox(bm, gx, gy, gang, kx, ccy + 2.45, z_ln, 5.8, 0.055, 0.004, 9)
         _lbox(bm, gx, gy, gang, ccx + end_s * 8.2, ccy, z_ln, 0.055, 4.9, 0.004, 9)
-        # 3-point arc (r=6.75m centered at basket x = ccx + end_s * 12.42)
+        # Free-throw semi-circle (r=1.80m centered at free-throw line ccx + end_s * 8.2)
+        ft_x = ccx + end_s * 8.2
+        for fi in range(12):
+            a0 = math.radians(-90 + fi * 15)
+            a1 = math.radians(-90 + (fi + 1) * 15)
+            p0 = (ft_x - end_s * 1.80 * math.cos(a0), ccy + 1.80 * math.sin(a0))
+            p1 = (ft_x - end_s * 1.80 * math.cos(a1), ccy + 1.80 * math.sin(a1))
+            _lbox(bm, gx, gy, gang, (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, z_ln,
+                  math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.015, 0.05, 0.004, 9,
+                  rz_off=math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
+        # 3-point arc (r=6.75m centered at basket x = ccx + end_s * 12.42) + baseline corner-3 straight tie-ins + restricted arc (r=1.25m)
         bx_arc = ccx + end_s * 12.42
         for ai in range(18):
             th0 = math.radians(-78 + ai * (156 / 18))
@@ -897,6 +981,19 @@ def build_gymnasium(mats, col, *, daytime=False):
             p1 = (bx_arc - end_s * 6.75 * math.cos(th1), ccy + 6.75 * math.sin(th1))
             _lbox(bm, gx, gy, gang, (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, z_ln,
                   math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.02, 0.055, 0.004, 9,
+                  rz_off=math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
+        for s_c3 in (-1.0, 1.0):
+            y_c3 = ccy + s_c3 * 6.75 * math.sin(math.radians(78))
+            x_c3_end = bx_arc - end_s * 6.75 * math.cos(math.radians(78))
+            x_base = ccx + end_s * 13.95
+            _lbox(bm, gx, gy, gang, 0.5 * (x_c3_end + x_base), y_c3, z_ln, abs(x_base - x_c3_end) + 0.04, 0.055, 0.004, 9)
+        for ri_a in range(10):
+            a0 = math.radians(-90 + ri_a * 18)
+            a1 = math.radians(-90 + (ri_a + 1) * 18)
+            p0 = (bx_arc - end_s * 1.25 * math.cos(a0), ccy + 1.25 * math.sin(a0))
+            p1 = (bx_arc - end_s * 1.25 * math.cos(a1), ccy + 1.25 * math.sin(a1))
+            _lbox(bm, gx, gy, gang, (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, z_ln,
+                  math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + 0.015, 0.05, 0.004, 9,
                   rz_off=math.atan2(p1[1] - p0[1], p1[0] - p0[0]))
 
         # Fully connected Pro Basketball Hoop (dark steel base plinth + padded vinyl body + neck + boom + glass board + rim + net!)
@@ -957,12 +1054,30 @@ def build_gymnasium(mats, col, *, daytime=False):
             # Split each riser into 2 walkable concrete steps in each aisle
             _lbox(bm, gx, gy, gang, ax, by - tier_d * 0.25, bz - 0.34, 1.4, tier_d * 0.5, 0.23, 5)
             _lbox(bm, gx, gy, gang, ax, by + tier_d * 0.25, bz - 0.23, 1.4, tier_d * 0.5, 0.46, 5)
-    # Side & rear safety guardrails on bleachers + 2F Arena double egress doors with exit signs
+    # Full-code anchored side, rear & stair-aisle stainless safety guardrails with vertical posts + mid-bars!
+    z_top_b = z_arena + n_tiers * 0.46
     for end_bx in (-3.5, 30.5):
-        _lcyl(bm, gx, gy, gang, (end_bx, y_bleach_front, z_arena + 1.05),
-              (end_bx, y_bleach_back, z_arena + n_tiers * 0.46 + 1.05), 0.028, segs=8, mi=14)
-    _lcyl(bm, gx, gy, gang, (-3.5, y_bleach_back - 0.10, z_arena + n_tiers * 0.46 + 1.05),
-          (30.5, y_bleach_back - 0.10, z_arena + n_tiers * 0.46 + 1.05), 0.028, segs=8, mi=14)
+        for r_dz in (0.55, 1.05):
+            _lcyl(bm, gx, gy, gang, (end_bx, y_bleach_front, z_arena + r_dz),
+                  (end_bx, y_bleach_back, z_top_b + r_dz), 0.026, segs=8, mi=14)
+        for t_p in range(n_tiers + 1):
+            py_g = y_bleach_front + t_p * tier_d
+            pz_g = z_arena + t_p * 0.46
+            _lcyl(bm, gx, gy, gang, (end_bx, py_g, pz_g), (end_bx, py_g, pz_g + 1.08), 0.024, segs=8, mi=14)
+    for r_dz in (0.55, 1.05):
+        _lcyl(bm, gx, gy, gang, (-3.5, y_bleach_back - 0.10, z_top_b + r_dz),
+              (30.5, y_bleach_back - 0.10, z_top_b + r_dz), 0.026, segs=8, mi=14)
+    for rx_p in range(-3, 31, 3):
+        _lcyl(bm, gx, gy, gang, (float(rx_p), y_bleach_back - 0.10, z_top_b),
+              (float(rx_p), y_bleach_back - 0.10, z_top_b + 1.08), 0.022, segs=8, mi=14)
+    # Center stair-aisle tubular handrails on all 3 bleacher stairways
+    for ax in aisle_xs:
+        _lcyl(bm, gx, gy, gang, (ax, y_bleach_front + 0.20, z_arena + 0.92),
+              (ax, y_bleach_back - 0.15, z_top_b + 0.92), 0.024, segs=8, mi=14)
+        for t_p in (0, 2, 4, 6):
+            py_a = y_bleach_front + 0.20 + (t_p / 6.0) * (y_bleach_back - y_bleach_front - 0.35)
+            pz_a = z_arena + (t_p / 6.0) * (z_top_b - z_arena)
+            _lcyl(bm, gx, gy, gang, (ax, py_a, pz_a), (ax, py_a, pz_a + 0.92), 0.020, segs=8, mi=14)
     if daytime:
         # Recessed framed double egress doors + stainless panic bars + glowing green exit signs on 2F East & North concourse corners
         for sy_e in (-15.58, -13.42):
@@ -991,6 +1106,11 @@ def build_gymnasium(mats, col, *, daytime=False):
     for trx in range(-6, 35, 6):
         _lbox(bm, gx, gy, gang, float(trx), tr_cy, z_truss_top, 0.28, tr_len, 0.32, 1)
         _lbox(bm, gx, gy, gang, float(trx), tr_cy, z_truss_bot, 0.24, tr_len, 0.26, 1)
+        # Vertical structural steel wall pilasters & bearing corbels carrying EVERY roof truss down to 2F slab!
+        if daytime:
+            for y_w_tr, sgn_c in ((y_tr_s + 0.18, 1.0), (y_tr_n - 0.18, -1.0)):
+                _lbox(bm, gx, gy, gang, float(trx), y_w_tr, 0.5 * (z_arena + z_truss_top), 0.36, 0.40, z_truss_top - z_arena, 1)
+                _lbox(bm, gx, gy, gang, float(trx), y_w_tr + sgn_c * 0.32, z_truss_bot - 0.26, 0.32, 0.65, 0.56, 1)
         for wi in range(n_web + 1):
             yw = y_tr_s + wi * (tr_len / n_web)
             _lbox(bm, gx, gy, gang, float(trx), yw, (z_truss_top + z_truss_bot) * 0.5, 0.16, 0.16, 1.25, 1)

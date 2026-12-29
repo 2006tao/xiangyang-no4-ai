@@ -1,10 +1,9 @@
 /**
- * Electron Desktop Main Process — 湖北省襄阳四中 1:1 第一人称校园漫游 & YesPlayMusic 随身听歌
+ * Electron Desktop Main Process — 湖北省襄阳四中 3D 实时第一人称校园漫游与随身听歌
  *
  * Starts a single self-contained local Express server (ephemeral port on 127.0.0.1) serving:
- *   - /viewer/*  (100% offline Three.js 1:1 walkthrough + 3D smartphone viewmodel + YesPlayMusic UI)
+ *   - /viewer/*  (100% offline Three.js walkthrough + 3D smartphone music player & camera)
  *   - /export/*  (campus_normal.glb + teleport_points.json)
- *   - /audio/*   (pre-bundled offline campus soundtrack MP3s)
  *   - /api/*     (live NetEase Cloud Music QR login, playlists, search, lyrics & audio-proxy)
  */
 const { app, BrowserWindow, shell } = require('electron');
@@ -15,6 +14,9 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const api = require('@neteasecloudmusicapienhanced/api');
 
+// Keep hardware WebGL acceleration active on Linux/Windows laptops instead of falling back to software rasterizer
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 const AUDIO_EXTS = new Set(['.mp3', '.wav', '.flac', '.ogg', '.m4a']);
 const MIME_BY_EXT = {
   '.mp3': 'audio/mpeg',
@@ -22,6 +24,7 @@ const MIME_BY_EXT = {
   '.flac': 'audio/flac',
   '.ogg': 'audio/ogg',
   '.m4a': 'audio/mp4',
+  '.webp': 'image/webp',
   '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary',
 };
@@ -287,7 +290,7 @@ async function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 640,
-    title: '襄阳四中 1:1 实时第一人称校园漫游 · YesPlayMusic',
+    title: '襄阳四中 3D 校园漫游',
     autoHideMenuBar: true,
     backgroundColor: '#12161e',
     webPreferences: {

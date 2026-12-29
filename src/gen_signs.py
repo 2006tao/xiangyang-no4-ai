@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate crisp 2K architectural signage, cloth banners, book calligraphy, and road signs via Pillow."""
+import json
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "signs"
@@ -64,26 +65,31 @@ def save_open_book_pages():
     for dx in range(-45, 46):
         shade = int(222 - (1 - abs(dx) / 46.0) * 58)
         draw.line([(w // 2 + dx, 0), (w // 2 + dx, h)], fill=(shade, shade - 3, shade - 6))
-    # Red engraved page border frames (matching real photo!)
+    # Fine thin red engraved page border frames + subtle ruled vertical calligraphy guide lines (1:1 to `step_16_shot_2.png`!)
     for x0, x1 in [(70, w // 2 - 70), (w // 2 + 70, w - 70)]:
-        draw.rectangle([x0, 70, x1, h - 70], outline=(168, 42, 34), width=14)
-        draw.rectangle([x0 + 26, 96, x1 - 26, h - 96], outline=(168, 42, 34), width=5)
+        draw.rectangle([x0, 70, x1, h - 70], outline=(168, 46, 38), width=10)
+        draw.rectangle([x0 + 22, 92, x1 - 22, h - 92], outline=(168, 46, 38), width=4)
+        # Subtle ruled vertical page column lines matching real carved marble book
+        for rx in range(x0 + 170, x1 - 120, 210):
+            draw.line([(rx, 96), (rx, h - 96)], fill=(192, 188, 180), width=3)
 
-    font = load_font(FONT_SERIF, 210)
-    # Left page: 追 求 / 卓 越 (two vertical columns)
-    left_cols = [("追", "求"), ("卓", "越")]
+    font = load_font(FONT_SERIF, 225)
+    ink = (36, 36, 40)  # Crisp charcoal-black carved calligraphy ink (`step_16_shot_2.png`!)
+    # Traditional vertical right-to-left columns:
+    # Left page: right col 追/求, left col 卓/越
+    left_cols = [("卓", "越"), ("追", "求")]
     for ci, col in enumerate(left_cols):
-        cx = 340 + ci * 310
+        cx = 285 + ci * 340
         for ri, ch in enumerate(col):
-            cy = 240 + ri * 400
-            draw.text((cx, cy), ch, font=font, fill=(115, 34, 28))
-    # Right page: 崇 尚 / 科 学
-    right_cols = [("崇", "尚"), ("科", "学")]
+            cy = 235 + ri * 405
+            draw.text((cx, cy), ch, font=font, fill=ink)
+    # Right page: right col 崇/尚, left col 科/學
+    right_cols = [("科", "學"), ("崇", "尚")]
     for ci, col in enumerate(right_cols):
-        cx = w // 2 + 230 + ci * 310
+        cx = w // 2 + 215 + ci * 340
         for ri, ch in enumerate(col):
-            cy = 240 + ri * 400
-            draw.text((cx, cy), ch, font=font, fill=(115, 34, 28))
+            cy = 235 + ri * 405
+            draw.text((cx, cy), ch, font=font, fill=ink)
     img.save(OUT / "open_book_pages.png")
 
 
@@ -168,12 +174,93 @@ def save_gym_scoreboard():
     img.save(OUT / "gym_scoreboard.png")
 
 
+def save_calligraphy_plaque(fname, json_path, sub="", bg=(162, 66, 46), fg=(238, 206, 134),
+                            border=None, w=2048, h=306, sub_size=48):
+    """Render official Mi Fu calligraphy vector loops onto a 2K plaque texture with even-odd holes."""
+    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    pw, ph = data["plaque_w"], data["plaque_h"]
+    img = Image.new("RGB", (w, h), bg)
+    draw = ImageDraw.Draw(img)
+    if border:
+        draw.rectangle([16, 16, w - 16, h - 16], outline=border, width=10)
+    mask = Image.new("L", (w, h), 0)
+    top_h = int(h * (0.76 if sub else 1.0))
+    scale_x = w / pw
+    scale_y = top_h / ph
+    sc = min(scale_x, scale_y)
+    ox, oy = w * 0.5, top_h * 0.5
+    for lp in data["loops"]:
+        poly = [(ox + x * sc, oy - y * sc) for x, y in lp["pts"]]
+        tmp = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(tmp).polygon(poly, fill=255)
+        mask = ImageChops.difference(mask, tmp)
+    # Embossed cast shadow + gold fill
+    sh = ImageChops.offset(mask, 5, 6)
+    img.paste((54, 18, 12), (0, 0), sh)
+    img.paste(fg, (0, 0), mask)
+    if sub:
+        f2 = load_font(FONT_SANS, sub_size)
+        b2 = draw.textbbox((0, 0), sub, font=f2)
+        sw = b2[2] - b2[0]
+        draw.text(((w - sw) / 2, top_h + 10), sub, font=f2, fill=fg)
+    img.save(OUT / fname)
+
+
+def save_corridor_lockers():
+    """Generate crisp 1024x1024 tileable 2-col x 2-row warm marigold-orange corridor book lockers (1:1 to real photo)."""
+    w, h = 1024, 1024
+    # Deep burnt-umber frame crevices separating individual locker doors
+    img = Image.new("RGB", (w, h), (108, 52, 12))
+    draw = ImageDraw.Draw(img)
+    cols, rows = 2, 2
+    cw, rh = w // cols, h // rows
+    # Subtle per-door tonal micro-variation so 60+ lockers in a long corridor never look synthetic
+    tints = [(222, 134, 34), (218, 129, 31), (225, 137, 36), (216, 127, 30)]
+    for r in range(rows):
+        for c in range(cols):
+            x0, y0 = c * cw + 7, r * rh + 7
+            x1, y1 = (c + 1) * cw - 7, (r + 1) * rh - 7
+            base = tints[(r * cols + c) % len(tints)]
+            # Subtle vertical studio gradient across each steel door face
+            for yy in range(y0, y1):
+                frac = (yy - y0) / max(1, y1 - y0)
+                sh = 1.04 - 0.11 * frac
+                col = (min(255, int(base[0] * sh)), min(255, int(base[1] * sh)), min(255, int(base[2] * sh)))
+                draw.line([(x0, yy), (x1, yy)], fill=col)
+            # Crisp specular top/left bevel highlight & bottom/right shadow lip
+            draw.line([(x0, y0), (x1, y0)], fill=(246, 174, 82), width=3)
+            draw.line([(x0, y0), (x0, y1)], fill=(240, 166, 74), width=3)
+            draw.line([(x0, y1), (x1, y1)], fill=(154, 80, 18), width=4)
+            draw.line([(x1, y0), (x1, y1)], fill=(154, 80, 18), width=4)
+            # Small black rotary key-lock plate + silver keyhole on left edge (mid-height, matching real photo!)
+            lx0, ly0 = x0 + 36, (y0 + y1) // 2 - 42
+            draw.rectangle([lx0, ly0, lx0 + 28, ly0 + 84], fill=(34, 36, 40), outline=(145, 76, 18), width=2)
+            draw.ellipse([lx0 + 6, ly0 + 16, lx0 + 22, ly0 + 32], fill=(176, 180, 186), outline=(52, 54, 58), width=1)
+            draw.rectangle([lx0 + 12, ly0 + 21, lx0 + 16, ly0 + 28], fill=(24, 26, 30))
+            draw.rectangle([lx0 + 6, ly0 + 46, lx0 + 22, ly0 + 74], fill=(20, 22, 26))
+            # Crisp 5-slit ventilation louver column in lower-center of door
+            vx0, vx1 = (x0 + x1) // 2 - 34, (x0 + x1) // 2 + 34
+            vy_start = y0 + int((y1 - y0) * 0.62)
+            for k in range(5):
+                vy = vy_start + k * 24
+                draw.rectangle([vx0, vy, vx1, vy + 9], fill=(116, 58, 12))
+                draw.line([(vx0, vy + 10), (vx1, vy + 10)], fill=(244, 168, 72), width=2)
+    img.save(OUT / "corridor_lockers_orange.png")
+
+
 def main():
-    # South gate & West gate plaques
-    save_plaque("south_gate_plaque.png", "湖北襄阳四中", "", bg=(146, 46, 36), fg=(235, 198, 112),
-                border=(190, 142, 74), title_size=200, w=2048, h=460)
-    save_plaque("west_gate_plaque.png", "湖北襄阳四中", "成就最好的自己 · 环城南路校区",
-                bg=(58, 54, 48), fg=(238, 206, 126), border=(196, 162, 92), title_size=156, sub_size=50)
+    # South gate & West gate plaques (authentic Mi Fu calligraphy)
+    callig = OUT / "south_gate_calligraphy.json"
+    if callig.is_file():
+        save_calligraphy_plaque("south_gate_plaque.png", callig, "", bg=(162, 66, 46), fg=(238, 206, 134),
+                                border=None, w=2048, h=306)
+        save_calligraphy_plaque("west_gate_plaque.png", callig, "成就最好的自己 · 环城南路校区",
+                                bg=(58, 54, 48), fg=(238, 206, 126), border=(196, 162, 92), w=2048, h=420, sub_size=50)
+    else:
+        save_plaque("south_gate_plaque.png", "湖北襄阳四中", "", bg=(146, 46, 36), fg=(235, 198, 112),
+                    border=(190, 142, 74), title_size=200, w=2048, h=460)
+        save_plaque("west_gate_plaque.png", "湖北襄阳四中", "成就最好的自己 · 环城南路校区",
+                    bg=(58, 54, 48), fg=(238, 206, 126), border=(196, 162, 92), title_size=156, sub_size=50)
     save_plaque("shuiyunshu_gate_plaque.png", "水 云 墅", "冠通·水云墅三期 · 桃李湾",
                 bg=(42, 48, 52), fg=(232, 202, 132), border=(178, 148, 92), title_size=168, sub_size=52)
 
@@ -202,10 +289,11 @@ def main():
     save_plaque("notice_honor.png", "襄阳四中 · 高考喜报与荣誉榜", "矢志追梦 · 勇攀高峰 · 荆楚名校",
                 bg=(136, 24, 22), fg=(252, 224, 122), border=(224, 182, 82), font_path=FONT_SERIF, title_size=112, sub_size=50)
 
-    # Open book, street signs & pergola calligraphy wood
+    # Open book, street signs, corridor book lockers & pergola calligraphy wood
     save_open_book_pages()
     save_pergola_wood()
     save_gym_scoreboard()
+    save_corridor_lockers()
     save_street_sign("sign_yuliangping.png", "鱼梁坪大道", "Yuliangping Ave")
     save_street_sign("sign_huancheng.png", "环城南路", "Huancheng S. Rd")
     save_street_sign("sign_yinxing.png", "银杏路", "Yinxing Rd")

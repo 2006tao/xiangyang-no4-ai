@@ -89,57 +89,90 @@ def build(group):
         add_box(bm,*p,z,v.length+.01,w,h,mi,atan2(v.y,v.x))
 
     # The frame bends at the plan vertices. Stone and roof members follow the same joints.
+    # 1:1 to BV1Ga411x7DX step_21_shot_6 & BV17841137KZ step_57_shot_4:
+    # - Sculptural mono-pitched (~8°) canted cedar/teak timber-slat roof bays alternating with open steel-rib bays
+    # - Chunky vertical slatted timber benches tucked between columns + 3-tier zig-zag cantilevered granite water steps!
     spans = 0
     for k,(a,b) in enumerate(zip(pts,pts[1:])):
         n = ceil((b-a).length/3.25)
         def xy(t,side):
             return a.lerp(b,t)+offsets[k].lerp(offsets[k+1],t)*side
-        for side in (-2.14,0,2.14):
-            beam(xy(0,side),xy(1,side),3.74,.13,.18,0)
-        beam(xy(0,0),xy(1,0),3.637,.074,.026,4)
+        # Mono-pitched longitudinal steel eaves: higher on landward side (-2.14 -> 4.02m), lower on waterside (+2.14 -> 3.48m)
+        beam(xy(0,-2.14),xy(1,-2.14),4.02,.13,.18,0)
+        beam(xy(0,0),xy(1,0),3.75,.13,.18,0)
+        beam(xy(0,2.14),xy(1,2.14),3.48,.13,.18,0)
+        beam(xy(0,0),xy(1,0),3.645,.074,.026,4)
         beam(xy(0,2.73),xy(1,2.73),.292,.037,.022,5)
+        def canted_beam(p0,z0,p1,z1,w,h,mi):
+            dxy = p1 - p0
+            plen = (dxy.length**2 + (z1 - z0)**2)**0.5
+            mid = (p0 + p1) * 0.5
+            zm = 0.5 * (z0 + z1)
+            yaw = atan2(dxy.y, dxy.x)
+            pitch = -atan2(z1 - z0, dxy.length)
+            from mathutils import Matrix
+            m = Matrix.Translation((*mid, zm)) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(pitch, 4, 'Y')
+            ret = bmesh.ops.create_cube(bm, size=1.0, matrix=m @ Matrix.Diagonal((plen + 0.02, w, h, 1.0)))
+            vs = set(ret['verts'])
+            for f in bm.faces:
+                if all(v in vs for v in f.verts):
+                    f.material_index = mi
         for i in range(n+int(k==len(dirs)-1)):
             t = i/n
-            for side in (-2.14,2.14):
+            for side, col_h in ((-2.14, 3.68), (2.14, 3.14)):
                 p = xy(t,side)
-                add_box(bm,*p,2.045,.154,.154,3.39,0,atan2(dirs[k].y,dirs[k].x))
+                add_box(bm,*p,0.35 + col_h*0.5,.154,.154,col_h,0,atan2(dirs[k].y,dirs[k].x))
                 add_box(bm,*p,.409,.23,.23,.12,0)
-            beam(xy(t,-2.28),xy(t,2.28),3.73,.145,.191,0)
+            canted_beam(xy(t,-2.28),4.03,xy(t,2.28),3.46,.145,.191,0)
             if i==n:
                 break
-            # Alternate wood-covered and exposed portal bays.
+            # Alternate sculptural canted wood-covered bays and open exposed steel-portal bays (`step_21_shot_6.png`!)
             if spans%2==0:
                 for j in range(8):
                     s = (i+(j+.5)/8)/n
-                    w = (b-a).length/n/8*.64
-                    beam(xy(s,-2.29),xy(s,2.29),3.91,w,.16,1)
-                    for side in (-2.24,2.24):
+                    w = (b-a).length/n/8*.68
+                    # Sloped mono-pitched timber roof slat extending cleanly past both outer timber walls!
+                    canted_beam(xy(s,-2.36),4.22,xy(s,2.36),3.62,w,.16,1)
+                    for side, slat_top in ((-2.24, 4.18), (2.24, 3.58)):
                         p = xy(s,side)
                         normal = xy(s,1)-xy(s,0)
                         angle = atan2(-normal.x,normal.y)
-                        add_box(bm,*p,2.168,w,.124,3.62,1,angle)
-                        for z in (.53,3.71):
+                        slat_h = slat_top - 0.36
+                        add_box(bm,*p,0.36 + slat_h*0.5,w,.132,slat_h,1,angle)
+                        for z in (.53, slat_top - 0.16):
                             normal.normalize()
-                            head = p+normal*(.063 if side>0 else -.063)
+                            head = p+normal*(.067 if side>0 else -.067)
                             end = head+normal*(.006 if side>0 else -.006)
                             add_cyl_along(bm,(*head,z),(*end,z),.016,segs=8,mat_idx=0)
                         if side < 0 and j==3:
                             # Interior face, viewed from the centre of the gallery.
                             axis = Vector((normal.y,-normal.x)).normalized()
-                            q = p+normal.normalized()*.063
+                            q = p+normal.normalized()*.067
                             panel = [bm.verts.new((*(q+axis*w*dx),z))
                                      for dx,z in ((.49,.49),(-.49,.49),(-.49,3.62),(.49,3.62))]
                             face = bm.faces.new(panel)
                             face.material_index = 6
                             for loop,st in zip(face.loops,[(0,0),(1,0),(1,1),(0,1)]):
                                 loop[uv].uv = st
+            else:
+                # Open steel-rib bays: warm slatted timber bench boxes tucked neatly along BOTH sides (1:1 to `step_21_shot_6.png` — symmetric, NO single-sided steel rail!)
+                s0_r, s1_r = i / n, (i + 1) / n
+                for sb_side in (-1.78, 1.78):
+                    beam(xy(s0_r + 0.08/n, sb_side), xy(s1_r - 0.08/n, sb_side), 0.54, 0.56, 0.38, 1)
             spans += 1
-        # Castellated water-facing steps. Their top surfaces clear the .22 m pond.
-        count = max(2,round((b-a).length/.87))
+        # Sculptural 3-tier zig-zag cantilevered dark-grey granite waterfront steps grounded solid to z=-0.45m (`step_21_shot_6.png`!)
+        count = max(2,round((b-a).length/.95))
         for j in range(count):
-            for start,end,height,mi in [(2.21,2.76,.339,2),(2.76,3.21+.31*(j%2),.268,3)]:
+            # Alternating cantilevered step projections mimicking real staggered stone blocks jutting over the lake!
+            jig1 = 0.24 * (1 if j % 3 == 0 else (0 if j % 3 == 1 else -0.4))
+            jig2 = 0.42 * (1 if (j + 1) % 3 == 0 else (0.2 if j % 3 == 0 else -0.2))
+            for start,end,height,mi in [
+                (2.21, 2.76, .352, 2),
+                (2.76, 3.24 + jig1, .286, 3),
+                (3.24 + jig1, 3.68 + jig2, .238, 3),
+            ]:
                 vertices = []
-                for z in (.07,height):
+                for z in (-0.45,height):
                     for t,side in ((j/count+.0008,start),((j+1)/count-.0008,start),
                                    ((j+1)/count-.0008,end),(j/count+.0008,end)):
                         vertices.append(bm.verts.new((*xy(t,side),z)))

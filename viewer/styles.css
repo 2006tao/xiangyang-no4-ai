@@ -293,6 +293,7 @@ kbd {
 }
 .time-row button:hover { background: #ffffff21; }
 .time-row button[aria-pressed="true"] { color: #ffd398; border-color: #f0b66080; background: #f0b66018; }
+
 @media (max-width: 850px) {
   #time-panel { right: 3vw; }
   .hud-brand, .hud-pill { display: none; }

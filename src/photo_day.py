@@ -26,21 +26,21 @@ def daylight(scene):
     limit.inputs[1].default_value = (35,35,35)
     link(env.outputs[0],limit.inputs[0])
     link(limit.outputs[0],nt.nodes['Background'].inputs[0])
-    nt.nodes["Background"].inputs["Strength"].default_value = 1.55
+    nt.nodes["Background"].inputs["Strength"].default_value = 1.40
     for i,n in enumerate((limit,env,rot,tc)):
         n.location = (-530-i*265,300)
     sun = bpy.data.lights.new('Photo | sun','SUN')
-    sun.energy, sun.angle, sun.color = 5.55, radians(.78), (1,.933,.842)
+    sun.energy, sun.angle, sun.color = 6.15, radians(.72), (1,.928,.822)
     obj = bpy.data.objects.new(sun.name,sun)
     scene.collection.objects.link(obj)
     obj.location.z = 80
     obj.rotation_euler = Vector((cos(az)*cos(el),sin(az)*cos(el),sin(el))).to_track_quat('Z','Y').to_euler()
     scene.objects['Weather_3D_Clouds'].hide_render = True
-    # Physical LINEAR horizon haze masked strictly to geometry (Depth < 4500m) so Kloofendal sky clouds get 0% grey veil!
+    # Physical LINEAR horizon haze masked strictly to geometry (Depth < 4500m) for authentic aerial perspective!
     scene.view_layers[0].use_pass_mist = True
     scene.view_layers[0].use_pass_z = True
-    w.mist_settings.start = 90.0
-    w.mist_settings.depth = 900.0
+    w.mist_settings.start = 135.0
+    w.mist_settings.depth = 1480.0
     w.mist_settings.falloff = 'LINEAR'
     scene.render.use_compositing = True
     scene.use_nodes = True
@@ -54,10 +54,10 @@ def daylight(scene):
     mask_m.operation = 'MULTIPLY'
     mul = cnt.nodes.new('CompositorNodeMath')
     mul.operation = 'MULTIPLY'
-    mul.inputs[1].default_value = 0.25
+    mul.inputs[1].default_value = 0.34
     mix = cnt.nodes.new('CompositorNodeMixRGB')
     mix.blend_type = 'MIX'
-    mix.inputs[2].default_value = (0.72, 0.77, 0.82, 1.0)
+    mix.inputs[2].default_value = (0.74, 0.79, 0.85, 1.0)
     comp = cnt.nodes.new('CompositorNodeComposite')
     cnt.links.new(rl.outputs['Depth'], is_geo.inputs[0])
     cnt.links.new(rl.outputs['Mist'], mask_m.inputs[0])
@@ -110,10 +110,10 @@ def ripples():
     water = bpy.data.materials['water_lake']
     nt = water.node_tree
     ramp = nodes(water,'MAP_RANGE')[0]
-    ramp.inputs['To Min'].default_value = .012
-    ramp.inputs['To Max'].default_value = .048
+    ramp.inputs['To Min'].default_value = .024
+    ramp.inputs['To Max'].default_value = .074
     bump = nodes(water,'BUMP')[0]
-    bump.inputs['Distance'].default_value = .022
+    bump.inputs['Distance'].default_value = .044
     # Modulate ripple strength by broad wind-streak patches so glassy calm bands alternate with rippled water.
     geo = nodes(water, 'NEW_GEOMETRY')[0]
     vm = nt.nodes.new('ShaderNodeVectorMath'); vm.operation = 'MULTIPLY'
@@ -123,19 +123,19 @@ def ripples():
     nw.inputs['Scale'].default_value = 1.1; nw.inputs['Detail'].default_value = 3.0
     nt.links.new(vm.outputs['Vector'], nw.inputs[0])
     mr = nt.nodes.new('ShaderNodeMapRange')
-    mr.inputs['From Min'].default_value = 0.30; mr.inputs['From Max'].default_value = 0.72
-    mr.inputs['To Min'].default_value = 0.22; mr.inputs['To Max'].default_value = 0.72
+    mr.inputs['From Min'].default_value = 0.28; mr.inputs['From Max'].default_value = 0.72
+    mr.inputs['To Min'].default_value = 0.42; mr.inputs['To Max'].default_value = 0.94
     nt.links.new(nw.outputs['Fac'], mr.inputs['Value'])
     nt.links.new(mr.outputs['Result'], bump.inputs['Strength'])
     for n in nodes(water,'TEX_NOISE'):
         if n != nw and n.inputs['Scale'].default_value > 4:
-            n.inputs['Scale'].default_value = 12.5
-            n.inputs['Detail'].default_value = 1.5
+            n.inputs['Scale'].default_value = 22.0
+            n.inputs['Detail'].default_value = 3.5
     bs = nodes(water,'BSDF_PRINCIPLED')[0]
-    # Deep mirror-pond absorption (near-zero Lambertian diffuse bounce -> eliminates sunlit green triangle in inside.png!)
-    bs.inputs['Base Color'].default_value = (.0025, .0075, .0050, 1)
-    bs.inputs['IOR'].default_value = 1.333
-    bs.inputs['Specular IOR Level'].default_value = 0.64
+    # Luminous deep-emerald mirror pond balanced for BOTH steep aerials (`aerial_xuehai`) AND low closeups (`inside.png`)!
+    bs.inputs['Base Color'].default_value = (.0065, .0162, .0124, 1)
+    bs.inputs['IOR'].default_value = 1.345
+    bs.inputs['Specular IOR Level'].default_value = 0.82
     _mul_ao(nt, bs, dist=0.80, dark=0.45)
 
 
@@ -201,13 +201,26 @@ def finishes():
     hs_ln.inputs['Value'].default_value = 0.90
     nt_ln.links.new(bs_ln.inputs['Base Color'].links[0].from_socket, hs_ln.inputs['Color'])
     geo_ln = nt_ln.nodes.new('ShaderNodeNewGeometry')
-    # Macro lawn variation (subtle mowing/health breakup so open fields never read as smooth felt!)
-    n_mac = nt_ln.nodes.new('ShaderNodeTexNoise'); n_mac.inputs['Scale'].default_value = 0.22; n_mac.inputs['Detail'].default_value = 5.0
+    # Macro lawn variation + subtle directional mowing bands (eliminates billiard-felt look in aerials dorms_overview / track_courts / lab_houde!)
+    n_mac = nt_ln.nodes.new('ShaderNodeTexNoise'); n_mac.inputs['Scale'].default_value = 0.12; n_mac.inputs['Detail'].default_value = 6.0
     nt_ln.links.new(geo_ln.outputs['Position'], n_mac.inputs['Vector'])
+    n_m2 = nt_ln.nodes.new('ShaderNodeTexNoise'); n_m2.inputs['Scale'].default_value = 0.95; n_m2.inputs['Detail'].default_value = 5.0
+    nt_ln.links.new(geo_ln.outputs['Position'], n_m2.inputs['Vector'])
+    w_mow = nt_ln.nodes.new('ShaderNodeTexWave'); w_mow.wave_type = 'BANDS'; w_mow.bands_direction = 'X'
+    w_mow.inputs['Scale'].default_value = 0.11; w_mow.inputs['Distortion'].default_value = 0.35
+    nt_ln.links.new(geo_ln.outputs['Position'], w_mow.inputs['Vector'])
+    mix_m1 = nt_ln.nodes.new('ShaderNodeMath'); mix_m1.operation = 'MULTIPLY_ADD'; mix_m1.inputs[1].default_value = 0.55
+    nt_ln.links.new(n_mac.outputs['Fac'], mix_m1.inputs[0])
+    mul_m2 = nt_ln.nodes.new('ShaderNodeMath'); mul_m2.operation = 'MULTIPLY'; mul_m2.inputs[1].default_value = 0.30
+    nt_ln.links.new(n_m2.outputs['Fac'], mul_m2.inputs[0])
+    nt_ln.links.new(mul_m2.outputs['Value'], mix_m1.inputs[2])
+    mix_m3 = nt_ln.nodes.new('ShaderNodeMath'); mix_m3.operation = 'MULTIPLY_ADD'; mix_m3.inputs[1].default_value = 0.15
+    nt_ln.links.new(w_mow.outputs['Fac'], mix_m3.inputs[0])
+    nt_ln.links.new(mix_m1.outputs['Value'], mix_m3.inputs[2])
     mr_mac = nt_ln.nodes.new('ShaderNodeMapRange')
-    mr_mac.inputs['From Min'].default_value = 0.25; mr_mac.inputs['From Max'].default_value = 0.75
-    mr_mac.inputs['To Min'].default_value = 0.82; mr_mac.inputs['To Max'].default_value = 1.14
-    nt_ln.links.new(n_mac.outputs['Fac'], mr_mac.inputs['Value'])
+    mr_mac.inputs['From Min'].default_value = 0.25; mr_mac.inputs['From Max'].default_value = 0.78
+    mr_mac.inputs['To Min'].default_value = 0.76; mr_mac.inputs['To Max'].default_value = 1.18
+    nt_ln.links.new(mix_m3.outputs['Value'], mr_mac.inputs['Value'])
     sc_mac = nt_ln.nodes.new('ShaderNodeVectorMath'); sc_mac.operation = 'SCALE'
     nt_ln.links.new(hs_ln.outputs['Color'], sc_mac.inputs[0])
     nt_ln.links.new(mr_mac.outputs['Result'], sc_mac.inputs['Scale'])
@@ -236,8 +249,61 @@ def finishes():
             bs_m.inputs['Roughness'].default_value = 0.66 if key == 'paver_dark' else 0.60
             bs_m.inputs['Coat Weight'].default_value = 0.0
         _mul_ao(mat.node_tree, bs_m, dist=0.55 if not ground else 0.42, dark=0.70 if key == 'white_marble' else (0.66 if ground else 0.74))
+        # Natural architectural weathering on vertical stone/stucco facades (P2 realism):
+        # ground rain-splash grime (z < 0.95m) + vertical rainwater runoff streaks + per-ashlar-block tonal/roughness variation!
+        if not ground and key in ('granite_grey', 'granite_warm', 'stucco_cream', 'mingde_grey_pier', 'stone_light', 'white_marble'):
+            nt_w = mat.node_tree
+            geo_w = nt_w.nodes.new('ShaderNodeNewGeometry')
+            sep_w = nt_w.nodes.new('ShaderNodeSeparateXYZ')
+            nt_w.links.new(geo_w.outputs['Position'], sep_w.inputs['Vector'])
+            # Ground splash darkening near z = 0..0.95m
+            spl_mr = nt_w.nodes.new('ShaderNodeMapRange')
+            spl_mr.inputs['From Min'].default_value = 0.04; spl_mr.inputs['From Max'].default_value = 0.95
+            spl_mr.inputs['To Min'].default_value = 0.78 if key != 'white_marble' else 0.88
+            spl_mr.inputs['To Max'].default_value = 1.0
+            nt_w.links.new(sep_w.outputs['Z'], spl_mr.inputs['Value'])
+            # Vertically stretched rain-runoff streaks under sills & parapets
+            str_v = nt_w.nodes.new('ShaderNodeVectorMath'); str_v.operation = 'MULTIPLY'
+            str_v.inputs[1].default_value = (0.58, 0.58, 0.075)
+            nt_w.links.new(geo_w.outputs['Position'], str_v.inputs[0])
+            n_str = nt_w.nodes.new('ShaderNodeTexNoise'); n_str.inputs['Scale'].default_value = 1.1; n_str.inputs['Detail'].default_value = 5.0; n_str.inputs['Roughness'].default_value = 0.65
+            nt_w.links.new(str_v.outputs[0], n_str.inputs['Vector'])
+            str_mr = nt_w.nodes.new('ShaderNodeMapRange')
+            str_mr.inputs['From Min'].default_value = 0.24; str_mr.inputs['From Max'].default_value = 0.76
+            str_mr.inputs['To Min'].default_value = 0.86 if key != 'white_marble' else 0.93
+            str_mr.inputs['To Max'].default_value = 1.05
+            nt_w.links.new(n_str.outputs['Fac'], str_mr.inputs['Value'])
+            # Per-panel dry-hung ashlar stone tonal variation (~1.2m x 0.8m blocks -> kills uniform ArchViz smoothness!)
+            v_ash = nt_w.nodes.new('ShaderNodeTexVoronoi'); v_ash.inputs['Scale'].default_value = 0.82; v_ash.inputs['Randomness'].default_value = 0.08
+            nt_w.links.new(geo_w.outputs['Position'], v_ash.inputs['Vector'])
+            sep_a = nt_w.nodes.new('ShaderNodeSeparateColor'); nt_w.links.new(v_ash.outputs['Color'], sep_a.inputs['Color'])
+            ash_mr = nt_w.nodes.new('ShaderNodeMapRange')
+            ash_mr.inputs['From Min'].default_value = 0.0; ash_mr.inputs['From Max'].default_value = 1.0
+            ash_mr.inputs['To Min'].default_value = 0.93 if key != 'white_marble' else 0.96
+            ash_mr.inputs['To Max'].default_value = 1.05 if key != 'white_marble' else 1.03
+            nt_w.links.new(sep_a.outputs['Red'], ash_mr.inputs['Value'])
+            w_m1 = nt_w.nodes.new('ShaderNodeMath'); w_m1.operation = 'MULTIPLY'
+            nt_w.links.new(spl_mr.outputs['Result'], w_m1.inputs[0])
+            nt_w.links.new(str_mr.outputs['Result'], w_m1.inputs[1])
+            w_mul = nt_w.nodes.new('ShaderNodeMath'); w_mul.operation = 'MULTIPLY'
+            nt_w.links.new(w_m1.outputs['Value'], w_mul.inputs[0])
+            nt_w.links.new(ash_mr.outputs['Result'], w_mul.inputs[1])
+            if bs_m.inputs['Base Color'].is_linked:
+                sc_w = nt_w.nodes.new('ShaderNodeVectorMath'); sc_w.operation = 'SCALE'
+                nt_w.links.new(bs_m.inputs['Base Color'].links[0].from_socket, sc_w.inputs[0])
+                nt_w.links.new(w_mul.outputs['Value'], sc_w.inputs['Scale'])
+                nt_w.links.new(sc_w.outputs[0], bs_m.inputs['Base Color'])
+            # Natural roughness variation across panels & rain streaks (never uniform plastic sheen)
+            if not bs_m.inputs['Roughness'].is_linked:
+                r_base = bs_m.inputs['Roughness'].default_value
+                r_mr = nt_w.nodes.new('ShaderNodeMapRange')
+                r_mr.inputs['From Min'].default_value = 0.24; r_mr.inputs['From Max'].default_value = 0.76
+                r_mr.inputs['To Min'].default_value = max(0.18, r_base - 0.10)
+                r_mr.inputs['To Max'].default_value = min(0.96, r_base + 0.12)
+                nt_w.links.new(n_str.outputs['Fac'], r_mr.inputs['Value'])
+                nt_w.links.new(r_mr.outputs['Result'], bs_m.inputs['Roughness'])
 
-    # Flush-lift CampusPath_1124148405 (+0.023m) + EXACT raycast-aligned granite paver seam strip bridging the black gap in path.png!
+    # Flush-lift CampusPath_1124148405 (+0.023m) + EXACT raycast-aligned granite paver seam strip extending ALL the way past y=-6.6m (zero north green tail!)
     cp_path = bpy.data.objects.get('CampusPath_1124148405')
     if cp_path:
         cp_path.location.z += 0.023
@@ -245,8 +311,8 @@ def finishes():
         import bmesh as _bm_p
         from geom import add_box as _ab_p, finish_bmesh_object as _fbo_p
         bm_slit = _bm_p.new()
-        # Passes dead-center through (-19.08,-73.21), (-19.56,-70.05), (-20.79,-61.84), (-25.41,-30.90)
-        _ab_p(bm_slit, -21.30, -58.0, 0.054, 0.62, 74.0, 0.066, mat_idx=0, rot_z=0.149)
+        # Passes dead-center through (-19.08,-73.21), (-20.79,-61.84), (-25.41,-30.90), (-29.50,-2.0) -> 100% sealed end-to-end (zero far-north notch!)
+        _ab_p(bm_slit, -23.40, -44.0, 0.054, 0.72, 106.0, 0.066, mat_idx=0, rot_z=0.149)
         _fbo_p(bm_slit, 'Photo | Path Granite Seam Strip', [mats['paver_plaza']], bpy.context.scene.collection, bevel=0.004)
 
     # Carved Sesame-White (`芝麻白`) granite mineral speckle + dual-scale micro-crevice AO on white_marble!
@@ -280,41 +346,93 @@ def finishes():
                 if pm and pm.name in ('lawn_grass', 'grass_campus', 'island_olive') and abs(p.normal.z) < 0.38:
                     p.material_index = g_idx
 
-    # Brushed anodized aluminum cladding on Mingde Hall (crisp metallic sheen!)
+    # 1:1 to `douyin_collage.png` top-left & `step_65_shot_2.png`: pale warm-grey dry-hung honed granite 1F plinth (crisp sign legibility even in shade!)
     if 'mingde_silver_panel' in mats:
-        bs_al = nodes(mats['mingde_silver_panel'], 'BSDF_PRINCIPLED')[0]
-        bs_al.inputs['Metallic'].default_value = 0.72
-        bs_al.inputs['Roughness'].default_value = 0.28
-        if 'Anisotropic' in bs_al.inputs:
-            bs_al.inputs['Anisotropic'].default_value = 0.38
-        _mul_ao(mats['mingde_silver_panel'].node_tree, bs_al, dist=0.45, dark=0.72)
+        msp = mats['mingde_silver_panel']
+        patina(msp, pbr/'concrete_wall_004_albedo.jpg', 3.8, .10, 1.24, .0020)
+        bs_al = nodes(msp, 'BSDF_PRINCIPLED')[0]
+        bs_al.inputs['Metallic'].default_value = 0.03
+        bs_al.inputs['Roughness'].default_value = 0.50
+        _mul_ao(msp.node_tree, bs_al, dist=0.50, dark=0.74)
+
+    # Desaturate roof waterproof membrane to realistic weathered slate-blue-grey (eliminates baby-blue roof corners in lake.png!)
+    if 'roof_blue_waterproof' in mats:
+        bs_rb = nodes(mats['roof_blue_waterproof'], 'BSDF_PRINCIPLED')[0]
+        if not bs_rb.inputs['Base Color'].is_linked:
+            bs_rb.inputs['Base Color'].default_value = (0.24, 0.31, 0.39, 1.0)
+        bs_rb.inputs['Roughness'].default_value = 0.72
+        bs_rb.inputs['Specular IOR Level'].default_value = 0.28
+
+    # Matte architectural slate-navy corridor sun-louvers (never neon flat electric blue at oblique angles!)
+    if 'corridor_louver_blue' in mats:
+        bs_lb = nodes(mats['corridor_louver_blue'], 'BSDF_PRINCIPLED')[0]
+        bs_lb.inputs['Base Color'].default_value = (0.052, 0.102, 0.170, 1.0)
+        bs_lb.inputs['Roughness'].default_value = 0.66
+        bs_lb.inputs['Metallic'].default_value = 0.18
+
+    # Tactile powder-coated steel sheen on corridor lockers & polished mineral terrazzo for corridor_mingde_2f.png!
+    for lk_m in ('locker_orange', 'sign_corridor_lockers_orange'):
+        if lk_m in mats:
+            bs_lk = nodes(mats[lk_m], 'BSDF_PRINCIPLED')[0]
+            bs_lk.inputs['Metallic'].default_value = 0.22
+            bs_lk.inputs['Roughness'].default_value = 0.38
+            if 'Coat Weight' in bs_lk.inputs:
+                bs_lk.inputs['Coat Weight'].default_value = 0.15
+                bs_lk.inputs['Coat Roughness'].default_value = 0.28
+    if 'corridor_terrazzo' in mats:
+        bs_ct = nodes(mats['corridor_terrazzo'], 'BSDF_PRINCIPLED')[0]
+        bs_ct.inputs['Roughness'].default_value = 0.26
+        bs_ct.inputs['Specular IOR Level'].default_value = 0.42
+
+    # Clean smooth brushed stainless steel for corridor guardrails & hardware (zero lumpy bump distortion!)
+    if 'steel_brushed' in mats:
+        mst = mats['steel_brushed']; nt_st = mst.node_tree; bs_st = nodes(mst, 'BSDF_PRINCIPLED')[0]
+        for lk_s in list(bs_st.inputs['Normal'].links):
+            nt_st.links.remove(lk_s)
+        bs_st.inputs['Base Color'].default_value = (0.76, 0.78, 0.80, 1.0)
+        bs_st.inputs['Metallic'].default_value = 0.92
+        bs_st.inputs['Roughness'].default_value = 0.22
+
+    # Soft wind-rippled hazy Han River water (breaks vertical barcode reflections across horizon!)
+    if 'han_river_water' in mats:
+        mhr = mats['han_river_water']; nt_hr = mhr.node_tree; bs_hr = nodes(mhr, 'BSDF_PRINCIPLED')[0]
+        bs_hr.inputs['Base Color'].default_value = (0.14, 0.18, 0.21, 1.0)
+        bs_hr.inputs['Roughness'].default_value = 0.28
+        bs_hr.inputs['Metallic'].default_value = 0.04
+        bs_hr.inputs['Specular IOR Level'].default_value = 0.32
+        geo_hr = nt_hr.nodes.new('ShaderNodeNewGeometry')
+        n_hr = nt_hr.nodes.new('ShaderNodeTexNoise'); n_hr.inputs['Scale'].default_value = 0.42; n_hr.inputs['Detail'].default_value = 6.0
+        nt_hr.links.new(geo_hr.outputs['Position'], n_hr.inputs['Vector'])
+        bp_hr = nt_hr.nodes.new('ShaderNodeBump'); bp_hr.inputs['Strength'].default_value = 0.14; bp_hr.inputs['Distance'].default_value = 0.08
+        nt_hr.links.new(n_hr.outputs['Fac'], bp_hr.inputs['Height'])
+        nt_hr.links.new(bp_hr.outputs['Normal'], bs_hr.inputs['Normal'])
 
     for bkey in ('red_brick', 'terracotta_red'):
         if bkey in mats:
             _mul_ao(mats[bkey].node_tree, nodes(mats[bkey], 'BSDF_PRINCIPLED')[0], dist=0.50, dark=0.66)
 
-    # Pure dielectric Low-E architectural window glazing (ZERO diffuse cyan lobe -> ZERO stippled grain in angle.png!)
+    # Clean noise-free Low-E architectural window glazing with smooth gentle wave (ZERO discontinuous Voronoi bump fireflies!)
     if 'arch_glass' in mats:
         mg = mats['arch_glass']
         nt_g = mg.node_tree
         nt_g.nodes.clear()
         out_g = nt_g.nodes.new('ShaderNodeOutputMaterial')
         tr_g = nt_g.nodes.new('ShaderNodeBsdfTransparent')
-        tr_g.inputs['Color'].default_value = (0.74, 0.83, 0.82, 1.0)
+        tr_g.inputs['Color'].default_value = (0.76, 0.84, 0.83, 1.0)
         gl_g = nt_g.nodes.new('ShaderNodeBsdfGlossy')
         gl_g.inputs['Color'].default_value = (0.94, 0.98, 1.0, 1.0)
-        gl_g.inputs['Roughness'].default_value = 0.015
+        gl_g.inputs['Roughness'].default_value = 0.028
         geo_g = nt_g.nodes.new('ShaderNodeNewGeometry')
-        n_gl = nt_g.nodes.new('ShaderNodeTexNoise'); n_gl.inputs['Scale'].default_value = 0.24; n_gl.inputs['Detail'].default_value = 1.0
-        bp_g = nt_g.nodes.new('ShaderNodeBump'); bp_g.inputs['Distance'].default_value = 0.0022; bp_g.inputs['Strength'].default_value = 0.14
+        n_gl = nt_g.nodes.new('ShaderNodeTexNoise'); n_gl.inputs['Scale'].default_value = 0.18; n_gl.inputs['Detail'].default_value = 1.0
         nt_g.links.new(geo_g.outputs['Position'], n_gl.inputs['Vector'])
+        bp_g = nt_g.nodes.new('ShaderNodeBump'); bp_g.inputs['Distance'].default_value = 0.0018; bp_g.inputs['Strength'].default_value = 0.06
         nt_g.links.new(n_gl.outputs['Fac'], bp_g.inputs['Height'])
         nt_g.links.new(bp_g.outputs['Normal'], gl_g.inputs['Normal'])
-        lw_g = nt_g.nodes.new('ShaderNodeLayerWeight'); lw_g.inputs['Blend'].default_value = 0.28
+        lw_g = nt_g.nodes.new('ShaderNodeLayerWeight'); lw_g.inputs['Blend'].default_value = 0.34
         inv_bf_g = nt_g.nodes.new('ShaderNodeMath'); inv_bf_g.operation = 'SUBTRACT'; inv_bf_g.inputs[0].default_value = 1.0
         nt_g.links.new(geo_g.outputs['Backfacing'], inv_bf_g.inputs[1])
         fac_g = nt_g.nodes.new('ShaderNodeMath'); fac_g.operation = 'MULTIPLY_ADD'
-        fac_g.inputs[1].default_value = 0.72; fac_g.inputs[2].default_value = 0.08
+        fac_g.inputs[1].default_value = 0.72; fac_g.inputs[2].default_value = 0.14
         nt_g.links.new(lw_g.outputs['Fresnel'], fac_g.inputs[0])
         fac_mg = nt_g.nodes.new('ShaderNodeMath'); fac_mg.operation = 'MULTIPLY'
         nt_g.links.new(inv_bf_g.outputs['Value'], fac_mg.inputs[0])
@@ -324,17 +442,213 @@ def finishes():
         nt_g.links.new(tr_g.outputs['BSDF'], mix_g.inputs[1])
         nt_g.links.new(gl_g.outputs['BSDF'], mix_g.inputs[2])
         lp_g = nt_g.nodes.new('ShaderNodeLightPath')
-        tr_sg = nt_g.nodes.new('ShaderNodeBsdfTransparent'); tr_sg.inputs['Color'].default_value = (0.84, 0.90, 0.89, 1.0)
+        tr_sg = nt_g.nodes.new('ShaderNodeBsdfTransparent'); tr_sg.inputs['Color'].default_value = (0.86, 0.91, 0.90, 1.0)
         mix_sg = nt_g.nodes.new('ShaderNodeMixShader')
         nt_g.links.new(lp_g.outputs['Is Shadow Ray'], mix_sg.inputs['Fac'])
         nt_g.links.new(mix_g.outputs['Shader'], mix_sg.inputs[1])
         nt_g.links.new(tr_sg.outputs['BSDF'], mix_sg.inputs[2])
         nt_g.links.new(mix_sg.outputs['Shader'], out_g.inputs['Surface'])
+    # Keep dark_interior deep matte charcoal (used on LED screens & shadow reveals), while giving
+    # warm_interior_lit realistic room-grid depth & occasional half-drawn daytime blinds behind building glass!
     if 'dark_interior' in mats:
-        nodes(mats['dark_interior'], 'BSDF_PRINCIPLED')[0].inputs['Base Color'].default_value = (0.032, 0.036, 0.044, 1.0)
+        mdi = mats['dark_interior']; nt_di = mdi.node_tree; bs_di = nodes(mdi, 'BSDF_PRINCIPLED')[0]
+        for sock_n in ('Base Color', 'Emission Color', 'Emission Strength'):
+            if sock_n in bs_di.inputs:
+                for lk_d in list(bs_di.inputs[sock_n].links):
+                    nt_di.links.remove(lk_d)
+        bs_di.inputs['Base Color'].default_value = (0.024, 0.028, 0.034, 1.0)
+        bs_di.inputs['Roughness'].default_value = 0.86
+        if 'Emission Strength' in bs_di.inputs:
+            bs_di.inputs['Emission Strength'].default_value = 0.0
+    if 'warm_interior_lit' in mats:
+        mwi = mats['warm_interior_lit']; nt_wi = mwi.node_tree; bs_wi = nodes(mwi, 'BSDF_PRINCIPLED')[0]
+        for sock_n in ('Base Color', 'Emission Color', 'Emission Strength'):
+            if sock_n in bs_wi.inputs:
+                for lk_w in list(bs_wi.inputs[sock_n].links):
+                    nt_wi.links.remove(lk_w)
+        geo_wi = nt_wi.nodes.new('ShaderNodeNewGeometry')
+        sc_cell = nt_wi.nodes.new('ShaderNodeVectorMath'); sc_cell.operation = 'MULTIPLY'
+        sc_cell.inputs[1].default_value = (0.28, 0.28, 0.27)
+        nt_wi.links.new(geo_wi.outputs['Position'], sc_cell.inputs[0])
+        v_cell = nt_wi.nodes.new('ShaderNodeTexVoronoi'); v_cell.inputs['Scale'].default_value = 1.0; v_cell.inputs['Randomness'].default_value = 0.0
+        nt_wi.links.new(sc_cell.outputs[0], v_cell.inputs['Vector'])
+        sep_c = nt_wi.nodes.new('ShaderNodeSeparateColor'); nt_wi.links.new(v_cell.outputs['Color'], sep_c.inputs['Color'])
+        sep_p = nt_wi.nodes.new('ShaderNodeSeparateXYZ'); nt_wi.links.new(geo_wi.outputs['Position'], sep_p.inputs['Vector'])
+        z_mod = nt_wi.nodes.new('ShaderNodeMath'); z_mod.operation = 'MODULO'; z_mod.inputs[1].default_value = 3.80
+        nt_wi.links.new(sep_p.outputs['Z'], z_mod.inputs[0])
+        z_top = nt_wi.nodes.new('ShaderNodeMath'); z_top.operation = 'GREATER_THAN'; z_top.inputs[1].default_value = 2.15
+        nt_wi.links.new(z_mod.outputs['Value'], z_top.inputs[0])
+        has_bl = nt_wi.nodes.new('ShaderNodeMath'); has_bl.operation = 'GREATER_THAN'; has_bl.inputs[1].default_value = 0.62
+        nt_wi.links.new(sep_c.outputs['Green'], has_bl.inputs[0])
+        bl_mask = nt_wi.nodes.new('ShaderNodeMath'); bl_mask.operation = 'MULTIPLY'
+        nt_wi.links.new(z_top.outputs['Value'], bl_mask.inputs[0]); nt_wi.links.new(has_bl.outputs['Value'], bl_mask.inputs[1])
+        cr_room = nt_wi.nodes.new('ShaderNodeValToRGB')
+        cr_room.color_ramp.elements[0].position = 0.0; cr_room.color_ramp.elements[0].color = (0.034, 0.040, 0.048, 1.0)
+        e_mid = cr_room.color_ramp.elements.new(0.55); e_mid.color = (0.068, 0.075, 0.084, 1.0)
+        cr_room.color_ramp.elements[2].position = 1.0; cr_room.color_ramp.elements[2].color = (0.125, 0.124, 0.118, 1.0)
+        nt_wi.links.new(sep_c.outputs['Red'], cr_room.inputs['Fac'])
+        mix_bl = nt_wi.nodes.new('ShaderNodeMix'); mix_bl.data_type = 'RGBA'
+        mix_bl.inputs['B'].default_value = (0.32, 0.30, 0.27, 1.0)
+        nt_wi.links.new(bl_mask.outputs['Value'], mix_bl.inputs['Factor'])
+        nt_wi.links.new(cr_room.outputs['Color'], mix_bl.inputs['A'])
+        nt_wi.links.new(mix_bl.outputs['Result'], bs_wi.inputs['Base Color'])
+        bs_wi.inputs['Roughness'].default_value = 0.86
+        if 'Emission Strength' in bs_wi.inputs:
+            bs_wi.inputs['Emission Strength'].default_value = 0.0
 
-    # Matte rubber-granule texture + play-scuff wear variation for outdoor basketball/tennis courts!
-    for cname in ('court_green', 'court_apron_red', 'court_blue'):
+    # Natural tonal & weathering variety across distant Xiangyang urban skyline towers (breaks up box repetition!)
+    for sk_key in ('city_facade_beige', 'city_facade_grey', 'city_facade_bluegrey'):
+        if sk_key in mats:
+            msk = mats[sk_key]; nt_sk = msk.node_tree; bs_sk = nodes(msk, 'BSDF_PRINCIPLED')[0]
+            geo_sk = nt_sk.nodes.new('ShaderNodeNewGeometry')
+            sc_sk = nt_sk.nodes.new('ShaderNodeVectorMath'); sc_sk.operation = 'SCALE'; sc_sk.inputs['Scale'].default_value = 0.022
+            nt_sk.links.new(geo_sk.outputs['Position'], sc_sk.inputs[0])
+            v_sk = nt_sk.nodes.new('ShaderNodeTexVoronoi'); v_sk.inputs['Scale'].default_value = 1.0
+            nt_sk.links.new(sc_sk.outputs[0], v_sk.inputs['Vector'])
+            sep_sk = nt_sk.nodes.new('ShaderNodeSeparateColor'); nt_sk.links.new(v_sk.outputs['Color'], sep_sk.inputs['Color'])
+            mr_sk = nt_sk.nodes.new('ShaderNodeMapRange')
+            mr_sk.inputs['From Min'].default_value = 0.0; mr_sk.inputs['From Max'].default_value = 1.0
+            mr_sk.inputs['To Min'].default_value = 0.78; mr_sk.inputs['To Max'].default_value = 1.18
+            nt_sk.links.new(sep_sk.outputs['Red'], mr_sk.inputs['Value'])
+            base_c = tuple(bs_sk.inputs['Base Color'].default_value[:3])
+            c_node = nt_sk.nodes.new('ShaderNodeRGB'); c_node.outputs[0].default_value = (*base_c, 1.0)
+            vm_sk = nt_sk.nodes.new('ShaderNodeVectorMath'); vm_sk.operation = 'SCALE'
+            nt_sk.links.new(bs_sk.inputs['Base Color'].links[0].from_socket if bs_sk.inputs['Base Color'].is_linked else c_node.outputs[0], vm_sk.inputs[0])
+            nt_sk.links.new(mr_sk.outputs['Result'], vm_sk.inputs['Scale'])
+            nt_sk.links.new(vm_sk.outputs[0], bs_sk.inputs['Base Color'])
+
+    # Subtle misty atmospheric shading on distant Xiangyang hills (NEVER brighter than horizon sky — zero chalk-white wall!)
+    for hk in ('xiangyang_distant_hills', 'xiangyang_far_ridge'):
+        if hk in mats:
+            mhk = mats[hk]; nt_h = mhk.node_tree; bs_h = nodes(mhk, 'BSDF_PRINCIPLED')[0]
+            geo_h = nt_h.nodes.new('ShaderNodeNewGeometry')
+            nh = nt_h.nodes.new('ShaderNodeTexNoise'); nh.inputs['Scale'].default_value = 0.006; nh.inputs['Detail'].default_value = 5.0
+            nt_h.links.new(geo_h.outputs['Position'], nh.inputs['Vector'])
+            cr_h = nt_h.nodes.new('ShaderNodeValToRGB')
+            cr_h.color_ramp.elements[0].color = (0.16, 0.21, 0.26, 1.0) if hk == 'xiangyang_distant_hills' else (0.21, 0.26, 0.32, 1.0)
+            cr_h.color_ramp.elements[1].color = (0.23, 0.28, 0.33, 1.0) if hk == 'xiangyang_distant_hills' else (0.27, 0.32, 0.38, 1.0)
+            nt_h.links.new(nh.outputs['Fac'], cr_h.inputs['Fac'])
+            nt_h.links.new(cr_h.outputs['Color'], bs_h.inputs['Base Color'])
+            bs_h.inputs['Roughness'].default_value = 0.99
+            bs_h.inputs['Specular IOR Level'].default_value = 0.0
+    # Terracotta tile-joint wear & roughness variation on Baiweixuan 3F open rooftop dining terrace
+    if 'canteen_terrace_tile' in mats:
+        patina(mats['canteen_terrace_tile'], pbr / 'concrete_floor_worn_02_albedo.jpg', 4.5, 0.26, 0.92, 0.005)
+        _mul_ao(mats['canteen_terrace_tile'].node_tree, nodes(mats['canteen_terrace_tile'], 'BSDF_PRINCIPLED')[0], dist=0.50, dark=0.68)
+
+    # Transparent 2D diamond chain-link wire-mesh shader for 4.0m outdoor basketball court fences (`court_fence_mesh`)!
+    if 'court_fence_mesh' in mats:
+        mf = mats['court_fence_mesh']
+        nt_f = mf.node_tree
+        nt_f.nodes.clear()
+        out_f = nt_f.nodes.new('ShaderNodeOutputMaterial')
+        bs_f = nt_f.nodes.new('ShaderNodeBsdfPrincipled')
+        bs_f.inputs['Base Color'].default_value = (0.042, 0.20, 0.105, 1.0)
+        bs_f.inputs['Metallic'].default_value = 0.35
+        bs_f.inputs['Roughness'].default_value = 0.38
+        tr_f = nt_f.nodes.new('ShaderNodeBsdfTransparent')
+        geo_f = nt_f.nodes.new('ShaderNodeNewGeometry')
+        # 45-degree diagonal crossed wave stripes on (X+Y, Z) world coordinates (~6cm diamond pitch!)
+        sep_f = nt_f.nodes.new('ShaderNodeSeparateXYZ'); nt_f.links.new(geo_f.outputs['Position'], sep_f.inputs['Vector'])
+        add_xy = nt_f.nodes.new('ShaderNodeMath'); add_xy.operation = 'ADD'
+        nt_f.links.new(sep_f.outputs['X'], add_xy.inputs[0]); nt_f.links.new(sep_f.outputs['Y'], add_xy.inputs[1])
+        diag1 = nt_f.nodes.new('ShaderNodeMath'); diag1.operation = 'ADD'
+        nt_f.links.new(add_xy.outputs['Value'], diag1.inputs[0]); nt_f.links.new(sep_f.outputs['Z'], diag1.inputs[1])
+        diag2 = nt_f.nodes.new('ShaderNodeMath'); diag2.operation = 'SUBTRACT'
+        nt_f.links.new(add_xy.outputs['Value'], diag2.inputs[0]); nt_f.links.new(sep_f.outputs['Z'], diag2.inputs[1])
+        def _wire_band(sock):
+            m1 = nt_f.nodes.new('ShaderNodeMath'); m1.operation = 'MULTIPLY'; m1.inputs[1].default_value = 14.5
+            nt_f.links.new(sock, m1.inputs[0])
+            fr = nt_f.nodes.new('ShaderNodeMath'); fr.operation = 'FRACT'
+            nt_f.links.new(m1.outputs['Value'], fr.inputs[0])
+            gt = nt_f.nodes.new('ShaderNodeMath'); gt.operation = 'LESS_THAN'; gt.inputs[1].default_value = 0.12
+            nt_f.links.new(fr.outputs['Value'], gt.inputs[0])
+            return gt.outputs['Value']
+        w1, w2 = _wire_band(diag1.outputs['Value']), _wire_band(diag2.outputs['Value'])
+        wmax = nt_f.nodes.new('ShaderNodeMath'); wmax.operation = 'MAXIMUM'
+        nt_f.links.new(w1, wmax.inputs[0]); nt_f.links.new(w2, wmax.inputs[1])
+        mix_w = nt_f.nodes.new('ShaderNodeMixShader')
+        nt_f.links.new(wmax.outputs['Value'], mix_w.inputs['Fac'])
+        nt_f.links.new(tr_f.outputs['BSDF'], mix_w.inputs[1])
+        nt_f.links.new(bs_f.outputs['BSDF'], mix_w.inputs[2])
+        lp_f = nt_f.nodes.new('ShaderNodeLightPath')
+        tr_sf = nt_f.nodes.new('ShaderNodeBsdfTransparent'); tr_sf.inputs['Color'].default_value = (0.92, 0.94, 0.92, 1.0)
+        mix_sf = nt_f.nodes.new('ShaderNodeMixShader')
+        nt_f.links.new(lp_f.outputs['Is Shadow Ray'], mix_sf.inputs['Fac'])
+        nt_f.links.new(mix_w.outputs['Shader'], mix_sf.inputs[1])
+        nt_f.links.new(tr_sf.outputs['BSDF'], mix_sf.inputs[2])
+        nt_f.links.new(mix_sf.outputs['Shader'], out_f.inputs['Surface'])
+
+    # Camera-ray-clamped + zero-glossy-bounce Library Atrium LED strips & desk lamp shades (100% firefly-free brass & marble!)
+    for em_key, cam_val, diff_val in (('atrium_led_panel', 1.65, 0.25), ('atrium_lamp_shade', 1.85, 0.35)):
+        if em_key in mats:
+            mal = mats[em_key]; nt_al = mal.node_tree; bs_al = nodes(mal, 'BSDF_PRINCIPLED')[0]
+            lp_al = nt_al.nodes.new('ShaderNodeLightPath')
+            em_al = nt_al.nodes.new('ShaderNodeMath'); em_al.operation = 'MULTIPLY_ADD'
+            em_al.inputs[1].default_value = cam_val; em_al.inputs[2].default_value = diff_val
+            nt_al.links.new(lp_al.outputs['Is Camera Ray'], em_al.inputs[0])
+            not_gl = nt_al.nodes.new('ShaderNodeMath'); not_gl.operation = 'SUBTRACT'; not_gl.inputs[0].default_value = 1.0
+            nt_al.links.new(lp_al.outputs['Is Glossy Ray'], not_gl.inputs[1])
+            em_fin = nt_al.nodes.new('ShaderNodeMath'); em_fin.operation = 'MULTIPLY'
+            nt_al.links.new(em_al.outputs['Value'], em_fin.inputs[0])
+            nt_al.links.new(not_gl.outputs['Value'], em_fin.inputs[1])
+            nt_al.links.new(em_fin.outputs['Value'], bs_al.inputs['Emission Strength'])
+    if 'atrium_marble_floor' in mats:
+        _mul_ao(mats['atrium_marble_floor'].node_tree, nodes(mats['atrium_marble_floor'], 'BSDF_PRINCIPLED')[0], dist=0.55, dark=0.74)
+    if 'atrium_stone_wall' in mats:
+        msw = mats['atrium_stone_wall']; nt_sw_a = msw.node_tree; bs_sw_a = nodes(msw, 'BSDF_PRINCIPLED')[0]
+        # Slightly lower rear white wall reflectance (0.76x) + fine plaster bump so 2F wall NEVER clips #FFFFFF!
+        sc_sw = nt_sw_a.nodes.new('ShaderNodeVectorMath'); sc_sw.operation = 'SCALE'; sc_sw.inputs['Scale'].default_value = 0.76
+        if bs_sw_a.inputs['Base Color'].is_linked:
+            nt_sw_a.links.new(bs_sw_a.inputs['Base Color'].links[0].from_socket, sc_sw.inputs[0])
+        else:
+            sc_sw.inputs[0].default_value = bs_sw_a.inputs['Base Color'].default_value[:3]
+        nt_sw_a.links.new(sc_sw.outputs[0], bs_sw_a.inputs['Base Color'])
+        _mul_ao(nt_sw_a, bs_sw_a, dist=0.60, dark=0.70)
+    if 'atrium_oak_warm' in mats:
+        # Authentic honey-oak wood-grain patina, roughness breakup & 6mm bevel (eliminates flat plastic foreground tables/chairs!)
+        moa = mats['atrium_oak_warm']
+        patina(moa, pbr / 'wood_table_worn_albedo.jpg', 1.8, 0.34, 0.94, 0.0025)
+        nt_oa = moa.node_tree; bs_oa = nodes(moa, 'BSDF_PRINCIPLED')[0]
+        geo_oa = nt_oa.nodes.new('ShaderNodeNewGeometry')
+        n_oa = nt_oa.nodes.new('ShaderNodeTexNoise'); n_oa.inputs['Scale'].default_value = 3.2; n_oa.inputs['Detail'].default_value = 5.0
+        nt_oa.links.new(geo_oa.outputs['Position'], n_oa.inputs['Vector'])
+        mr_oa = nt_oa.nodes.new('ShaderNodeMapRange')
+        mr_oa.inputs['From Min'].default_value = 0.25; mr_oa.inputs['From Max'].default_value = 0.75
+        mr_oa.inputs['To Min'].default_value = 0.34; mr_oa.inputs['To Max'].default_value = 0.48
+        nt_oa.links.new(n_oa.outputs['Fac'], mr_oa.inputs['Value'])
+        nt_oa.links.new(mr_oa.outputs['Result'], bs_oa.inputs['Roughness'])
+        bev_oa = nt_oa.nodes.new('ShaderNodeBevel'); bev_oa.samples = 3; bev_oa.inputs['Radius'].default_value = 0.006
+        if bs_oa.inputs['Normal'].is_linked and bs_oa.inputs['Normal'].links[0].from_node.type == 'BUMP':
+            nt_oa.links.new(bev_oa.outputs['Normal'], bs_oa.inputs['Normal'].links[0].from_node.inputs['Normal'])
+        else:
+            nt_oa.links.new(bev_oa.outputs['Normal'], bs_oa.inputs['Normal'])
+        _mul_ao(nt_oa, bs_oa, dist=0.35, dark=0.62)
+    if 'atrium_brass' in mats:
+        # Smooth satin brushed architectural brass (zero coarse sandy sparkle at 40spp!)
+        mbr = mats['atrium_brass']; nt_br = mbr.node_tree; bs_br = nodes(mbr, 'BSDF_PRINCIPLED')[0]
+        bs_br.inputs['Base Color'].default_value = (0.76, 0.56, 0.25, 1.0)
+        bs_br.inputs['Metallic'].default_value = 0.88
+        bs_br.inputs['Roughness'].default_value = 0.30
+        if 'Anisotropic' in bs_br.inputs:
+            bs_br.inputs['Anisotropic'].default_value = 0.45
+    if 'atrium_seat_fabric' in mats:
+        mfb = mats['atrium_seat_fabric']; nt_fb = mfb.node_tree; bs_fb = nodes(mfb, 'BSDF_PRINCIPLED')[0]
+        bs_fb.inputs['Roughness'].default_value = 0.88
+        geo_fb = nt_fb.nodes.new('ShaderNodeNewGeometry')
+        n_fb = nt_fb.nodes.new('ShaderNodeTexNoise'); n_fb.inputs['Scale'].default_value = 120.0; n_fb.inputs['Detail'].default_value = 4.0
+        nt_fb.links.new(geo_fb.outputs['Position'], n_fb.inputs['Vector'])
+        bp_fb = nt_fb.nodes.new('ShaderNodeBump'); bp_fb.inputs['Strength'].default_value = 0.16; bp_fb.inputs['Distance'].default_value = 0.002
+        nt_fb.links.new(n_fb.outputs['Fac'], bp_fb.inputs['Height'])
+        nt_fb.links.new(bp_fb.outputs['Normal'], bs_fb.inputs['Normal'])
+        _mul_ao(nt_fb, bs_fb, dist=0.25, dark=0.65)
+    # Silence glossy reflections from interior convenience store & atrium AREA/POINT lights (eliminates grazing glass sparkles!)
+    for obj_l in bpy.data.objects:
+        if obj_l.type == 'LIGHT' and any(k in obj_l.name for k in ('Light_Campus_', 'Atrium_')):
+            obj_l.visible_glossy = False
+
+    # Matte rubber-granule texture + play-scuff wear variation for outdoor basketball/tennis courts & tartan running track!
+    for cname in ('court_green', 'court_apron_red', 'court_blue', 'track_red'):
         if cname not in mats:
             continue
         mc = mats[cname]
@@ -367,6 +681,41 @@ def finishes():
             nt_c.links.new(bs_c.inputs['Normal'].links[0].from_socket, bp_c.inputs['Normal'])
         nt_c.links.new(bp_c.outputs['Normal'], bs_c.inputs['Normal'])
         _mul_ao(nt_c, bs_c, dist=0.35, dark=0.72)
+
+    # Alternating mowed artificial-turf stripes (±5.5% brightness along pitch) on soccer_turf (track_courts.png!)
+    if 'soccer_turf' in mats:
+        msf = mats['soccer_turf']; nt_sf = msf.node_tree; bs_sf = nodes(msf, 'BSDF_PRINCIPLED')[0]
+        geo_sf = nt_sf.nodes.new('ShaderNodeNewGeometry')
+        mp_sf = nt_sf.nodes.new('ShaderNodeMapping'); mp_sf.inputs['Rotation'].default_value = (0.0, 0.0, -0.14)
+        nt_sf.links.new(geo_sf.outputs['Position'], mp_sf.inputs['Vector'])
+        wv_sf = nt_sf.nodes.new('ShaderNodeTexWave'); wv_sf.wave_type = 'BANDS'; wv_sf.bands_direction = 'Y'; wv_sf.wave_profile = 'SIN'
+        wv_sf.inputs['Scale'].default_value = 0.095
+        nt_sf.links.new(mp_sf.outputs['Vector'], wv_sf.inputs['Vector'])
+        mr_sf = nt_sf.nodes.new('ShaderNodeMapRange')
+        mr_sf.inputs['From Min'].default_value = 0.0; mr_sf.inputs['From Max'].default_value = 1.0
+        mr_sf.inputs['To Min'].default_value = 0.89; mr_sf.inputs['To Max'].default_value = 1.11
+        nt_sf.links.new(wv_sf.outputs['Fac'], mr_sf.inputs['Value'])
+        sc_sf = nt_sf.nodes.new('ShaderNodeVectorMath'); sc_sf.operation = 'SCALE'
+        if bs_sf.inputs['Base Color'].is_linked:
+            nt_sf.links.new(bs_sf.inputs['Base Color'].links[0].from_socket, sc_sf.inputs[0])
+        else:
+            sc_sf.inputs[0].default_value = bs_sf.inputs['Base Color'].default_value[:3]
+        nt_sf.links.new(mr_sf.outputs['Result'], sc_sf.inputs['Scale'])
+        nt_sf.links.new(sc_sf.outputs[0], bs_sf.inputs['Base Color'])
+        bs_sf.inputs['Roughness'].default_value = 0.88
+
+    # Subtle weathered seam & rainwater grime variation on authentic cobalt-blue waterproof roofs (matching step_57_shot_2.png!)
+    if 'roof_blue_waterproof' in mats:
+        mrb = mats['roof_blue_waterproof']; nt_rb = mrb.node_tree; bs_rb = nodes(mrb, 'BSDF_PRINCIPLED')[0]
+        patina(mrb, pbr / 'concrete_floor_worn_02_albedo.jpg', 4.8, 0.30, 0.86, 0.005)
+        # Weathered architectural slate-cobalt waterproof membrane (kills toy baby-blue in aerials while staying rich cobalt-slate on grandstand wings!)
+        hs_rb = nt_rb.nodes.new('ShaderNodeHueSaturation')
+        hs_rb.inputs['Saturation'].default_value = 0.72; hs_rb.inputs['Value'].default_value = 0.64
+        if bs_rb.inputs['Base Color'].is_linked:
+            nt_rb.links.new(bs_rb.inputs['Base Color'].links[0].from_socket, hs_rb.inputs['Color'])
+            nt_rb.links.new(hs_rb.outputs['Color'], bs_rb.inputs['Base Color'])
+        bs_rb.inputs['Roughness'].default_value = 0.78
+        _mul_ao(nt_rb, bs_rb, dist=0.55, dark=0.66)
 
     # Crystal-clear tempered glass for ALL indoor & outdoor basketball backboards (ZERO black TIR backfaces!)
     if 'basketball_backboard_glass' in mats:
@@ -449,25 +798,42 @@ def finishes():
         bs_l.inputs['Roughness'].default_value = 0.94
         _mul_ao(nt_l, bs_l, dist=0.42, dark=0.58)
 
-    # Desaturate plastic sheen on hero hedges + add deep crevice AO
-    for hkey in ('hedge_olive', 'hedge_purple', 'island_olive', 'island_burgundy'):
+    # Desaturate plastic sheen on hero hedges & opaque topiaries + add deep crevice AO
+    for hkey in ('hedge_olive', 'hedge_purple', 'island_olive', 'island_burgundy', 'leaf_camphor'):
         if hkey in mats:
             bs_h = nodes(mats[hkey], 'BSDF_PRINCIPLED')[0]
-            bs_h.inputs['Roughness'].default_value = 0.74
-            bs_h.inputs['Specular IOR Level'].default_value = 0.10
-            _mul_ao(mats[hkey].node_tree, bs_h, dist=0.28, dark=0.48)
+            bs_h.inputs['Roughness'].default_value = 0.72 if hkey == 'leaf_camphor' else 0.74
+            bs_h.inputs['Specular IOR Level'].default_value = 0.12 if hkey == 'leaf_camphor' else 0.10
+            _mul_ao(mats[hkey].node_tree, bs_h, dist=0.30, dark=0.46)
 
-    # Foreground asphalt micro-gravel roughness & bump polish
+    # Realistic weathered asphalt: macro repair patchiness, subtle tonal wear & roughness variation + fine tarmac gravel bump!
     if 'asphalt_worn' in mats:
         ma = mats['asphalt_worn']; nt_a = ma.node_tree; bs_a = nodes(ma, 'BSDF_PRINCIPLED')[0]
         geo_a = nt_a.nodes.new('ShaderNodeNewGeometry')
+        n_pat = nt_a.nodes.new('ShaderNodeTexNoise'); n_pat.inputs['Scale'].default_value = 0.14; n_pat.inputs['Detail'].default_value = 5.0; n_pat.inputs['Roughness'].default_value = 0.60
+        nt_a.links.new(geo_a.outputs['Position'], n_pat.inputs['Vector'])
+        mr_ac = nt_a.nodes.new('ShaderNodeMapRange')
+        mr_ac.inputs['From Min'].default_value = 0.25; mr_ac.inputs['From Max'].default_value = 0.78
+        mr_ac.inputs['To Min'].default_value = 0.74; mr_ac.inputs['To Max'].default_value = 1.24
+        nt_a.links.new(n_pat.outputs['Fac'], mr_ac.inputs['Value'])
+        if bs_a.inputs['Base Color'].is_linked:
+            sc_ac = nt_a.nodes.new('ShaderNodeVectorMath'); sc_ac.operation = 'SCALE'
+            nt_a.links.new(bs_a.inputs['Base Color'].links[0].from_socket, sc_ac.inputs[0])
+            nt_a.links.new(mr_ac.outputs['Result'], sc_ac.inputs['Scale'])
+            nt_a.links.new(sc_ac.outputs[0], bs_a.inputs['Base Color'])
+        mr_ar = nt_a.nodes.new('ShaderNodeMapRange')
+        mr_ar.inputs['From Min'].default_value = 0.25; mr_ar.inputs['From Max'].default_value = 0.78
+        mr_ar.inputs['To Min'].default_value = 0.50; mr_ar.inputs['To Max'].default_value = 0.86
+        nt_a.links.new(n_pat.outputs['Fac'], mr_ar.inputs['Value'])
+        nt_a.links.new(mr_ar.outputs['Result'], bs_a.inputs['Roughness'])
         n_gr = nt_a.nodes.new('ShaderNodeTexNoise'); n_gr.inputs['Scale'].default_value = 85.0; n_gr.inputs['Detail'].default_value = 8.0
         nt_a.links.new(geo_a.outputs['Position'], n_gr.inputs['Vector'])
-        bp_a = nt_a.nodes.new('ShaderNodeBump'); bp_a.inputs['Strength'].default_value = 0.16; bp_a.inputs['Distance'].default_value = 0.003
+        bp_a = nt_a.nodes.new('ShaderNodeBump'); bp_a.inputs['Strength'].default_value = 0.18; bp_a.inputs['Distance'].default_value = 0.003
         nt_a.links.new(n_gr.outputs['Fac'], bp_a.inputs['Height'])
         if bs_a.inputs['Normal'].is_linked:
             nt_a.links.new(bs_a.inputs['Normal'].links[0].from_socket, bp_a.inputs['Normal'])
         nt_a.links.new(bp_a.outputs['Normal'], bs_a.inputs['Normal'])
+        _mul_ao(nt_a, bs_a, dist=0.50, dark=0.68)
 
     # The opaque spandrel represents a glazed shadow box, not a hole into the atrium.
     panel = mats['zhimei_spandrel']
@@ -600,18 +966,20 @@ def gym_finishes(scene, group):
         lo_b.visible_transmission = False
         group.objects.link(lo_b)
 
-    # 2. High-Contrast Honed Satin Salt-and-Pepper Cast-in-Place Terrazzo Floor (`gym_terrazzo_floor`)
-    if 'gym_terrazzo_floor' in mats:
-        m = mats['gym_terrazzo_floor']
+    # 2. High-Contrast Honed Satin Salt-and-Pepper Cast-in-Place Terrazzo Floor (`gym_terrazzo_floor` & `corridor_terrazzo`)
+    for tz_name in ('gym_terrazzo_floor', 'corridor_terrazzo'):
+      if tz_name in mats:
+        m = mats[tz_name]
+        is_corr = (tz_name == 'corridor_terrazzo')
         nt = m.node_tree
         nt.nodes.clear()
         out = nt.nodes.new('ShaderNodeOutputMaterial')
         bs = nt.nodes.new('ShaderNodeBsdfPrincipled')
         geo = nt.nodes.new('ShaderNodeNewGeometry')
         # Coarse (8-12mm) + fine (3-5mm) marble/quartz/charcoal chips via uniform SeparateColor->Red!
-        v1 = nt.nodes.new('ShaderNodeTexVoronoi'); v1.inputs['Scale'].default_value = 72.0
+        v1 = nt.nodes.new('ShaderNodeTexVoronoi'); v1.inputs['Scale'].default_value = 78.0 if is_corr else 72.0
         nt.links.new(geo.outputs['Position'], v1.inputs['Vector'])
-        v2 = nt.nodes.new('ShaderNodeTexVoronoi'); v2.inputs['Scale'].default_value = 185.0
+        v2 = nt.nodes.new('ShaderNodeTexVoronoi'); v2.inputs['Scale'].default_value = 195.0 if is_corr else 185.0
         nt.links.new(geo.outputs['Position'], v2.inputs['Vector'])
         sep1 = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(v1.outputs['Color'], sep1.inputs['Color'])
         sep2 = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(v2.outputs['Color'], sep2.inputs['Color'])
@@ -620,8 +988,8 @@ def gym_finishes(scene, group):
         e0, e1 = r1.color_ramp.elements[0], r1.color_ramp.elements[1]
         e0.position, e0.color = 0.00, (0.048, 0.046, 0.044, 1.0)
         em1 = r1.color_ramp.elements.new(0.26); em1.color = (0.30, 0.29, 0.27, 1.0)
-        em2 = r1.color_ramp.elements.new(0.52); em2.color = (0.70, 0.68, 0.63, 1.0)
-        e1.position, e1.color = 0.78, (0.46, 0.36, 0.27, 1.0)
+        em2 = r1.color_ramp.elements.new(0.52); em2.color = (0.74, 0.72, 0.68, 1.0) if is_corr else (0.70, 0.68, 0.63, 1.0)
+        e1.position, e1.color = 0.78, (0.50, 0.44, 0.36, 1.0) if is_corr else (0.46, 0.36, 0.27, 1.0)
         nt.links.new(sep1.outputs['Red'], r1.inputs['Fac'])
         # Chip-vs-cement mask (Distance < 0.36 = crisp stone chip inside warm light-medium cement matrix)
         chip_m = nt.nodes.new('ShaderNodeMapRange'); chip_m.clamp = True
@@ -630,32 +998,34 @@ def gym_finishes(scene, group):
         nt.links.new(v1.outputs['Distance'], chip_m.inputs['Value'])
         mix_agg = nt.nodes.new('ShaderNodeMix'); mix_agg.data_type = 'RGBA'
         nt.links.new(chip_m.outputs['Result'], mix_agg.inputs[0])
-        mix_agg.inputs[6].default_value = (0.48, 0.445, 0.395, 1.0)  # natural warm-buff sandstone terrazzo matrix (matches real photo warmth!)
+        mix_agg.inputs[6].default_value = (0.56, 0.545, 0.515, 1.0) if is_corr else (0.48, 0.445, 0.395, 1.0)
         nt.links.new(r1.outputs['Color'], mix_agg.inputs[7])
         # Fine salt-and-pepper mineral flecks in cement gaps
         r2 = nt.nodes.new('ShaderNodeValToRGB'); r2.color_ramp.interpolation = 'CONSTANT'
         r2.color_ramp.elements[0].position, r2.color_ramp.elements[0].color = 0.0, (0.11, 0.105, 0.10, 1.0)
-        r2.color_ramp.elements[1].position, r2.color_ramp.elements[1].color = 0.45, (0.68, 0.66, 0.61, 1.0)
+        r2.color_ramp.elements[1].position, r2.color_ramp.elements[1].color = 0.45, (0.70, 0.68, 0.64, 1.0)
         nt.links.new(sep2.outputs['Red'], r2.inputs['Fac'])
         mix_fine = nt.nodes.new('ShaderNodeMix'); mix_fine.data_type = 'RGBA'
-        mix_fine.inputs[0].default_value = 0.26
+        mix_fine.inputs[0].default_value = 0.28 if is_corr else 0.26
         nt.links.new(mix_agg.outputs[2], mix_fine.inputs[6])
         nt.links.new(r2.outputs['Color'], mix_fine.inputs[7])
         nt.links.new(mix_fine.outputs[2], bs.inputs['Base Color'])
-        # Honed satin terrazzo sheen [0.24..0.34] + subtle coat [0.16 @ 0.22..0.30] (soft sky reflection + crisp speckle!)
-        n_mop = nt.nodes.new('ShaderNodeTexNoise'); n_mop.inputs['Scale'].default_value = 0.45; n_mop.inputs['Detail'].default_value = 5.0
+        # Smooth honed satin terrazzo sheen [0.24..0.32 corridor, 0.30..0.38 gym] + gentle coat
+        n_mop = nt.nodes.new('ShaderNodeTexNoise'); n_mop.inputs['Scale'].default_value = 0.35; n_mop.inputs['Detail'].default_value = 2.0
         nt.links.new(geo.outputs['Position'], n_mop.inputs['Vector'])
         mr_r = nt.nodes.new('ShaderNodeMapRange')
-        mr_r.inputs['From Min'].default_value = 0.24; mr_r.inputs['From Max'].default_value = 0.76
-        mr_r.inputs['To Min'].default_value = 0.24; mr_r.inputs['To Max'].default_value = 0.34
+        mr_r.inputs['From Min'].default_value = 0.12; mr_r.inputs['From Max'].default_value = 0.88
+        mr_r.inputs['To Min'].default_value = 0.24 if is_corr else 0.30
+        mr_r.inputs['To Max'].default_value = 0.32 if is_corr else 0.38
         nt.links.new(n_mop.outputs['Fac'], mr_r.inputs['Value'])
         nt.links.new(mr_r.outputs['Result'], bs.inputs['Roughness'])
         mr_cr = nt.nodes.new('ShaderNodeMapRange')
-        mr_cr.inputs['From Min'].default_value = 0.24; mr_cr.inputs['From Max'].default_value = 0.76
-        mr_cr.inputs['To Min'].default_value = 0.22; mr_cr.inputs['To Max'].default_value = 0.30
+        mr_cr.inputs['From Min'].default_value = 0.12; mr_cr.inputs['From Max'].default_value = 0.88
+        mr_cr.inputs['To Min'].default_value = 0.22 if is_corr else 0.26
+        mr_cr.inputs['To Max'].default_value = 0.30 if is_corr else 0.34
         nt.links.new(n_mop.outputs['Fac'], mr_cr.inputs['Value'])
-        bs.inputs['Specular IOR Level'].default_value = 0.44
-        bs.inputs['Coat Weight'].default_value = 0.16
+        bs.inputs['Specular IOR Level'].default_value = 0.42 if is_corr else 0.38
+        bs.inputs['Coat Weight'].default_value = 0.08
         nt.links.new(mr_cr.outputs['Result'], bs.inputs['Coat Roughness'])
         bp = nt.nodes.new('ShaderNodeBump')
         bp.inputs['Strength'].default_value = 0.045; bp.inputs['Distance'].default_value = 0.0010
@@ -695,6 +1065,16 @@ def gym_finishes(scene, group):
         bs_d.inputs['Base Color'].default_value = (0.58, 0.60, 0.63, 1.0)
         bs_d.inputs['Roughness'].default_value = 0.42; bs_d.inputs['Metallic'].default_value = 0.24
         _mul_ao(md.node_tree, bs_d, dist=0.35, dark=0.78)
+    if 'gym_fire_pipe_red' in mats:
+        mfp = mats['gym_fire_pipe_red']; bs_fp = nodes(mfp, 'BSDF_PRINCIPLED')[0]
+        bs_fp.inputs['Base Color'].default_value = (0.64, 0.048, 0.040, 1.0)
+        bs_fp.inputs['Roughness'].default_value = 0.24; bs_fp.inputs['Metallic'].default_value = 0.22
+        bs_fp.inputs['Coat Weight'].default_value = 0.42; bs_fp.inputs['Coat Roughness'].default_value = 0.14
+        _mul_ao(mfp.node_tree, bs_fp, dist=0.25, dark=0.68)
+    if 'gym_brass_valve' in mats:
+        mbv = mats['gym_brass_valve']; bs_bv = nodes(mbv, 'BSDF_PRINCIPLED')[0]
+        bs_bv.inputs['Base Color'].default_value = (0.78, 0.58, 0.22, 1.0)
+        bs_bv.inputs['Roughness'].default_value = 0.26; bs_bv.inputs['Metallic'].default_value = 0.92
 
     # Custom 2K Xiangyang No. 4 SMD LED 2F Scoreboard behind glossy anti-glare glass!
     if 'gym_scoreboard_led' in mats:
@@ -1154,12 +1534,18 @@ def north_campus_finishes(scene, group):
         bs_ml.inputs['Emission Strength'].default_value = 1.15
 
     if 'canteen_led_3500k' in mats:
+        # Clamp camera brightness & ZERO glossy bounce on interior strip LEDs -> eliminates top-left glass firefly band in girls_store_bridge.png!
         mcl = mats['canteen_led_3500k']; nt_cl = mcl.node_tree; bs_cl = nodes(mcl, 'BSDF_PRINCIPLED')[0]
         lp_cl = nt_cl.nodes.new('ShaderNodeLightPath')
         em_cl = nt_cl.nodes.new('ShaderNodeMath'); em_cl.operation = 'MULTIPLY_ADD'
-        em_cl.inputs[1].default_value = 3.2; em_cl.inputs[2].default_value = 0.8
+        em_cl.inputs[1].default_value = 3.0; em_cl.inputs[2].default_value = 0.65
         nt_cl.links.new(lp_cl.outputs['Is Camera Ray'], em_cl.inputs[0])
-        nt_cl.links.new(em_cl.outputs['Value'], bs_cl.inputs['Emission Strength'])
+        ng_cl = nt_cl.nodes.new('ShaderNodeMath'); ng_cl.operation = 'SUBTRACT'; ng_cl.inputs[0].default_value = 1.0
+        nt_cl.links.new(lp_cl.outputs['Is Glossy Ray'], ng_cl.inputs[1])
+        ef_cl = nt_cl.nodes.new('ShaderNodeMath'); ef_cl.operation = 'MULTIPLY'
+        nt_cl.links.new(em_cl.outputs['Value'], ef_cl.inputs[0])
+        nt_cl.links.new(ng_cl.outputs['Value'], ef_cl.inputs[1])
+        nt_cl.links.new(ef_cl.outputs['Value'], bs_cl.inputs['Emission Strength'])
 
     # Slightly darker honed granite vestibule floor inside Mingde entrance (eliminates chalk-white threshold blowout in angle.png!)
     ent_col = bpy.data.objects.get('Campus_Entrance_Colonnades')

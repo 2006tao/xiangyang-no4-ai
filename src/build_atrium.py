@@ -19,11 +19,11 @@ from mathutils import Vector
 from geom import FONT_SERIF, add_box, finish_bmesh_object, get_collection, osm_to_bl
 
 ZHIMEI_ID = 789741119
-FLOOR_Z = 1.155
-MEZZ_SOFFIT_Z = 4.35
-MEZZ_TOP_Z = 4.65
-CEIL_BAFFLE_Z = 8.20
-CEIL_PLENUM_Z = 8.55
+FLOOR_Z = 3.48
+MEZZ_SOFFIT_Z = 6.55
+MEZZ_TOP_Z = 6.85
+CEIL_BAFFLE_Z = 10.45
+CEIL_PLENUM_Z = 10.80
 
 
 def _l2w(cx, cy, ang, lx, ly):
@@ -201,14 +201,14 @@ def _carve_south_entry(cx, cy, ang):
     facade_obj = bpy.data.objects.get("Zhimei_Louvered_Facade")
     removed = 0
     if facade_obj:
-        # Remove opaque dark_interior backing behind the south curtain glass (z=1.15..8.45)
+        # Remove opaque dark_interior backing behind the south curtain glass (z=FLOOR_Z..CEIL_PLENUM_Z+1.8)
         removed += _carve_box_from_object(
-            facade_obj, cx, cy, ang, -11.0, 11.0, -0.52, -0.15, 1.10, 8.50,
+            facade_obj, cx, cy, ang, -11.0, 11.0, -0.52, -0.15, FLOOR_Z - 0.05, 12.60,
             mat_filter={"dark_interior"},
         )
-        # Carve open walk-through double-door portal at center (lx in [-1.72, 1.72], z=1.16..3.55)
+        # Carve open walk-through double-door portal at center (lx in [-1.72, 1.72], z=FLOOR_Z..FLOOR_Z+2.42)
         removed += _carve_box_from_object(
-            facade_obj, cx, cy, ang, -1.72, 1.72, -1.08, -0.58, 1.16, 3.55,
+            facade_obj, cx, cy, ang, -1.72, 1.72, -1.08, -0.58, FLOOR_Z + 0.01, FLOOR_Z + 2.42,
             mat_filter={"arch_glass", "dark_metal"},
         )
 
@@ -217,9 +217,9 @@ def _carve_south_entry(cx, cy, ang):
         None,
     )
     if bldg_obj:
-        # Carve south corridor wall, 2F/3F slabs & dark backing behind the atrium glass bay
+        # Carve south corridor wall, slabs & dark backing behind the atrium glass bay
         removed += _carve_box_from_object(
-            bldg_obj, cx, cy, ang, -10.70, 10.70, -0.32, 2.12, 1.16, 8.15,
+            bldg_obj, cx, cy, ang, -10.70, 10.70, -0.32, 2.12, FLOOR_Z + 0.01, CEIL_BAFFLE_Z - 0.05,
         )
     return removed
 
@@ -271,9 +271,9 @@ def _build_atrium_materials(mats):
     nt.links.new(mix_v.outputs["Result"], mul.inputs["A"])
     nt.links.new(bk.outputs["Color"], mul.inputs["B"])
     nt.links.new(mul.outputs["Result"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.16
-    bsdf.inputs["Coat Weight"].default_value = 0.55
-    bsdf.inputs["Coat Roughness"].default_value = 0.08
+    bsdf.inputs["Roughness"].default_value = 0.24
+    bsdf.inputs["Coat Weight"].default_value = 0.25
+    bsdf.inputs["Coat Roughness"].default_value = 0.14
     bump = nt.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.03
     nt.links.new(bk.outputs["Fac"], bump.inputs["Height"])
@@ -326,19 +326,29 @@ def _build_atrium_materials(mats):
     nt.links.new(bm_s.outputs["Normal"], bsdf.inputs["Normal"])
     lib["stone"] = m
 
-    # 4. Ultra-clear low-iron tempered balustrade & door glass (shadow-transparent)
+    # 4. Ultra-clear pure dielectric low-iron tempered balustrade & door glass (ZERO diffuse lobe -> ZERO firefly noise!)
     m, nt, bsdf, out = _new_mat("atrium_glass_rail")
-    bsdf.inputs["Base Color"].default_value = (0.82, 0.90, 0.90, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.03
-    bsdf.inputs["IOR"].default_value = 1.52
+    nt.nodes.remove(bsdf)
     tr = nt.nodes.new("ShaderNodeBsdfTransparent")
-    tr.inputs["Color"].default_value = (0.91, 0.95, 0.95, 1.0)
-    fr = nt.nodes.new("ShaderNodeFresnel")
-    fr.inputs["IOR"].default_value = 1.48
+    tr.inputs["Color"].default_value = (0.91, 0.96, 0.96, 1.0)
+    gl = nt.nodes.new("ShaderNodeBsdfGlossy")
+    gl.inputs["Color"].default_value = (0.96, 0.99, 1.0, 1.0)
+    gl.inputs["Roughness"].default_value = 0.02
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.22
+    geo_g = nt.nodes.new("ShaderNodeNewGeometry")
+    inv_bf = nt.nodes.new("ShaderNodeMath"); inv_bf.operation = "SUBTRACT"; inv_bf.inputs[0].default_value = 1.0
+    nt.links.new(geo_g.outputs["Backfacing"], inv_bf.inputs[1])
+    fac = nt.nodes.new("ShaderNodeMath"); fac.operation = "MULTIPLY_ADD"
+    fac.inputs[1].default_value = 0.42; fac.inputs[2].default_value = 0.04
+    nt.links.new(lw.outputs["Fresnel"], fac.inputs[0])
+    fac_m = nt.nodes.new("ShaderNodeMath"); fac_m.operation = "MULTIPLY"
+    nt.links.new(inv_bf.outputs["Value"], fac_m.inputs[0])
+    nt.links.new(fac.outputs["Value"], fac_m.inputs[1])
     mx1 = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(fr.outputs["Fac"], mx1.inputs["Fac"])
+    nt.links.new(fac_m.outputs["Value"], mx1.inputs["Fac"])
     nt.links.new(tr.outputs["BSDF"], mx1.inputs[1])
-    nt.links.new(bsdf.outputs["BSDF"], mx1.inputs[2])
+    nt.links.new(gl.outputs["BSDF"], mx1.inputs[2])
     lp = nt.nodes.new("ShaderNodeLightPath")
     tr_s = nt.nodes.new("ShaderNodeBsdfTransparent")
     tr_s.inputs["Color"].default_value = (0.98, 0.99, 1.0, 1.0)
@@ -351,9 +361,9 @@ def _build_atrium_materials(mats):
 
     # 5. Recessed LED trough, desk lamp shade, brushed brass, chair fabric, dark bronze, mat
     for key, mname, col, rgh, met, em_col, em_str in (
-        ("led", "atrium_led_panel", (1.0, 0.94, 0.82), 0.3, 0.0, (1.0, 0.88, 0.66), 5.2),
-        ("lamp_glow", "atrium_lamp_shade", (1.0, 0.92, 0.72), 0.25, 0.0, (1.0, 0.84, 0.52), 3.6),
-        ("brass", "atrium_brass", (0.85, 0.65, 0.28), 0.25, 0.94, (0, 0, 0), 0.0),
+        ("led", "atrium_led_panel", (1.0, 0.94, 0.82), 0.3, 0.0, (1.0, 0.88, 0.66), 2.1),
+        ("lamp_glow", "atrium_lamp_shade", (1.0, 0.92, 0.72), 0.25, 0.0, (1.0, 0.84, 0.52), 2.4),
+        ("brass", "atrium_brass", (0.85, 0.65, 0.28), 0.36, 0.92, (0, 0, 0), 0.0),
         ("fabric", "atrium_seat_fabric", (0.31, 0.29, 0.27), 0.88, 0.0, (0, 0, 0), 0.0),
         ("entry_mat", "atrium_entry_mat", (0.10, 0.10, 0.11), 0.94, 0.0, (0, 0, 0), 0.0),
         ("plenum", "atrium_ceiling_plenum", (0.13, 0.13, 0.14), 0.85, 0.0, (0, 0, 0), 0.0),
@@ -442,13 +452,13 @@ def _add_shell_and_ceiling(bm, cx, cy, ang):
         add_box(bm, pwx, pwy, FLOOR_Z + 1.15, 0.035, 0.14, 1.05, mat_idx=5, rot_z=ang + tip_ang)
 
     # Exterior-blocking perimeter walls (stone base + oak slats) & thick curtain-wall cheek reveals
-    _lbox(bm, cx, cy, ang, -13.75, 10.35, 0.05, 8.80, 0.30, 22.30, 1)  # West
-    _lbox(bm, cx, cy, ang, 13.75, 10.35, 0.05, 8.80, 0.30, 22.30, 1)   # East
-    _lbox(bm, cx, cy, ang, 0.0, 21.65, 0.05, 8.80, 27.80, 0.30, 1)     # North
+    _lbox(bm, cx, cy, ang, -13.75, 10.35, 0.05, CEIL_PLENUM_Z + 0.25, 0.30, 22.30, 1)  # West
+    _lbox(bm, cx, cy, ang, 13.75, 10.35, 0.05, CEIL_PLENUM_Z + 0.25, 0.30, 22.30, 1)   # East
+    _lbox(bm, cx, cy, ang, 0.0, 21.65, 0.05, CEIL_PLENUM_Z + 0.25, 27.80, 0.30, 1)     # North
     for side in (-1.0, 1.0):
         # Thick south cheek reveal flanking the 21.4m glass facade
         _lbox(bm, cx, cy, ang, side * 12.18, 0.70, FLOOR_Z, CEIL_PLENUM_Z, 2.96, 2.75, 1)
-        _lbox(bm, cx, cy, ang, side * 10.68, 0.65, FLOOR_Z, 8.20, 0.12, 2.92, 1)
+        _lbox(bm, cx, cy, ang, side * 10.68, 0.65, FLOOR_Z, CEIL_BAFFLE_Z, 0.12, 2.92, 1)
         # South flank acoustic slats
         for sy_o in (2.12,):
             sx0 = side * 11.15
@@ -457,7 +467,7 @@ def _add_shell_and_ceiling(bm, cx, cy, ang):
 
     # Monumental north feature wall framing 至美书苑 (center lx in [-4.4, 4.4])
     _lbox(bm, cx, cy, ang, 0.0, 21.38, FLOOR_Z, CEIL_PLENUM_Z, 9.2, 0.24, 1)
-    _lbox(bm, cx, cy, ang, 0.0, 21.22, 4.70, 8.15, 8.2, 0.10, 1)
+    _lbox(bm, cx, cy, ang, 0.0, 21.22, MEZZ_TOP_Z + 0.05, CEIL_BAFFLE_Z - 0.05, 8.2, 0.10, 1)
     for lx_s in (-4.4, 4.4):
         _lbox(bm, cx, cy, ang, lx_s, 21.24, FLOOR_Z, CEIL_PLENUM_Z, 0.10, 0.20, 5)
     # Vertical oak acoustic slat bays behind wall flanks (east/west walls & north upper centerpiece)
@@ -468,11 +478,11 @@ def _add_shell_and_ceiling(bm, cx, cy, ang):
             y += 0.34
     x = -3.8
     while x <= 3.801:
-        _lbox(bm, cx, cy, ang, x, 21.24, 4.82, 5.95, 0.06, 0.07, 2)
+        _lbox(bm, cx, cy, ang, x, 21.24, MEZZ_TOP_Z + 0.17, MEZZ_TOP_Z + 1.30, 0.06, 0.07, 2)
         x += 0.24
 
     # Dark ceiling plenum & opaque top cap blocking unmodelled sky leaks
-    _lbox(bm, cx, cy, ang, 0.0, 10.35, CEIL_PLENUM_Z, 8.85, 27.80, 22.80, 3)
+    _lbox(bm, cx, cy, ang, 0.0, 10.35, CEIL_PLENUM_Z, CEIL_PLENUM_Z + 0.30, 27.80, 22.80, 3)
     # Warm oak vertical acoustic ceiling baffles running N-S (iconic perspective rhythm from outside!)
     bx = -13.0
     while bx <= 13.001:
@@ -515,6 +525,24 @@ def _add_mezzanine_and_stairs(bm, cx, cy, ang):
         _lbox(bm, cx, cy, ang, rx, ry, MEZZ_TOP_Z + 0.08, MEZZ_TOP_Z + rail_h, sx, sy, 9)
         _lbox(bm, cx, cy, ang, rx, ry, MEZZ_TOP_Z + rail_h, MEZZ_TOP_Z + rail_h + 0.06, sx + 0.06, sy + 0.06, 2)
 
+    def _add_sloped_prism(lx, y0, z0, y1, z1, width_x, height_z, mat_idx):
+        hw = 0.5 * width_x
+        pts_l = (
+            (lx - hw, y0, z0), (lx + hw, y0, z0), (lx + hw, y1, z1), (lx - hw, y1, z1),
+            (lx - hw, y0, z0 + height_z), (lx + hw, y0, z0 + height_z),
+            (lx + hw, y1, z1 + height_z), (lx - hw, y1, z1 + height_z),
+        )
+        vs = []
+        for px_l, py_l, pz_l in pts_l:
+            wx_p, wy_p = _l2w(cx, cy, ang, px_l, py_l)
+            vs.append(bm.verts.new((wx_p, wy_p, pz_l)))
+        for idx_q in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+            try:
+                f = bm.faces.new([vs[k] for k in idx_q])
+                f.material_index = mat_idx
+            except ValueError:
+                pass
+
     # Grand Ceremonial Central Staircase (4.6m wide, 22 risers + 1.6m mid-landing, ly=7.20 -> 15.62)
     stair_w = 4.60
     n_half = 11
@@ -523,6 +551,7 @@ def _add_mezzanine_and_stairs(bm, cx, cy, ang):
     y_cur = 7.20
     z_cur = FLOOR_Z
     for flight in range(2):
+        y_f0, z_f0 = y_cur, z_cur
         for i in range(n_half):
             w_eff = stair_w + (0.70 if (flight == 0 and i == 0) else (0.35 if (flight == 0 and i == 1) else 0.0))
             z_next = z_cur + rise
@@ -531,23 +560,33 @@ def _add_mezzanine_and_stairs(bm, cx, cy, ang):
             _lbox(bm, cx, cy, ang, 0.0, y_cur + 0.5 * tread_d - 0.02, z_next - 0.045, z_next, w_eff + 0.04, tread_d + 0.05, 2)
             if i % 2 == 0:
                 _lbox(bm, cx, cy, ang, 0.0, y_cur - 0.01, z_next - 0.075, z_next - 0.048, w_eff - 0.40, 0.02, 4)
-            # Dark bronze sloping side stringer supports
-            for side in (-1.0, 1.0):
-                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w + 0.04), y_cur + 0.5 * tread_d, z_cur - 0.28, z_next + 0.08, 0.10, tread_d + 0.02, 5)
-                # Glass balustrade panel + bronze post every 3 steps + oak handrail segment
-                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.5 * tread_d, z_next, z_next + 0.98, 0.03, tread_d + 0.01, 9)
-                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.5 * tread_d, z_next + 0.98, z_next + 1.04, 0.08, tread_d + 0.04, 2)
-                if i % 3 == 0:
-                    _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.05, z_next, z_next + 1.00, 0.045, 0.045, 5)
+            # Clean vertical bronze balustrade posts every 3 steps (no stepped floating wood caps!)
+            if i % 3 == 0:
+                for side in (-1.0, 1.0):
+                    _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.05, z_next - 0.02, z_next + 0.99, 0.048, 0.048, 5)
             y_cur += tread_d
             z_cur = z_next
+        y_f1, z_f1 = y_cur, z_cur
+        # Continuous smooth sloped dark-bronze side stringers, continuous sloped glass balustrades & continuous oak handrails!
+        for side in (-1.0, 1.0):
+            _add_sloped_prism(side * (0.5 * stair_w + 0.04), y_f0, z_f0 - 0.24, y_f1, z_f1 - 0.24, 0.11, 0.34, 5)
+            _add_sloped_prism(side * (0.5 * stair_w - 0.04), y_f0, z_f0 + 0.04, y_f1, z_f1 + 0.04, 0.032, 0.95, 9)
+            _add_sloped_prism(side * (0.5 * stair_w - 0.04), y_f0, z_f0 + 0.98, y_f1, z_f1 + 0.98, 0.082, 0.062, 2)
+            _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_f1 - 0.03, z_f1 - 0.02, z_f1 + 1.04, 0.056, 0.056, 5)
+            if flight == 0:
+                # Grounded base foot closing bottom stringer cleanly flush onto 1F marble floor!
+                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w + 0.04), y_f0 + 0.16, FLOOR_Z, FLOOR_Z + 0.18, 0.12, 0.36, 5)
+            else:
+                # Dedicated top 2F landing corner newel post joining stair handrail cleanly into 2F mezzanine guardrail!
+                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), 15.64, MEZZ_TOP_Z, MEZZ_TOP_Z + 1.14, 0.065, 0.065, 5)
         if flight == 0:
             # Spacious 1.60m mid-landing with under-soffit support piers
             _lbox(bm, cx, cy, ang, 0.0, y_cur + 0.80, z_cur - 0.26, z_cur, stair_w + 0.12, 1.60, 2)
             for side in (-1.0, 1.0):
                 _lbox(bm, cx, cy, ang, side * 1.95, y_cur + 0.80, FLOOR_Z, z_cur - 0.26, 0.36, 0.36, 1)
-                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.80, z_cur, z_cur + 0.98, 0.03, 1.60, 9)
-                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.80, z_cur + 0.98, z_cur + 1.04, 0.08, 1.62, 2)
+                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w + 0.04), y_cur + 0.80, z_cur - 0.24, z_cur + 0.10, 0.11, 1.62, 5)
+                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.80, z_cur + 0.04, z_cur + 0.99, 0.032, 1.62, 9)
+                _lbox(bm, cx, cy, ang, side * (0.5 * stair_w - 0.04), y_cur + 0.80, z_cur + 0.98, z_cur + 1.042, 0.082, 1.64, 2)
             y_cur += 1.60
 
 
@@ -630,12 +669,15 @@ def _add_desk_and_tables(bm, cx, cy, ang, rng):
             _lbox(bm, cx, cy, ang, tx, ty + end, tz + 0.24, tz + 0.30, 0.90, 0.06, 5)
         _lbox(bm, cx, cy, ang, tx, ty, tz + 0.24, tz + 0.30, 0.07, 2.72, 2)
 
-        # Two iconic brushed-brass library banker/table lamps per table (warm 3000K glowing shade)
+        # Two sleek chamfered brushed-brass architectural library banker lamps (slim profile, recessed warm diffuser!)
         for ly_o in (-0.95, 0.95):
-            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z, top_z + 0.03, 0.18, 0.18, 8)
-            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.03, top_z + 0.40, 0.03, 0.03, 8)
-            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.37, top_z + 0.46, 0.34, 0.24, 8)
-            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.33, top_z + 0.38, 0.30, 0.20, 11)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z, top_z + 0.020, 0.16, 0.14, 8)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.020, top_z + 0.032, 0.13, 0.11, 5)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.032, top_z + 0.36, 0.022, 0.022, 8)
+            # Sleek tapered 2-tier brass hood + slim recessed warm diffuser lip (eliminates chunky cardboard brick look!)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.355, top_z + 0.398, 0.32, 0.16, 8)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.398, top_z + 0.418, 0.27, 0.12, 8)
+            _lbox(bm, cx, cy, ang, tx, ty + ly_o, top_z + 0.340, top_z + 0.356, 0.28, 0.13, 11)
 
         # Six matching wooden library chairs with upholstered seat pads & subtle natural jitter
         for side in (-1.0, 1.0):
@@ -661,9 +703,11 @@ def _add_desk_and_tables(bm, cx, cy, ang, rng):
                 bwx, bwy = _l2w(cx, cy, ang, chx + bx_o * math.cos(yaw_j), chy + bx_o * math.sin(yaw_j))
                 add_box(bm, bwx, bwy, tz + 0.67, 0.035, 0.44, 0.34, mat_idx=2, rot_z=c_ang)
 
-        # Occasional flat open book on table surface
-        if rng.random() < 0.85:
-            _lbox(bm, cx, cy, ang, tx + rng.uniform(-0.36, -0.20), ty + rng.uniform(-0.7, 0.7), top_z, top_z + 0.025, 0.28, 0.36, 1)
+        # Natural study books & stacked volumes on table surface
+        if rng.random() < 0.95:
+            _lbox(bm, cx, cy, ang, tx + rng.uniform(-0.36, -0.18), ty + rng.uniform(-0.55, 0.45), top_z, top_z + 0.022, 0.26, 0.34, 1)
+            _lbox(bm, cx, cy, ang, tx + rng.uniform(0.18, 0.36), ty + rng.uniform(-0.35, 0.55), top_z, top_z + 0.026, 0.22, 0.28, 5)
+            _lbox(bm, cx, cy, ang, tx + rng.uniform(0.19, 0.35), ty + rng.uniform(-0.34, 0.54), top_z + 0.026, top_z + 0.048, 0.19, 0.25, 12)
 
 
 def _add_atrium_lights(cx, cy, ang, col):
@@ -678,6 +722,7 @@ def _add_atrium_lights(cx, cy, ang, col):
         wx, wy = _l2w(cx, cy, ang, lx, ly)
         lo.location = (wx, wy, z)
         lo.rotation_euler = (rot_x, 0.0, ang)
+        lo.visible_glossy = False  # keeps honed marble floor & glass rails 100% sparkle-free!
         col.objects.link(lo)
 
     warm_ceil = (1.0, 0.88, 0.66)
@@ -687,21 +732,24 @@ def _add_atrium_lights(cx, cy, ang, col):
         (-4.8, 14.0, 1.4, 7.2, 320.0),
         (4.8, 14.0, 1.4, 7.2, 320.0),
     )):
-        _mk_area(f"Atrium_CeilArea_{idx}", lx, ly, 8.12, sx, sy, eng, warm_ceil)
+        _mk_area(f"Atrium_CeilArea_{idx}", lx, ly, CEIL_BAFFLE_Z - 0.08, sx, sy, eng, warm_ceil)
 
     # Mezzanine under-soffit warm book-shelf washes
     for idx, lx in enumerate((-10.8, 10.8)):
-        _mk_area(f"Atrium_MezzWash_{idx}", lx, 9.6, 4.26, 1.8, 11.5, 190.0, (1.0, 0.85, 0.60))
+        _mk_area(f"Atrium_MezzWash_{idx}", lx, 9.6, MEZZ_SOFFIT_Z - 0.09, 1.8, 11.5, 190.0, (1.0, 0.85, 0.60))
 
-    # North feature wall grazing wash highlighting 至美书苑 (positive rot_x tilts -Z toward +ly north wall)
+    # North feature wall grazing wash toned down so white limestone wall NEVER clips #FFFFFF!
     for idx, lx in enumerate((-2.4, 2.4)):
-        _mk_area(f"Atrium_WallWash_{idx}", lx, 19.6, 7.95, 2.4, 0.8, 175.0, (1.0, 0.89, 0.68), rot_x=0.45)
+        _mk_area(f"Atrium_WallWash_{idx}", lx, 19.6, CEIL_BAFFLE_Z - 0.25, 2.4, 0.8, 92.0, (1.0, 0.90, 0.74), rot_x=0.45)
+
+    # Wide soft cool-daylight (6200K) south glass curtain-wall sky bounce fill so atrium breathes with natural daytime light!
+    _mk_area("Atrium_SouthDaylightFill", 0.0, 0.65, MEZZ_TOP_Z, 16.5, 5.4, 520.0, (0.86, 0.93, 1.0), rot_x=-1.45)
 
     # Subtle golden pools above the 6 reading tables
     for idx, (tx, ty, tz) in enumerate((
-        (-5.2, 5.4, 2.32), (-5.2, 10.8, 2.32),
-        (5.2, 5.4, 2.32), (5.2, 10.8, 2.32),
-        (-10.4, 8.8, 5.82), (10.4, 8.8, 5.82),
+        (-5.2, 5.4, FLOOR_Z + 1.16), (-5.2, 10.8, FLOOR_Z + 1.16),
+        (5.2, 5.4, FLOOR_Z + 1.16), (5.2, 10.8, FLOOR_Z + 1.16),
+        (-10.4, 8.8, MEZZ_TOP_Z + 1.16), (10.4, 8.8, MEZZ_TOP_Z + 1.16),
     )):
         ld = bpy.data.lights.new(name=f"Atrium_TablePool_{idx}", type="POINT")
         ld.energy = 38.0
@@ -710,6 +758,7 @@ def _add_atrium_lights(cx, cy, ang, col):
         lo = bpy.data.objects.new(f"Atrium_TablePool_{idx}", ld)
         wx, wy = _l2w(cx, cy, ang, tx, ty)
         lo.location = (wx, wy, tz)
+        lo.visible_glossy = False
         col.objects.link(lo)
 
 
@@ -774,11 +823,11 @@ def build_zhimei_atrium(osm_data, mats):
     finish_bmesh_object(bm_arch, "Zhimei_Atrium_Arch", arch_mats, col, recalc_normals=False)
     finish_bmesh_object(bm_books, "Zhimei_Atrium_Books", lib["books"], col, recalc_normals=False)
 
-    _add_calligraphy("Zhimei_Atrium_Plaque", "至美书苑", cx, cy, ang, 0.0, 21.14, 6.72, 0.92, lib["gold"], col, extrude=0.045)
+    _add_calligraphy("Zhimei_Atrium_Plaque", "至美书苑", cx, cy, ang, 0.0, 21.14, MEZZ_TOP_Z + 2.80, 1.40, lib["gold"], col, extrude=0.056)
     _add_atrium_lights(cx, cy, ang, col)
     _create_atrium_camera(cx, cy, ang, col)
 
-    tp_x, tp_y = _l2w(cx, cy, ang, 0.0, 1.85)
+    tp_x, tp_y = _l2w(cx, cy, ang, 0.0, 5.40)
     print(
         f"[Atrium] 至美楼 ({cx:.2f}, {cy:.2f}, ang={math.degrees(ang):.2f}°) | "
         f"carved={carved} | objs={len(col.objects)}",

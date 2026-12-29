@@ -14,19 +14,22 @@ def polar(angle):
     return Vector((cos(angle),sin(angle),0))
 
 
-def pigment(name, rgb):
+def pigment(name, rgb, waxy=False):
     mat = bpy.data.materials.new('Photo | '+name)
     mat.diffuse_color = (*rgb,1)
     mat.use_nodes = True
     nt = mat.node_tree
     base = nt.nodes['Principled BSDF']
     base.inputs['Base Color'].default_value = (*rgb,1)
-    base.inputs['Roughness'].default_value = .55
-    base.inputs['Specular IOR Level'].default_value = .19
+    base.inputs['Roughness'].default_value = .52 if waxy else .58
+    base.inputs['Specular IOR Level'].default_value = .14 if waxy else .11
+    if waxy and 'Coat Weight' in base.inputs:
+        base.inputs['Coat Weight'].default_value = .02
+        base.inputs['Coat Roughness'].default_value = .50
     thin = nt.nodes.new('ShaderNodeBsdfTranslucent')
-    thin.inputs[0].default_value = (*(v*1.28 for v in rgb),1)
+    thin.inputs[0].default_value = (*(v*1.46 for v in rgb),1)
     mixed = nt.nodes.new('ShaderNodeMixShader')
-    mixed.inputs[0].default_value = .28
+    mixed.inputs[0].default_value = .33 if waxy else .30
     thin.location = (80,-180)
     mixed.location = (350,240)
     nt.nodes['Material Output'].location = (570,240)
@@ -48,12 +51,28 @@ class Leaves:
         self.faces.extend(((i,i+1,i+3),(i+1,i+2,i+3)))
         self.ids.extend((mat,mat))
 
+    def ovate(self, start, delta, wide, camber, mat):
+        """6-vertex organically curved ovate/lanceolate broadleaf with midrib V-fold & drooping acuminate tip
+        (eliminates flat diamond/origami triangles even in extreme 1m close-ups!)."""
+        p0 = start
+        p1 = start + delta * 0.28 + camber * 0.65 - wide * 0.82
+        p2 = start + delta * 0.28 + camber * 0.65 + wide * 0.82
+        p3 = start + delta * 0.66 + camber * 1.05 - wide * 0.68
+        p4 = start + delta * 0.66 + camber * 1.05 + wide * 0.68
+        p5 = start + delta - camber * 0.22
+        i = len(self.verts)
+        self.verts.extend((p0, p1, p2, p3, p4, p5))
+        self.faces.extend(((i, i+1, i+2), (i+1, i+3, i+4, i+2), (i+3, i+5, i+4)))
+        self.ids.extend((mat, mat, mat))
+
     def mesh(self, name, mats):
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.verts,[],self.faces)
         for mat in mats:
             mesh.materials.append(mat)
         mesh.polygons.foreach_set('material_index', self.ids)
+        for poly in mesh.polygons:
+            poly.use_smooth = True
         mesh.update()
         return mesh
 
@@ -144,92 +163,160 @@ def loosen():
 
 
 def avenue(group):
-    """Multi-variant reusable 3D crowns with unified feathered limewash bark (zero clone look or razor ring!)."""
-    green = [pigment('Canopy '+str(i),c) for i,c in enumerate(
-        [(.050,.122,.024),(.092,.182,.038),(.128,.218,.040),(.168,.268,.054)])]
-    gold = [pigment('Fan '+str(i),c) for i,c in enumerate(
-        [(.24,.27,.045),(.36,.34,.045),(.48,.38,.042),(.56,.48,.095)])]
+    """True 4-order organic 3D branching trees with flared buttress root collars, realistic gnarled boughs,
+    and curved 6-vertex ovate broadleaves / notched ginkgo fans (ZERO origami triangles in close-ups!)."""
+    green = [pigment('Canopy '+str(i), c, waxy=True) for i, c in enumerate(
+        [(.042,.114,.022), (.078,.168,.034), (.118,.212,.038), (.162,.265,.052), (.215,.308,.062)])]
+    gold = [pigment('Fan '+str(i), c, waxy=False) for i, c in enumerate(
+        [(.22,.26,.042), (.35,.33,.044), (.48,.38,.040), (.58,.49,.090)])]
     bark_mat = bpy.data.materials.get('Photo | bark with limewash', bpy.data.materials['bark_dark'])
 
-    def build(species, variant=0):
-        fan = species=='Ginkgo'
-        rng = Random(f'{species}_{variant}')
+    # Hero close-up camera anchors (trees within 48m get ultra-detailed 4-order hero branching & buttress roots!)
+    hero_anchors = (
+        (-17, -83), (-26, -8), (49, 85), (49.5, 84.5), (34, -213), (26, -132),
+        (-169.5, 31.5), (-186.5, -66.5), (12, 165), (61.5, 187), (-9, 200.5), (102.5, 184.5),
+        (52, 62), (22, 56), (145, -20),
+    )
+
+    def build(species, variant=0, hero=False):
+        fan = species == 'Ginkgo'
+        rng = Random(f'{species}_{variant}_{int(hero)}')
         u = rng.uniform
-        h, radius = {'Camphor':(9.4,3.55),'Ginkgo':(10.2,2.8),'Magnolia':(7.8,3.05)}[species]
-        h *= u(.93, 1.07)
-        radius *= u(.92, 1.08)
+        # 6 genuinely distinct growth-habit archetypes per species (breaks cloned silhouettes in trees.png & island.png!)
+        # (h_mul, r_mul, fork_z_frac, spread_bias, lean_amp, bough_lift)
+        archetypes = (
+            (1.12, 0.92, 0.34, 0.88, 0.28, 0.68),  # 0: tall upright avenue canopy
+            (0.94, 1.24, 0.28, 1.18, 0.42, 0.44),  # 1: broad spreading umbrella crown
+            (1.04, 1.08, 0.31, 1.05, 0.62, 0.56),  # 2: naturally leaning asymmetric crown
+            (0.86, 1.02, 0.24, 1.08, 0.34, 0.52),  # 3: lush low-forking younger tree
+            (1.16, 1.14, 0.36, 1.02, 0.38, 0.62),  # 4: grand mature campus shade tree
+            (0.98, 0.96, 0.29, 0.94, 0.50, 0.72),  # 5: airy irregular multi-tier crown
+        )
+        hm, rm, fz, sb, la, bl = archetypes[variant % len(archetypes)]
+        h, radius = {'Camphor': (9.8, 3.95), 'Ginkgo': (10.4, 2.95), 'Magnolia': (8.2, 3.30)}[species]
+        h *= hm * u(.94, 1.06)
+        radius *= rm * u(.93, 1.07)
         leaves = Leaves()
         bm = bmesh.new()
-        lean = polar(u(0,tau))*.34
-        leader = [Z*z+lean*(z/h)**1.4 for z in (-0.0,.28,1.16,2.45,h*.54,h*.76,h*.94)]
-        leader[0].z = -.05
-        _add_tapered_branch(bm,leader,[.32,.26,.22,.198,.138,.068,.019],12)
-        for k in range(17):
-            t = k/17
-            start = leader[3].lerp(leader[4],t*2) if t<.5 else leader[4].lerp(leader[5],2*t-1)
-            a = k*2.399+u(-.35,.35)
+        lean = polar(u(0, tau)) * la
+        crook = polar(u(0, tau)) * (la * 0.52)
+        crotch_z = h * fz
+        leader = [
+            Vector((0, 0, -.06)),
+            Vector((0, 0, .28)) + lean * .03,
+            Vector((0, 0, crotch_z * 0.48)) + lean * .12 + crook * .38,
+            Vector((0, 0, crotch_z)) + lean * .26 + crook * .80,
+            Vector((0, 0, h * .54)) + lean * .56 + crook * .36,
+            Vector((0, 0, h * .77)) + lean * .84 - crook * .28,
+            Vector((0, 0, h * .94)) + lean * 1.0,
+        ]
+        _add_tapered_branch(bm, leader, [.34, .27, .225, .195, .132, .062, .016], 14 if hero else 10)
+        # Organic flared buttress roots gripping the soil/mulch bed naturally (hero trees!)
+        if hero:
+            n_roots = 5
+            for r_i in range(n_roots):
+                ra = r_i * (tau / n_roots) + u(-0.35, 0.35)
+                rd = polar(ra)
+                _add_tapered_branch(
+                    bm,
+                    [Vector((0, 0, 0.42)) + rd * 0.14, rd * 0.34 + Z * 0.14, rd * u(0.56, 0.78) - Z * 0.05],
+                    [0.105, 0.072, 0.022], 6,
+                )
+
+        # Balanced lush summer foliage density & GPU VRAM sweet spot (<3.8 GB -> fast 12-15s/frame renders!)
+        n_boughs = 16 if hero else 13
+        n_sec = 9 if hero else 7
+        n_twigs = 9 if hero else 7
+        n_lvs = 16 if hero else 12
+
+        for k in range(n_boughs):
+            t = k / n_boughs
+            start = leader[3].lerp(leader[4], t * 2) if t < .5 else leader[4].lerp(leader[5], 2 * t - 1)
+            a = k * 2.39996 + u(-.42, .42)
             d = polar(a)
-            reach = radius*u(.68,1.06)*(1-.54*t if fan else (1-.59*t*t))
-            lift = (h-start.z)*u(.33,.78)
-            end = start+d*reach+Z*lift
-            mid = start.lerp(end,.48)+polar(a+1.15)*u(-.44,.39)+Z*u(-.25,.29)
-            _add_tapered_branch(bm,[start,mid,end],[.110-.054*t,.052,.014],7)
-            for j in range(10):
-                b = a+(-1)**j*u(.39,1.63)
-                anchor = mid.lerp(end,j/9)
-                branch = anchor+polar(b)*u(.48,1.22)+Z*u(.18,1.13)
-                _add_tapered_branch(bm,[anchor,anchor.lerp(branch,.5)+Z*.12,branch],[.027,.014,.005],4)
-                for i in range(10):
-                    base = anchor.lerp(branch,u(.42,1))
-                    angle = b+u(-2,2)
-                    edge = base+polar(angle)*u(.38,.82)+Z*u(-.45,.73)
-                    _add_tapered_branch(bm,[base,edge],[.008,.002],3)
-                    shade = rng.choice([0,1,1,2,3])
-                    for l in range(22):
-                        pt = base.lerp(edge,(l+1)/22)
-                        r = polar(l*2.4+angle+u(-.38,.38))
-                        delta = r*u(.116,.236)+Z*u(-.11,.14)
-                        wide = (Z.cross(r)+Z*u(-.82,.82))*u(.037,.077)
+            reach = radius * sb * u(.68, 1.12) * (1 - .50 * t if fan else (1 - .52 * t * t))
+            lift = (h - start.z) * u(bl * 0.55, min(0.92, bl * 1.28))
+            end = start + d * reach + Z * lift
+            mid1 = start.lerp(end, .36) + polar(a + 1.1) * u(-.42, .42) + Z * u(-.18, .26)
+            mid2 = start.lerp(end, .72) + polar(a - 0.9) * u(-.32, .32) + Z * u(-.12, .30)
+            _add_tapered_branch(bm, [start, mid1, mid2, end], [.108 - .052 * t, .068, .036, .012], 8 if hero else 6)
+            for j in range(n_sec):
+                b = a + (-1) ** j * u(.36, 1.62)
+                jt = j / max(1, n_sec - 1)
+                anchor = mid1.lerp(mid2, jt * 2) if jt < 0.5 else mid2.lerp(end, 2 * jt - 1)
+                branch = anchor + polar(b) * u(.48, 1.32) + Z * u(.14, 1.12)
+                bmid = anchor.lerp(branch, .52) + polar(b + 1.2) * u(-.20, .20) + Z * u(.08, .24)
+                _add_tapered_branch(bm, [anchor, bmid, branch], [.026, .014, .0045], 5 if hero else 4)
+                for i in range(n_twigs):
+                    base = anchor.lerp(branch, u(.34, 1.0))
+                    angle = b + u(-1.95, 1.95)
+                    # Phototropic upward-curving leafy shoot tips!
+                    edge = base + polar(angle) * u(.34, .82) + Z * u(-.30, .68)
+                    _add_tapered_branch(bm, [base, edge], [.0075, .002], 3)
+                    shade_base = rng.choice([0, 1, 1, 2, 3, 4] if not fan else [0, 1, 1, 2, 3])
+                    for l in range(n_lvs):
+                        lt = (l + 1) / n_lvs
+                        pt = base.lerp(edge, lt)
+                        r = polar(l * 2.39996 + angle + u(-.35, .35))
                         if fan:
+                            # Realistic notched Ginkgo biloba fan leaf (6.6-10.2cm lush summer crown!)
+                            delta = r * u(.066, .102) + Z * u(-.042, .052)
+                            wide = (Z.cross(r) + Z * u(-.65, .65)) * u(.024, .042)
                             off = len(leaves.verts)
                             leaves.verts.append(pt)
+                            sh = 3 if lt > 0.85 and rng.random() < 0.45 else shade_base
                             for x in range(7):
-                                phi = (x-3)*.27
-                                leaves.verts.append(pt+delta*cos(phi)+wide*2.35*sin(phi))
+                                phi = (x - 3) * .28
+                                notch = 0.84 if x == 3 else 1.0
+                                leaves.verts.append(pt + (delta * cos(phi) + wide * 2.1 * sin(phi)) * notch)
                                 if x:
-                                    leaves.faces.append((off,off+x,off+x+1))
-                                    leaves.ids.append(shade)
+                                    leaves.faces.append((off, off + x, off + x + 1))
+                                    leaves.ids.append(sh)
                         else:
-                            leaves.blade(pt,delta,wide,Z*u(.012,.055),shade)
-        wood = bpy.data.meshes.new(f'Photo | {species} limbs v{variant}')
+                            # Lush summer 7.8-12.2cm curved 6-vertex ovate Camphor/Magnolia broadleaf (full shading canopy!)
+                            l_len = u(.078, .122) if species == 'Camphor' else u(.088, .136)
+                            delta = r * l_len + Z * u(-.042, .048)
+                            wide = (Z.cross(r) + Z * u(-.55, .55)) * (l_len * u(.34, .44))
+                            camber = Z * (l_len * u(.14, .26))
+                            sh = 4 if (lt > 0.82 and rng.random() < 0.35) else shade_base
+                            leaves.ovate(pt, delta, wide, camber, sh)
+        tag = 'Hero' if hero else 'Mid'
+        wood = bpy.data.meshes.new(f'Photo | {species} {tag} limbs v{variant}')
         bm.to_mesh(wood)
         bm.free()
         wood.materials.append(bark_mat)
         for p in wood.polygons:
             p.use_smooth = True
-        return wood, leaves.mesh(f'Photo | {species} foliage v{variant}',gold if fan else green)
+        return wood, leaves.mesh(f'Photo | {species} {tag} foliage v{variant}', gold if fan else green)
 
     protos = {}
     rng_inst = Random(8412)
+    hero_cnt, mid_cnt = 0, 0
     for o in list(bpy.context.scene.objects):
-        x,y,z = o.location
-        # Upgrade ALL campus trees via 3-variant linked mesh instancing (breaks clone repetition!)
-        if not (o.name.startswith(('Tree_Camphor','Tree_Ginkgo','Tree_Magnolia','Tree_Sakura')) and
-                (-260 < x < 240 and -230 < y < 300 and z > -0.2)):
+        x, y, z = o.location
+        if not (o.name.startswith(('Tree_Camphor', 'Tree_Ginkgo', 'Tree_Magnolia', 'Tree_Sakura')) and
+                (-260 < x < 245 and -230 < y < 300 and z > -0.2)):
             continue
         species = o.name.split('_')[1]
-        if species=='Sakura':  # summer crown, shared broadleaf habit
+        if species == 'Sakura':
             species = 'Magnolia'
-        variant = rng_inst.randrange(3)
-        if (species, variant) not in protos:
-            protos[(species, variant)] = build(species, variant)
-        o.data, foliage = protos[(species, variant)]
+        is_hero = any((x - hx) ** 2 + (y - hy) ** 2 < 54.0 ** 2 for hx, hy in hero_anchors)
+        variant = rng_inst.randrange(6)
+        key = (species, variant, is_hero)
+        if key not in protos:
+            protos[key] = build(species, variant, hero=is_hero)
+        o.data, foliage = protos[key]
         o.rotation_euler.z = rng_inst.uniform(0, tau)
         s_j = rng_inst.uniform(0.92, 1.09)
         o.scale = (o.scale.x * s_j, o.scale.y * s_j, o.scale.z * rng_inst.uniform(0.94, 1.07))
-        crown = bpy.data.objects.new('Photo | '+o.name,foliage)
+        crown = bpy.data.objects.new('Photo | ' + o.name, foliage)
         group.objects.link(crown)
         crown.parent = o
+        if is_hero:
+            hero_cnt += 1
+        else:
+            mid_cnt += 1
+    print(f'3D Branching Trees upgraded: {hero_cnt} Hero close-up + {mid_cnt} Mid campus trees', flush=True)
 
 
 def planting(group):
@@ -274,20 +361,28 @@ def water_garden(group):
     structures = [scene.objects[n] for n in (
         'Xuehai_Waterfront_Terraces','Xuehai_Tree_Island','Xuehai_North_Viewing_Platforms',
         'Quanxue_Corridor_Deck','Photo | Quanxue slats and terraces','Photo | Xuehai coping',
-        'Lakes_Embankment_Curbs')]
+        'Lakes_Embankment_Curbs','Xuehai_Waterfront_Terraces','Campus_789741119_至美楼（A4）')]
     lake = scene.objects['Lake_789820672_Surface']
+    reeds_all = [o for o in scene.objects if o.name.startswith('Lakeside_Reed')]
+    for o in reeds_all:
+        o.hide_viewport = True
+    bpy.context.view_layer.update()
+    deps_w = bpy.context.evaluated_depsgraph_get()
     def clear(v,r):
-        for j in range(9):
-            xyz = Vector((v.x,v.y,7))
-            if j:
-                xyz += polar((j-1)*tau/8)*r
-            if not lake.ray_cast(xyz,-Z)[0] or any(obj.ray_cast(xyz,-Z)[0] for obj in structures):
+        # Full-scene downward raycast: EVERY sample in rings 0.5r & r MUST hit open Lake_789820672_Surface first (ZERO reeds on/behind concrete piers or narrow moats!)
+        pts = [Vector((v.x,v.y,7))]
+        for rad in (r*0.5, r):
+            for j in range(8):
+                pts.append(Vector((v.x,v.y,7)) + polar(j*tau/8)*rad)
+        for xyz in pts:
+            hit_w, _loc, _nrm, _idx, obj_w, _ = scene.ray_cast(deps_w, xyz, -Z)
+            if not hit_w or obj_w != lake:
                 return False
         return True
     def fit(v,r):
         if clear(v,r):
             return v
-        for step in range(1,28):
+        for step in range(1,64):
             for j in range(16):
                 dest = v+polar(j*tau/16).xy*(step*.36)
                 if clear(dest,r):
@@ -309,13 +404,12 @@ def water_garden(group):
                      lean_r * 0.28 + Z * 0.12, mi_r)
     reed_mesh = reed_b.mesh('Photo | lakeside reed clump', reed_mats)
     count = 0
-    for obj in scene.objects:
-        if not obj.name.startswith('Lakeside_Reed'):
-            continue
+    for obj in reeds_all:
+        obj.hide_viewport = False
         p = obj.location.xy
         if not (-1<p.x<64 and 42<p.y<112):
             continue
-        obj.location.xy = fit(p,.48)
+        obj.location.xy = fit(p,1.35)
         obj.location.z = 0.14
         obj.data = reed_mesh
         s_r = rng.uniform(0.75, 1.18)
@@ -357,15 +451,15 @@ def water_garden(group):
     extra_pads += [(Vector((41.0 + rng.uniform(-2.4, 2.4), 90.0 + rng.uniform(-2.0, 2.0))), None) for _ in range(12)]
     for v,part in lilies + extra_pads:
         p = fit(v,.34)
-        root = Vector((*p,.224))
+        root = Vector((*p,.219))
         a = rng.uniform(0,tau)
-        size = rng.uniform(.13,.27)
+        size = rng.uniform(.11,.23)
         idx = len(leaf.verts)
         leaf.verts.append(root)
         shade = rng.randrange(2)
         for j in range(33):
             theta = a+6.09*j/32
-            leaf.verts.append(root+polar(theta)*size*(1+.034*sin(theta*7))+Z*(.016+.01*sin(theta*5)))
+            leaf.verts.append(root+polar(theta)*size*(1+.034*sin(theta*7))+Z*(.004+.003*sin(theta*5)))
             if j:
                 leaf.faces.append((idx,idx+j,idx+j+1))
                 leaf.ids.append(shade)
@@ -373,13 +467,13 @@ def water_garden(group):
             for layer in range(3):
                 for j in range(11):
                     ray = polar(j*tau/11+layer*2.4)
-                    leaf.blade(root,ray*(.091-.024*layer)+Z*(.059+.019*layer),
-                               Z.cross(ray)*.026,-Z*.008,2+layer%2)
+                    leaf.blade(root,ray*(.078-.020*layer)+Z*(.048+.015*layer),
+                               Z.cross(ray)*.022,-Z*.006,2+layer%2)
             for j in range(14):
                 ray = polar(j*tau/14)
-                leaf.blade(root,ray*.018+Z*.108,Z.cross(ray)*.005,Z*.006,4)
+                leaf.blade(root,ray*.015+Z*.090,Z.cross(ray)*.004,Z*.005,4)
     mats = [pigment('Lily '+str(i),c) for i,c in enumerate(
-        [(.057,.125,.024),(.117,.208,.052),(.82,.41,.43),(.86,.71,.61),(.87,.43,.032)])]
+        [(.042,.088,.020),(.072,.128,.032),(.72,.44,.46),(.82,.72,.66),(.82,.46,.06)])]
     group.objects.link(bpy.data.objects.new('Photo | water lilies',leaf.mesh('Photo | floating leaves',mats)))
     print('Water check: %d reed groups, %d lily pads, %d buds'%(count,len(lilies)+len(extra_pads),len(flowers)),flush=True)
     # Naturally waterworn river-granite boulders: smooth normals + 1-level subsurf + subtle organic rock displacement!
@@ -440,18 +534,18 @@ def understory(group):
             o.hide_viewport = True
 
     # Mature 3D evergreen camphor trees framing the West sports courts cleanly OFF the hoop sightlines!
-    camphor_wood = bpy.data.meshes.get('Photo | Camphor limbs v0')
-    camphor_leaf = bpy.data.meshes.get('Photo | Camphor foliage v0')
+    camphor_wood = bpy.data.meshes.get('Photo | Camphor Hero limbs v0') or bpy.data.meshes.get('Photo | Camphor Mid limbs v0')
+    camphor_leaf = bpy.data.meshes.get('Photo | Camphor Hero foliage v0') or bpy.data.meshes.get('Photo | Camphor Mid foliage v0')
     if camphor_wood and camphor_leaf:
         gx, gy, gang = -182.0, -16.0, 0.143
         ca, sa = cos(gang), sin(gang)
         for ti, (lx_t, ly_t, sc_t, yaw_t) in enumerate((
-            (-12.5, 24.0, 0.94, 0.5),
-            (-12.5, 40.0, 1.06, 2.1),
-            (42.5, 24.0, 0.98, 1.3),
-            (42.5, 40.0, 1.08, 3.7),
-            (7.2, 56.5, 1.12, 0.9),
-            (23.5, 56.5, 1.04, 2.8),
+            (-16.8, 30.5, 0.94, 0.5),
+            (-16.5, 42.5, 1.06, 2.1),
+            (45.8, 24.0, 0.98, 1.3),
+            (45.8, 41.0, 1.08, 3.7),
+            (7.2, 58.8, 1.12, 0.9),
+            (23.5, 58.8, 1.04, 2.8),
         )):
             wx = gx + lx_t * ca - ly_t * sa
             wy = gy + lx_t * sa + ly_t * ca
@@ -508,14 +602,14 @@ def foreground_lawns(group):
             return None
         return loc.z
 
-    # Full curb-to-curb hero foreground zones (includes garden left bank, gate Open Book mound & extended path lawn!)
+    # Full curb-to-curb hero foreground zones (includes left avenue lawns in trees.png & flanking lawns in island.png!)
     zones = (
-        (-33.0, -7.0, -86.0, -18.0, 0.64),     # path.png (left lawn all the way north + right promenade beds)
+        (-48.0, -7.0, -96.0, -16.0, 0.64),     # path.png & trees.png (both left building lawn + right promenade beds!)
         (-198.0, -142.0, -68.0, -34.0, 0.68),  # gym_ext_south.png foreground south lawn
         (16.0, 50.0, 26.0, 74.0, 0.66),        # garden.png ENTIRE left bank lawn matching willow island!
-        (22.0, 35.0, -186.0, -173.0, 0.54),    # gate.png Open Book green mound (z~0.75m!)
+        (20.0, 35.0, -186.0, -173.0, 0.54),    # gate.png Open Book green mound (centered on exact gate axis x=29.52!)
         (-38.0, -16.0, -22.0, 6.0, 0.70),      # angle.png side lawn
-        (-10.0, 44.0, -134.0, -88.0, 0.76),    # plaza_crest.png side lawns
+        (-26.0, 66.0, -138.0, -82.0, 0.72),    # plaza_crest.png & island.png flanking triangular lawns!
         (-36.0, 134.0, 168.0, 214.0, 0.72),    # North Campus: canteens & dorm bridges lawns
     )
     rng = Random(8421)
@@ -534,9 +628,9 @@ def foreground_lawns(group):
                 zc = hit_lawn_z(cx, cy)
                 if zc is None:
                     continue
-                # Tight 0.22m edge inset -> lush curb-to-curb coverage with ZERO bald picture-frame borders or path bleed!
+                # Tight 0.14m edge inset -> lush curb-to-curb coverage with ZERO bald picture-frame borders!
                 ok = True
-                for ox, oy in ((-0.22, -0.22), (0.22, -0.22), (0.22, 0.22), (-0.22, 0.22)):
+                for ox, oy in ((-0.14, -0.14), (0.14, -0.14), (0.14, 0.14), (-0.14, 0.14)):
                     zk = hit_lawn_z(cx + ox, cy + oy)
                     if zk is None or abs(zk - zc) > 0.16:
                         ok = False
@@ -576,3 +670,222 @@ def foreground_lawns(group):
                 ro.scale = (sr, sr, rng.uniform(0.45, 0.82))
                 group.objects.link(ro)
     print(f'Foreground 3D lawns placed: {placed} instanced turf tiles', flush=True)
+
+
+def tree_pits_and_fallen_leaves(group):
+    """Authentic Chinese campus granite-curbed square tree pits (`树穴` with recessed dark bark mulch &
+    occasional cedar tree-support tripods matching step_27_shot_6.png / step_16_shot_4.png!), organic
+    lawn mulch collars around grass-rooted trunks, plus wind-drifted fallen curb leaves (`路缘落叶`)."""
+    from geom import add_box, add_cyl_along, finish_bmesh_object
+    scene = bpy.context.scene
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    mats = bpy.data.materials
+
+    # Rich damp organic bark-chip & dark soil tree-pit mulch shader
+    soil_mat = mats.get('Photo | Tree Pit Mulch')
+    if soil_mat is None:
+        soil_mat = bpy.data.materials.new('Photo | Tree Pit Mulch')
+        soil_mat.use_nodes = True
+        nt = soil_mat.node_tree
+        bs = nt.nodes['Principled BSDF']
+        geo = nt.nodes.new('ShaderNodeNewGeometry')
+        v1 = nt.nodes.new('ShaderNodeTexVoronoi'); v1.inputs['Scale'].default_value = 36.0
+        nt.links.new(geo.outputs['Position'], v1.inputs['Vector'])
+        ns = nt.nodes.new('ShaderNodeTexNoise'); ns.inputs['Scale'].default_value = 18.0; ns.inputs['Detail'].default_value = 7.0
+        nt.links.new(geo.outputs['Position'], ns.inputs['Vector'])
+        cr = nt.nodes.new('ShaderNodeValToRGB')
+        cr.color_ramp.elements[0].position, cr.color_ramp.elements[0].color = 0.18, (0.045, 0.032, 0.020, 1.0)
+        e_mid = cr.color_ramp.elements.new(0.55); e_mid.color = (0.095, 0.068, 0.042, 1.0)
+        cr.color_ramp.elements[1].position, cr.color_ramp.elements[1].color = 0.86, (0.145, 0.108, 0.068, 1.0)
+        nt.links.new(ns.outputs['Fac'], cr.inputs['Fac'])
+        nt.links.new(cr.outputs['Color'], bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.90
+        bs.inputs['Specular IOR Level'].default_value = 0.18
+        bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.65; bp.inputs['Distance'].default_value = 0.022
+        nt.links.new(v1.outputs['Distance'], bp.inputs['Height'])
+        nt.links.new(bp.outputs['Normal'], bs.inputs['Normal'])
+
+    stake_mat = mats.get('Photo | Tree Stake Cedar')
+    if stake_mat is None:
+        stake_mat = bpy.data.materials.new('Photo | Tree Stake Cedar')
+        stake_mat.use_nodes = True
+        bs_st = stake_mat.node_tree.nodes['Principled BSDF']
+        bs_st.inputs['Base Color'].default_value = (0.36, 0.25, 0.14, 1.0)
+        bs_st.inputs['Roughness'].default_value = 0.78
+
+    granite_mat = mats.get('granite_grey') or mats.get('paver_plaza')
+    mat_cache = {}
+
+    def probe_ground(x, y):
+        # Raycast from z=0.82 (strictly below all tree boughs/canopies, above all curbs/berms!) so trunks never block ground hits
+        hit, loc, nrm, idx, obj, _ = scene.ray_cast(deps, Vector((x, y, 0.82)), -Z)
+        if not hit or nrm.z < 0.82 or loc.z > 0.78 or loc.z < -0.05:
+            return None, None
+        key = obj.name
+        if key not in mat_cache:
+            me = obj.data
+            mat_cache[key] = ([m.name if m else '' for m in me.materials], me)
+        mnames, me = mat_cache[key]
+        if not mnames or idx >= len(me.polygons):
+            return None, None
+        mi = me.polygons[idx].material_index
+        mname = mnames[mi] if mi < len(mnames) else ''
+        return loc.z, mname
+
+    paved_mats = {'paver_plaza', 'paver_dark', 'concrete_sidewalk', 'granite_grey', 'granite_warm', 'stone_light', 'plaza_grey_inlay'}
+    lawn_mats = {'lawn_grass', 'grass_campus', 'island_olive'}
+    campus_ang = 0.149
+
+    bm_pits = bmesh.new()   # 0=granite_grey, 1=soil_mat, 2=stake_mat
+    rng = Random(9182)
+    pit_centers = []
+    n_stone_pits, n_mulch_rings = 0, 0
+
+    for o in list(scene.objects):
+        if not (o.name.startswith(('Tree_Camphor', 'Tree_Ginkgo', 'Tree_Magnolia', 'Tree_Sakura', 'Photo | Gym North Camphor'))):
+            continue
+        tx, ty, tz = o.location
+        if not (-225 < tx < 210 and -215 < ty < 255 and -0.1 < tz < 0.9):
+            continue
+        # Sample 4 points outside flared root collar (0.58m) so both plaza AND narrow sidewalk trees (e.g. gym_ext_south) get crisp tree pits!
+        samples = [probe_ground(tx + ox, ty + oy) for ox, oy in ((0.58, 0.0), (-0.58, 0.0), (0.0, 0.58), (0.0, -0.58))]
+        if any(z_s is None or m_s in ('water_lake', 'dorm_swale_bed') for z_s, m_s in samples):
+            continue
+        n_asphalt = sum(1 for _, m_s in samples if m_s == 'asphalt_worn')
+        if n_asphalt >= 2:
+            continue
+        zs = [z_s for z_s, m_s in samples if m_s != 'asphalt_worn']
+        if not zs or max(zs) - min(zs) > 0.14:
+            continue
+        z_g = sum(zs) / len(zs)
+        n_paved = sum(1 for _, m_s in samples if m_s in paved_mats)
+        n_lawn = sum(1 for _, m_s in samples if m_s in lawn_mats)
+
+        if n_paved >= 2:
+            # Square beveled granite-curbed tree pit (`1.24m` on tight sidewalks / `1.56m` on wide plazas + recessed damp bark mulch bed!)
+            pw = 1.24 if n_asphalt == 1 else 1.56
+            cw, ch = 0.14, 0.088
+            half_c = pw * 0.5 - cw * 0.5
+            ca, sa = cos(campus_ang), sin(campus_ang)
+            for sgn in (-1.0, 1.0):
+                # North/South curb blocks (full width)
+                add_box(bm_pits, tx - sa * (sgn * half_c), ty + ca * (sgn * half_c), z_g + ch * 0.5, pw, cw, ch, mat_idx=0, rot_z=campus_ang)
+                # East/West curb blocks (inset cleanly between N/S blocks)
+                add_box(bm_pits, tx + ca * (sgn * half_c), ty + sa * (sgn * half_c), z_g + ch * 0.5, cw, pw - 2 * cw - 0.008, ch, mat_idx=0, rot_z=campus_ang)
+            # Recessed organic bark-chip mulch soil bed inside curb
+            add_box(bm_pits, tx, ty, z_g + 0.022, pw - 2 * cw + 0.02, pw - 2 * cw + 0.02, 0.044, mat_idx=1, rot_z=campus_ang)
+            # Authentic 4-pole cedar tree-support tripod stakes on ~28% of avenue pit trees (matches step_27_shot_6.png!)
+            if rng.random() < 0.28:
+                z_col = z_g + 1.38
+                for si_k in range(4):
+                    sa_k = campus_ang + (si_k + 0.5) * (tau * 0.25)
+                    p_bot = (tx + cos(sa_k) * 0.54, ty + sin(sa_k) * 0.54, z_g + 0.02)
+                    p_top = (tx + cos(sa_k) * 0.20, ty + sin(sa_k) * 0.20, z_col)
+                    add_cyl_along(bm_pits, p_bot, p_top, 0.028, segs=6, mat_idx=2, smooth=True)
+                # Horizontal timber collar frame clamping the 4 poles around trunk at z=1.32m
+                for si_k in range(4):
+                    a0 = campus_ang + (si_k + 0.5) * (tau * 0.25)
+                    a1 = campus_ang + (si_k + 1.5) * (tau * 0.25)
+                    add_cyl_along(bm_pits, (tx + cos(a0) * 0.24, ty + sin(a0) * 0.24, z_col - 0.06),
+                                  (tx + cos(a1) * 0.24, ty + sin(a1) * 0.24, z_col - 0.06), 0.022, segs=6, mat_idx=2, smooth=True)
+            pit_centers.append((tx, ty, z_g, True))
+            n_stone_pits += 1
+        elif n_lawn >= 3:
+            # Organic circular dark mulch tree-collar ring around lawn-rooted trunks (eliminates raw trunk-in-green-felt!)
+            r_m = rng.uniform(0.62, 0.78)
+            segs_m = 14
+            ring_v = []
+            vc = bm_pits.verts.new((tx, ty, z_g + 0.032))
+            for k in range(segs_m):
+                a_m = k * tau / segs_m
+                rr = r_m * rng.uniform(0.90, 1.10)
+                ring_v.append(bm_pits.verts.new((tx + cos(a_m) * rr, ty + sin(a_m) * rr, z_g + 0.004)))
+            for k in range(segs_m):
+                f = bm_pits.faces.new((vc, ring_v[k], ring_v[(k + 1) % segs_m]))
+                f.material_index = 1
+                f.smooth = True
+            pit_centers.append((tx, ty, z_g, False))
+            n_mulch_rings += 1
+
+    if len(bm_pits.verts) > 0:
+        finish_bmesh_object(bm_pits, 'Photo | Tree Pits and Mulch Collars', [granite_mat, soil_mat, stake_mat], group, bevel=0.004)
+    else:
+        bm_pits.free()
+
+    # Wind-drifted curled 3D fallen leaves (`路缘落叶`) hugging curbs, tree pits & stone walkway edges!
+    fallen_mats = [pigment('FallenLeaf ' + str(i), c, waxy=False) for i, c in enumerate((
+        (0.46, 0.34, 0.055),  # warm golden ginkgo
+        (0.36, 0.19, 0.052),  # dried cinnamon ochre
+        (0.24, 0.17, 0.058),  # weathered chestnut brown
+        (0.22, 0.24, 0.068),  # faded autumn olive-tan
+    ))]
+    drift_meshes = []
+    for vi in range(3):
+        rng_l = Random(7200 + vi * 53)
+        u_l = rng_l.uniform
+        dr = Leaves()
+        for _ in range(24):
+            rad_l = u_l(0.0, 0.68) ** 0.75 * 0.68
+            ang_l = u_l(0.0, tau)
+            base_p = Vector((cos(ang_l) * rad_l, sin(ang_l) * rad_l, u_l(0.003, 0.012)))
+            dir_l = polar(u_l(0.0, tau))
+            l_sz = u_l(0.045, 0.088)
+            delta_l = dir_l * l_sz + Z * u_l(-0.004, 0.014)
+            wide_l = Z.cross(dir_l) * (l_sz * u_l(0.30, 0.44))
+            dr.ovate(base_p, delta_l, wide_l, Z * u_l(0.008, 0.020), rng_l.randrange(4))
+        drift_meshes.append(dr.mesh(f'Photo | Fallen Leaf Drift {vi}', fallen_mats))
+
+    placed_drifts = 0
+
+    def place_drift(wx, wy, scale_mul=1.0):
+        nonlocal placed_drifts
+        zg, mg = probe_ground(wx, wy)
+        if zg is None or mg not in (paved_mats | lawn_mats):
+            return
+        do = bpy.data.objects.new(f'Photo | FallenDrift_{placed_drifts:04d}', drift_meshes[placed_drifts % 3])
+        do.location = (wx, wy, zg + 0.003)
+        do.rotation_euler = (0.0, 0.0, rng.uniform(0.0, tau))
+        sc = rng.uniform(0.78, 1.24) * scale_mul
+        do.scale = (sc, sc, rng.uniform(0.85, 1.20))
+        group.objects.link(do)
+        placed_drifts += 1
+
+    # 1. Scatter subtle fallen leaf drifts around hero tree pits & mulch collars
+    for tx, ty, _zg, is_pit in pit_centers:
+        if -195 < tx < 145 and -205 < ty < 225:
+            for _ in range(2 if is_pit else 1):
+                a_d = rng.uniform(0.0, tau)
+                r_d = rng.uniform(0.55, 1.35)
+                place_drift(tx + cos(a_d) * r_d, ty + sin(a_d) * r_d, scale_mul=0.92)
+
+    # 2. Natural wind-swept curb-gutter fallen leaves along key hero walkways & curbs (`path`, `angle`, `garden`, `gate`, `gym_ext_south`, North Campus!)
+    curb_lines = (
+        # path.png left & right avenue curbs
+        ((-20.4, -84.0), (-26.8, -42.0), 22),
+        ((-13.2, -84.0), (-19.6, -42.0), 18),
+        # angle.png Mingde courtyard curb & entry apron
+        ((-36.5, -24.0), (-33.0, -4.0), 12),
+        # garden.png Xuehai lakeside walkways
+        ((20.0, 48.0), (45.0, 56.0), 14),
+        # gate.png Open Book outer curb & forecourt flanks
+        ((24.0, -187.0), (39.5, -184.8), 12),
+        ((24.0, -172.0), (39.5, -170.0), 10),
+        # plaza_crest.png outer granite step toe
+        ((10.0, -118.0), (31.0, -116.0), 10),
+        # gym_ext_south.png walkway curbs
+        ((-188.0, -42.0), (-148.0, -36.5), 16),
+        # North Campus: Baiweixuan, Siweixuan promenades & Boys'/Girls' small-bridge landings
+        ((15.0, 174.0), (36.0, 191.0), 14),
+        ((64.0, 184.0), (80.0, 206.0), 14),
+        ((-16.0, 189.0), (-12.0, 201.0), 10),
+        ((102.0, 187.0), (108.0, 198.0), 10),
+    )
+    for (x0, y0), (x1, y1), count_c in curb_lines:
+        for k in range(count_c):
+            t = (k + rng.uniform(0.15, 0.85)) / count_c
+            wx = x0 + (x1 - x0) * t + rng.uniform(-0.45, 0.45)
+            wy = y0 + (y1 - y0) * t + rng.uniform(-0.45, 0.45)
+            place_drift(wx, wy, scale_mul=rng.uniform(0.75, 1.15))
+
+    print(f'Tree pits & fallen curb leaves: {n_stone_pits} granite tree pits, {n_mulch_rings} mulch collars, {placed_drifts} fallen-leaf drifts', flush=True)

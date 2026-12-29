@@ -5,8 +5,10 @@ Coordinate conversion from osmData.json:
   osmData uses [x = East, z = South].
   Blender uses [X = East, Y = North = -osm_z, Z = Up].
 """
+import json
 import math
 import random
+from pathlib import Path
 import bmesh
 import bpy
 from mathutils import Vector, Matrix
@@ -123,8 +125,8 @@ def add_cyl_along(bm, p1, p2, radius, segs=10, mat_idx=0, smooth=True, cap_ends=
                         f.smooth = True
 
 
-def _add_uv_wall_quad(bm, uv_layer, cx, cy, cz, width, height, ux, uy, nx, ny, mat_idx):
-    """Creates a clean [0,1] UV-mapped vertical quad facing outward along (nx, ny)."""
+def _add_uv_wall_quad(bm, uv_layer, cx, cy, cz, width, height, ux, uy, nx, ny, mat_idx, u_repeat=1.0):
+    """Creates a clean UV-mapped vertical quad facing outward along (nx, ny) with optional horizontal U repeat."""
     hw, hh = width * 0.5, height * 0.5
     coords = [
         (cx - ux * hw, cy - uy * hw, cz - hh),
@@ -136,7 +138,7 @@ def _add_uv_wall_quad(bm, uv_layer, cx, cy, cz, width, height, ux, uy, nx, ny, m
     try:
         f = bm.faces.new(vs)
         f.material_index = mat_idx
-        for loop, uv in zip(f.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+        for loop, uv in zip(f.loops, ((0.0, 0.0), (u_repeat, 0.0), (u_repeat, 1.0), (0.0, 1.0))):
             loop[uv_layer].uv = uv
     except ValueError:
         pass
@@ -161,12 +163,50 @@ def _add_stepped_ext_window(bm, bx, by, z0, win_h, win_w, nx, ny, ux, uy, ang, i
     # Outer 0.14m dry-hung stone surround step (mat 9 granite_grey, centered at -0.07m -> [-0.19, +0.05] proud!)
     sw = 0.14
     add_box(bm, bx - nx * 0.07, by - ny * 0.07, z0 + win_h + sw * 0.5, win_w + sw * 2.0 + 0.06, 0.24, sw, mat_idx=9, rot_z=ang)
+    # Recessed dark head lintel drip groove (`窗楣滴水线`) cleanly under top stone surround
+    add_box(bm, bx + nx * 0.01, by + ny * 0.01, z0 + win_h + 0.012, win_w + 0.04, 0.05, 0.024, mat_idx=3, rot_z=ang)
     for sx_j in (-1.0, 1.0):
         jx = bx + ux * (sx_j * (win_w * 0.5 + sw * 0.5))
         jy = by + uy * (sx_j * (win_w * 0.5 + sw * 0.5))
         add_box(bm, jx - nx * 0.07, jy - ny * 0.07, zc, sw, 0.24, win_h + 0.02, mat_idx=9, rot_z=ang)
-    # Projecting stone drip sill (depth 0.32m, proud to +0.10m!)
-    add_box(bm, bx - nx * 0.06, by - ny * 0.06, z0 - 0.05, win_w + sw * 2.0 + 0.12, 0.32, 0.10, mat_idx=9, rot_z=ang)
+    # Projecting stone drip sill (depth 0.34m, proud to +0.11m!) + dark-bronze sheet flashing lip & under-sill drip kerf (`窗台滴水线`)
+    add_box(bm, bx - nx * 0.06, by - ny * 0.06, z0 - 0.05, win_w + sw * 2.0 + 0.14, 0.34, 0.10, mat_idx=9, rot_z=ang)
+    add_box(bm, bx + nx * 0.07, by + ny * 0.07, z0 - 0.008, win_w + sw * 2.0 + 0.16, 0.09, 0.024, mat_idx=17, rot_z=ang)
+    add_box(bm, bx + nx * 0.05, by + ny * 0.05, z0 - 0.105, win_w + sw * 2.0 + 0.10, 0.045, 0.020, mat_idx=3, rot_z=ang)
+
+
+def _add_ac_unit_with_brackets(bm, ax, ay, zc, nx, ny, ux, uy, ang, wall_dir=-1.0):
+    """Realistic bracketed split-AC outdoor condenser unit: galvanized L-brackets bolted into wall,
+    white steel cabinet (0.82x0.32x0.58m), recessed circular fan grille + louver slats & insulated conduit."""
+    # wall_dir = -1 means wall sits at -nx (exterior facade); +1 means wall sits at +nx
+    wd = wall_dir
+    # Pair of bolted galvanized steel wall-mount L-brackets directly beneath condenser!
+    for s_b in (-0.28, 0.28):
+        bx_b = ax + ux * s_b
+        by_b = ay + uy * s_b
+        # Horizontal support arm under condenser
+        add_box(bm, bx_b, by_b, zc - 0.315, 0.045, 0.34, 0.04, mat_idx=10, rot_z=ang)
+        # Vertical wall flange bolted into masonry + diagonal angle brace
+        add_box(bm, bx_b + nx * (wd * 0.17), by_b + ny * (wd * 0.17), zc - 0.45, 0.05, 0.035, 0.32, mat_idx=10, rot_z=ang)
+        add_cyl_along(bm, (bx_b + nx * (wd * 0.15), by_b + ny * (wd * 0.15), zc - 0.56),
+                      (bx_b - nx * (wd * 0.11), by_b - ny * (wd * 0.11), zc - 0.315), 0.015, segs=6, mat_idx=10, smooth=False)
+    # Main white powder-coated steel condenser housing + top rain lid + service valve panel
+    add_box(bm, ax, ay, zc, 0.82, 0.32, 0.58, mat_idx=8, rot_z=ang)
+    add_box(bm, ax, ay, zc + 0.295, 0.84, 0.34, 0.025, mat_idx=10, rot_z=ang)
+    # Recessed dark circular fan shroud + protective dark horizontal louver grille on outward face (-wd*nx)
+    out_n = -wd
+    fx_g = ax + ux * (-0.12) + nx * (out_n * 0.162)
+    fy_g = ay + uy * (-0.12) + ny * (out_n * 0.162)
+    add_cyl_along(bm, (fx_g - nx * (out_n * 0.018), fy_g - ny * (out_n * 0.018), zc),
+                  (fx_g + nx * (out_n * 0.014), fy_g + ny * (out_n * 0.014), zc), 0.205, segs=12, mat_idx=6, smooth=True)
+    for g_dz in (-0.12, -0.04, 0.04, 0.12):
+        add_box(bm, fx_g + nx * (out_n * 0.012), fy_g + ny * (out_n * 0.012), zc + g_dz, 0.36, 0.018, 0.018, mat_idx=3, rot_z=ang)
+    # Insulated white copper refrigerant & condensate line curving cleanly into wall
+    cx_p = ax + ux * 0.43
+    cy_p = ay + uy * 0.43
+    add_cyl_along(bm, (cx_p, cy_p, zc - 0.12), (cx_p + nx * (wd * 0.18), cy_p + ny * (wd * 0.18), zc - 0.12), 0.026, segs=6, mat_idx=15, smooth=True)
+    add_cyl_along(bm, (cx_p + nx * (wd * 0.16), cy_p + ny * (wd * 0.16), zc - 0.12),
+                  (cx_p + nx * (wd * 0.16), cy_p + ny * (wd * 0.16), zc + 0.22), 0.026, segs=6, mat_idx=15, smooth=True)
 
 
 def _add_louver_ac_slot(bm, lx, ly, z_mid, nx, ny, ux, uy, ang):
@@ -351,6 +391,35 @@ def create_3d_text(name, text, cx, cy, cz, size, rot_z, mat, col, extrude=0.06, 
     return obj
 
 
+def create_calligraphy_curve(name, json_path, cx, cy, cz, rot_z, mat, col,
+                             extrude=0.048, bevel=0.008, scale=(1.0, 1.0)):
+    """Build a native 2D-filled extruded 3D Blender CURVE from traced calligraphy contour loops."""
+    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    curve = bpy.data.curves.new(name=name, type="CURVE")
+    curve.dimensions = "2D"
+    curve.fill_mode = "BOTH"
+    curve.extrude = extrude
+    curve.bevel_depth = bevel
+    curve.bevel_resolution = 2
+    curve.resolution_u = 2
+    for lp in data["loops"]:
+        pts = lp["pts"]
+        if len(pts) < 3:
+            continue
+        sp = curve.splines.new("POLY")
+        sp.use_cyclic_u = True
+        sp.points.add(len(pts) - 1)
+        for i, (px, py) in enumerate(pts):
+            sp.points[i].co = (px, py, 0.0, 1.0)
+    curve.materials.append(mat)
+    obj = bpy.data.objects.new(name, curve)
+    obj.location = (cx, cy, cz)
+    obj.rotation_euler = (math.pi * 0.5, 0.0, rot_z)
+    obj.scale = (scale[0], scale[1], 1.0)
+    col.objects.link(obj)
+    return obj
+
+
 def _roof_panel_seams(bm, outline, z, angle):
     """Clip pale roof joints to each wing, including the two courtyard cutouts."""
     for axis in (angle, angle + math.pi / 2):
@@ -371,6 +440,358 @@ def _roof_panel_seams(bm, outline, z, angle):
                         0.022, mat_idx=15, rot_z=axis)
 
 
+def _build_plaza_wing_facade(bm, p_north, p_south, nx, ny, floors, floor_h, base_z, add_ac=True):
+    """Photo-exact 1:1 sculpted 48m plaza-facing wing for 明德楼 (A5) & 立德楼 (A2).
+    Verified from BV17841137KZ step_25 / step_16_shot_3, BV1Ga411x7DX step_65_shot_2 & douyin_collage:
+      Zone A [0.0..8.8m]   : Projecting north balcony wing (cantilevered glass rail + vertical cream louvers)
+      Zone B [8.8..13.0m]  : Deeply recessed (-1.85m) open balcony/stairwell loggia slot #1
+      Zone C [13.0..31.8m] : Main 4-column x 3-row deeply recessed classroom block directly above 1F name portal
+      Zone D [31.8..35.8m] : Deeply recessed (-1.85m) open corridor/balcony loggia slot #2
+      Zone E [35.8..L]     : Solid cream stone south corner block with twin narrow vertical window slits.
+    """
+    dx, dy = p_south[0] - p_north[0], p_south[1] - p_north[1]
+    L = math.hypot(dx, dy)
+    if L < 20.0:
+        return
+    tx, ty = dx / L, dy / L
+    ang = math.atan2(ty, tx)
+    total_h = floors * floor_h
+
+    def _box_u(u0, u1, n_off, depth, z0, z1, mi):
+        w = u1 - u0
+        h = z1 - z0
+        if w <= 0.01 or h <= 0.01:
+            return
+        um = 0.5 * (u0 + u1)
+        cx = p_north[0] + tx * um + nx * n_off
+        cy = p_north[1] + ty * um + ny * n_off
+        add_box(bm, cx, cy, base_z + 0.5 * (z0 + z1), w, depth, h, mat_idx=mi, rot_z=ang)
+
+    # 1F recessed dark-glazed & cool-grey stone wall behind the continuous 1F plaza plinth (z=0..floor_h)
+    _box_u(0.0, L, -0.34, 0.24, 0.0, floor_h, 9)
+    _box_u(14.0, 30.8, -0.46, 0.06, 0.36, floor_h - 0.12, 6)
+    _box_u(14.0, 30.8, -0.36, 0.04, 0.36, floor_h - 0.12, 5)
+
+    # Signature 5-story architecture (step_25.png, step_57_shot_1.png, step_65_shot_2.png):
+    # 1F grey stone plinth -> RECESSED 2F (-1.32m) dark-mullioned horizontal glass shadow reveal -> 3F-5F cantilevered cream mass!
+    upper_start = 2 if floors >= 5 else 1
+    z_up0 = upper_start * floor_h
+    if floors >= 5:
+        # 2F recessed structural wall & continuous horizontal glass band sitting behind 1F stone plinth parapet (z=3.8..7.6m)
+        _box_u(0.0, L, -1.36, 0.28, floor_h, floor_h + 0.96, 9)
+        _box_u(0.0, L, -1.46, 0.06, floor_h + 0.96, z_up0 - 0.28, 6)
+        _box_u(0.0, L, -1.38, 0.04, floor_h + 0.96, z_up0 - 0.28, 5)
+        _box_u(0.0, L, -1.32, 0.12, floor_h + 0.94, floor_h + 1.02, 3)
+        _box_u(0.0, L, -1.32, 0.12, z_up0 - 0.34, z_up0 - 0.24, 3)
+        _box_u(0.0, L, -1.32, 0.10, floor_h + 2.86, floor_h + 2.93, 3)
+        # Rhythmic recessed piers & dark mullions across 2F glass ribbon
+        for p_u in (0.45, 8.45, 12.95, 17.68, 22.40, 27.13, 31.85, 35.75, L - 0.45):
+            _box_u(p_u - 0.36, p_u + 0.36, -1.24, 0.44, floor_h, z_up0, 0)
+        n_m2 = max(8, int(L / 1.95))
+        for k_m in range(1, n_m2):
+            mu2 = k_m * (L / n_m2)
+            _box_u(mu2 - 0.032, mu2 + 0.032, -1.32, 0.12, floor_h + 0.96, z_up0 - 0.28, 3)
+        # Cantilevered cream overhang soffit slab framing the crisp shadow reveal under 3F-5F!
+        _box_u(0.0, L, -0.66, 1.72, z_up0 - 0.28, z_up0 + 0.04, 0)
+        # Outdoor white AC condenser units perched cleanly on 1F plinth terrace ledge (step_25.png & step_57_shot_1.png!)
+        for ac_u in (6.2, 16.4, 21.2, 26.0, 30.6):
+            _box_u(ac_u - 0.42, ac_u + 0.42, -0.78, 0.36, floor_h + 0.88, floor_h + 1.56, 8)
+            _box_u(ac_u - 0.28, ac_u + 0.28, -0.58, 0.04, floor_h + 0.96, floor_h + 1.48, 3)
+
+    # Roof parapets & coping following articulated massing (recessed at Zones B & D per step_65_shot_2!)
+    for za, zb, noff, ph in (
+        (0.0, 8.85, -0.18, 1.32),
+        (8.85, 12.95, -0.78, 0.88),
+        (12.95, 31.85, -0.18, 1.38),
+        (31.85, 35.75, -0.78, 0.88),
+        (35.75, L, -0.18, 1.32),
+    ):
+        _box_u(za, zb, noff, 0.44, total_h, total_h + ph, 0)
+        _box_u(za - 0.04, zb + 0.04, noff, 0.62, total_h + ph, total_h + ph + 0.11, 3)
+        _box_u(za, zb, noff + 0.14, 0.06, total_h + ph - 0.04, total_h + ph, 6)
+
+    # ── ZONE A [0.0 .. 8.8m]: Projecting North Balcony End Wing (3F flush louver, 4F & 5F cantilevered balconies per step_25.png!) ──
+    _box_u(0.0, 0.92, -0.22, 0.56, z_up0, total_h, 0)
+    _box_u(8.08, 8.85, -0.22, 0.56, z_up0, total_h, 0)
+    _box_u(0.0, 8.85, -0.96, 0.18, z_up0, total_h, 0)  # solid inner wall behind balconies
+    for fl in range(upper_start, floors):
+        zf = fl * floor_h
+        is_cant_balc = (fl > upper_start) or (floors < 5)
+        balc_front = 0.72 if is_cant_balc else -0.02
+        # Cantilevered balcony deck slab (+0.78m proud on 4F/5F; flush on 3F per step_57_shot_1.png!)
+        _box_u(0.75, 8.20, -0.10 if is_cant_balc else -0.48, 1.76 if is_cant_balc else 1.00, zf, zf + 0.30, 0)
+        _box_u(0.75, 8.20, balc_front + 0.06, 0.08, zf + 0.24, zf + 0.34, 15)
+        # Tempered glass safety railing + brushed stainless handrail + corner posts
+        _box_u(0.95, 8.05, balc_front, 0.04, zf + 0.30, zf + 1.24, 5)
+        _box_u(0.92, 8.08, balc_front, 0.07, zf + 1.24, zf + 1.30, 10)
+        for pu in (0.98, 2.75, 4.52, 6.28, 8.02):
+            _box_u(pu - 0.025, pu + 0.025, balc_front, 0.06, zf + 0.30, zf + 1.26, 10)
+        # South half [4.25..8.05]: recessed sliding glass window/door
+        _box_u(4.25, 8.05, -0.92, 0.06, zf + 0.32, zf + floor_h - 0.16, 6)
+        _box_u(4.25, 8.05, -0.84, 0.04, zf + 0.32, zf + floor_h - 0.16, 5)
+        for mu in (4.28, 5.52, 6.78, 8.02):
+            _box_u(mu - 0.04, mu + 0.04, -0.80, 0.12, zf + 0.32, zf + floor_h - 0.16, 3)
+        _box_u(4.25, 8.05, -0.80, 0.12, zf + 2.55, zf + 2.63, 3)
+        # North half [0.95..4.25]: full-height vertical pale-cream sun-shading louver screen (9 slats!)
+        _box_u(0.95, 4.25, -0.88, 0.08, zf + 0.32, zf + floor_h - 0.16, 6)
+        _box_u(0.95, 4.25, -0.82, 0.04, zf + 0.32, zf + floor_h - 0.16, 5)
+        for k in range(9):
+            lu = 1.15 + k * 0.36
+            _box_u(lu - 0.032, lu + 0.032, -0.18, 0.28, zf + 0.30, zf + floor_h - 0.02, 0)
+    # Top canopy slab closing 5F Zone A balcony cleanly
+    _box_u(0.0, 8.85, -0.10, 1.76, total_h - 0.28, total_h, 0)
+
+    # ── ZONES B [8.8..13.0m] & D [31.8..35.8m]: Deeply Recessed (-1.85m) Open Balcony / Corridor Loggia Slots ──
+    for ua, ub in ((8.85, 12.95), (31.85, 35.75)):
+        # Solid cream side return cheek walls sealing the deep architectural recess
+        _box_u(ua - 0.18, ua + 0.14, -0.92, 1.92, z_up0, total_h, 0)
+        _box_u(ub - 0.14, ub + 0.18, -0.92, 1.92, z_up0, total_h, 0)
+        # Deep shadowed back wall with dark glazing & crisp floor-by-floor balcony slabs + glass rails
+        _box_u(ua + 0.10, ub - 0.10, -1.86, 0.12, z_up0, total_h, 6)
+        _box_u(ua + 0.14, ub - 0.14, -1.78, 0.04, z_up0, total_h, 5)
+        for mu_f in (0.33, 0.67):
+            mu = ua + (ub - ua) * mu_f
+            _box_u(mu - 0.04, mu + 0.04, -1.74, 0.10, z_up0, total_h, 3)
+        for fl in range(upper_start, floors):
+            zf = fl * floor_h
+            _box_u(ua + 0.06, ub - 0.06, -1.08, 1.56, zf, zf + 0.28, 0)
+            _box_u(ua + 0.10, ub - 0.10, -0.38, 0.04, zf + 0.28, zf + 1.22, 5)
+            _box_u(ua + 0.08, ub - 0.08, -0.38, 0.07, zf + 1.22, zf + 1.28, 10)
+            for pf in (0.25, 0.50, 0.75):
+                pu = ua + (ub - ua) * pf
+                _box_u(pu - 0.025, pu + 0.025, -0.38, 0.06, zf + 0.28, zf + 1.24, 10)
+        _box_u(ua, ub, -1.02, 1.72, total_h - 0.34, total_h, 0)
+
+    # ── ZONE C [12.95 .. 31.85m]: Main 4-Column x 3-Row Classroom Facade (3F-5F) DIRECTLY ABOVE 明德楼 / 立德楼! ──
+    zc_u0, zc_u1 = 12.95, 31.85
+    bay_p = (zc_u1 - zc_u0) / 4.0  # 4.725m per bay (exact 4 columns x 3 upper rows!)
+    # 5 crisp cream-stone vertical piers framing the 4 window columns
+    for bi in range(5):
+        pu = zc_u0 + bi * bay_p
+        pw = 0.86 if bi in (0, 4) else 0.78
+        _box_u(pu - pw * 0.5, pu + pw * 0.5, -0.16, 0.56, z_up0, total_h, 0)
+    # Rain downspouts tucked neatly against outer Zone C piers
+    for ds_u in (zc_u0 + 0.22, zc_u1 - 0.22):
+        _add_rain_downspout(bm, p_north[0] + tx * ds_u + nx * 0.16, p_north[1] + ty * ds_u + ny * 0.16,
+                            base_z + z_up0, base_z + total_h, nx, ny, ang)
+    for fl in range(upper_start, floors):
+        zf = fl * floor_h
+        # Continuous crisp horizontal cream spandrel band + slim projecting sill + terracotta accent reveal
+        _box_u(zc_u0 - 0.10, zc_u1 + 0.10, -0.16, 0.54, zf, zf + 0.94, 0)
+        _box_u(zc_u0 - 0.12, zc_u1 + 0.12, 0.14, 0.12, zf + 0.06, zf + 0.22, 15)
+        _box_u(zc_u0 - 0.06, zc_u1 + 0.06, 0.11, 0.08, zf + 0.76, zf + 0.94, 2)
+        _box_u(zc_u0 - 0.08, zc_u1 + 0.08, -0.16, 0.54, zf + floor_h - 0.28, zf + floor_h, 0)
+        win_z0 = zf + 0.96
+        win_z1 = zf + floor_h - 0.28
+        win_h = win_z1 - win_z0
+        for bi in range(4):
+            u_a = zc_u0 + bi * bay_p + 0.42
+            u_b = zc_u0 + (bi + 1) * bay_p - 0.42
+            # Split bay into recessed multi-pane window (2.82m) + compact bronze-louver AC pocket (0.76m)
+            w_u0, w_u1 = u_a + 0.12, u_b - 0.88
+            l_u0, l_u1 = u_b - 0.78, u_b - 0.06
+            # Warm terracotta recessed vertical side cheeks framing the recessed window opening
+            _box_u(w_u0 - 0.14, w_u0, -0.06, 0.42, win_z0, win_z1, 2)
+            _box_u(w_u1, w_u1 + 0.14, -0.06, 0.42, win_z0, win_z1, 2)
+            # Carvable dark interior backing (-0.42m) + recessed reflective Low-E glass (-0.34m) + bronze mullions
+            _box_u(w_u0, w_u1, -0.42, 0.04, win_z0 + 0.04, win_z1 - 0.04, 6)
+            _box_u(w_u0, w_u1, -0.34, 0.03, win_z0 + 0.04, win_z1 - 0.04, 5)
+            _box_u(w_u0, w_u1, -0.28, 0.12, win_z0, win_z0 + 0.06, 17)
+            _box_u(w_u0, w_u1, -0.28, 0.12, win_z1 - 0.06, win_z1, 17)
+            _box_u(w_u0, w_u1, -0.28, 0.11, win_z0 + win_h * 0.72, win_z0 + win_h * 0.72 + 0.055, 17)
+            for mf in (0.0, 0.33, 0.67, 1.0):
+                mu = w_u0 + (w_u1 - w_u0) * mf
+                _box_u(mu - 0.03, mu + 0.03, -0.28, 0.12, win_z0, win_z1, 17)
+            # Projecting stone sill + 2 slim horizontal metallic safety guardrails across lower window
+            _box_u(w_u0 - 0.14, w_u1 + 0.14, 0.02, 0.38, win_z0 - 0.08, win_z0, 9)
+            for dz_r in (0.20, 0.44):
+                _box_u(w_u0, w_u1, -0.10, 0.04, win_z0 + dz_r, win_z0 + dz_r + 0.04, 10)
+            # Recessed AC louver pocket beside window (with tucked white AC condenser visible behind slats)
+            lu_c = 0.5 * (l_u0 + l_u1)
+            lx_p = p_north[0] + tx * lu_c
+            ly_p = p_north[1] + ty * lu_c
+            lv_zc = win_z0 + win_h * 0.44
+            _box_u(l_u0 - 0.04, l_u1 + 0.04, -0.18, 0.44, win_z0, lv_zc - 0.58, 0)
+            _box_u(l_u0 - 0.04, l_u1 + 0.04, -0.18, 0.44, lv_zc + 0.58, win_z1, 0)
+            _add_louver_ac_slot(bm, lx_p, ly_p, base_z + lv_zc, nx, ny, tx, ty, ang)
+
+    # ── ZONE E [35.75 .. L]: Solid Cream Stone South Corner Block with Twin Narrow Vertical Slits (3F-5F) ──
+    ze_u0, ze_u1 = 35.75, L
+    slot_w, gap_w = 0.64, 0.40
+    s_center = ze_u0 + (ze_u1 - ze_u0) * 0.54
+    sl0_a, sl0_b = s_center - gap_w * 0.5 - slot_w, s_center - gap_w * 0.5
+    sl1_a, sl1_b = s_center + gap_w * 0.5, s_center + gap_w * 0.5 + slot_w
+    for fl in range(upper_start, floors):
+        zf = fl * floor_h
+        _box_u(ze_u0, ze_u1, -0.18, 0.46, zf, zf + 0.48, 0)
+        _box_u(ze_u0, ze_u1, -0.18, 0.46, zf + floor_h - 0.44, zf + floor_h, 0)
+        _box_u(ze_u0, sl0_a, -0.18, 0.46, zf + 0.48, zf + floor_h - 0.44, 0)
+        _box_u(sl0_b, sl1_a, -0.18, 0.46, zf + 0.48, zf + floor_h - 0.44, 0)
+        _box_u(sl1_b, ze_u1, -0.18, 0.46, zf + 0.48, zf + floor_h - 0.44, 0)
+        for sa, sb in ((sl0_a, sl0_b), (sl1_a, sl1_b)):
+            _box_u(sa, sb, -0.36, 0.05, zf + 0.48, zf + floor_h - 0.44, 6)
+            _box_u(sa, sb, -0.28, 0.03, zf + 0.48, zf + floor_h - 0.44, 5)
+            _box_u(sa, sb, -0.23, 0.09, zf + 2.38, zf + 2.44, 3)
+
+
+def _build_front_south_facade(bm, x1, y1, x2, y2, floors, floor_h, base_z, variant):
+    """Photo-exact 1:1 South Gate flanking facades for 至真楼 (A6 e04) & 至善楼 (A1 e11).
+    Triangulated from BV17841137KZ step_25_shot_2/3/5 & step_57_shot_1 & BV1Ga411x7DX step_65_shot_1:
+      - 1F: Cool light-grey dry-hung stone podium with dense rhythmic narrow vertical slit windows
+            (+ flush recessed glass entrance on 至善楼 west end, ZERO protruding portico!)
+            and crisp continuous dark horizontal shadow reveal band below 2F!
+      - 2F-4F: Deeply recessed terracotta-cheeked window bays + crisp cream stone end block with tall vertical slits!
+    """
+    dx, dy = x2 - x1, y2 - y1
+    L = math.hypot(dx, dy)
+    if L < 10.0:
+        return
+    ux, uy = dx / L, dy / L
+    nx, ny = dy / L, -dx / L
+    ang = math.atan2(uy, ux)
+    total_h = floors * floor_h
+
+    def _box_u(u0, u1, n_off, depth, z0, z1, mi):
+        w, h = u1 - u0, z1 - z0
+        if w <= 0.01 or h <= 0.01:
+            return
+        um = 0.5 * (u0 + u1)
+        add_box(bm, x1 + ux * um + nx * n_off, y1 + uy * um + ny * n_off,
+                base_z + 0.5 * (z0 + z1), w, depth, h, mat_idx=mi, rot_z=ang)
+
+    # ── 1F Cool Grey Dry-Hung Stone Podium with Dense Vertical Narrow Slit Windows ──
+    slit_z0, slit_z1 = 0.58, 3.06
+    _box_u(0.0, L, -0.18, 0.52, 0.0, slit_z0, 9)
+    _box_u(0.0, L, -0.18, 0.52, slit_z1, floor_h - 0.24, 9)
+    # Continuous dark shadow recess band separating 1F grey base from 2F cream stone volume!
+    _box_u(0.0, L, -0.34, 0.20, floor_h - 0.24, floor_h, 6)
+    _box_u(0.0, L, 0.04, 0.22, floor_h - 0.04, floor_h + 0.08, 15)
+
+    if variant == "zhizhen_south":
+        # 12 dense tall narrow vertical slit windows across west 34.4m; solid east base under twin-slit tower
+        n_slits = 12
+        su_start, su_end = 1.6, 33.8
+        step_s = (su_end - su_start) / n_slits
+        slit_w = 0.62
+        cur_u = 0.0
+        for k in range(n_slits):
+            sc = su_start + (k + 0.5) * step_s
+            sa, sb = sc - slit_w * 0.5, sc + slit_w * 0.5
+            _box_u(cur_u, sa, -0.18, 0.52, slit_z0, slit_z1, 9)
+            _box_u(sa, sb, -0.36, 0.05, slit_z0, slit_z1, 6)
+            _box_u(sa, sb, -0.28, 0.03, slit_z0, slit_z1, 5)
+            _box_u(sa, sb, -0.22, 0.12, slit_z0, slit_z0 + 0.06, 3)
+            _box_u(sa, sb, -0.22, 0.12, slit_z1 - 0.06, slit_z1, 3)
+            _box_u(sa, sb, -0.22, 0.10, slit_z0 + 1.80, slit_z0 + 1.86, 3)
+            cur_u = sb
+        _box_u(cur_u, L, -0.18, 0.52, slit_z0, slit_z1, 9)
+        win_u0, win_u1, n_bays = 0.6, 34.6, 8
+        end_u0, end_u1, n_end_slits = 34.6, L, 2
+    else:
+        # 至善楼 A1 e11 (28.88m): West flush recessed glass entrance [2.1..8.7m] + 7 dense vertical slit windows [10.2..27.8m]!
+        _box_u(0.0, 2.1, -0.18, 0.52, slit_z0, slit_z1, 9)
+        # Flush recessed glazed entrance vestibule (ZERO clunky protruding portico!)
+        _box_u(2.1, 8.7, -0.78, 0.12, 0.0, floor_h - 0.24, 6)
+        _box_u(2.1, 8.7, -0.68, 0.04, 0.18, slit_z1 + 0.30, 5)
+        for mu_e in (2.14, 3.78, 5.40, 7.02, 8.66):
+            _box_u(mu_e - 0.045, mu_e + 0.045, -0.64, 0.12, 0.18, slit_z1 + 0.30, 3)
+        _box_u(2.1, 8.7, -0.64, 0.12, 2.48, 2.56, 3)
+        _box_u(2.0, 8.8, -0.34, 0.88, 0.0, 0.18, 9)
+        cur_u = 8.7
+        n_slits = 7
+        su_start, su_end = 10.2, 27.7
+        step_s = (su_end - su_start) / n_slits
+        slit_w = 0.62
+        for k in range(n_slits):
+            sc = su_start + (k + 0.5) * step_s
+            sa, sb = sc - slit_w * 0.5, sc + slit_w * 0.5
+            _box_u(cur_u, sa, -0.18, 0.52, slit_z0, slit_z1, 9)
+            _box_u(sa, sb, -0.36, 0.05, slit_z0, slit_z1, 6)
+            _box_u(sa, sb, -0.28, 0.03, slit_z0, slit_z1, 5)
+            _box_u(sa, sb, -0.22, 0.12, slit_z0, slit_z0 + 0.06, 3)
+            _box_u(sa, sb, -0.22, 0.12, slit_z1 - 0.06, slit_z1, 3)
+            _box_u(sa, sb, -0.22, 0.10, slit_z0 + 1.80, slit_z0 + 1.86, 3)
+            cur_u = sb
+        _box_u(cur_u, L, -0.18, 0.52, slit_z0, slit_z1, 9)
+        end_u0, end_u1, n_end_slits = 0.0, 7.6, 3
+        win_u0, win_u1, n_bays = 7.6, L - 0.6, 5
+
+    # ── 2F Recessed Dark Horizontal Window Ribbon + 3F-5F Cantilevered Terracotta-Cheeked Classroom Bays (5-story per step_25_shot_2 & step_25_shot_5!) ──
+    upper_start = 2 if floors >= 5 else 1
+    z_up0 = upper_start * floor_h
+    if floors >= 5:
+        _box_u(0.0, L, -0.96, 0.24, floor_h, floor_h + 0.58, 9)
+        _box_u(0.0, L, -1.04, 0.06, floor_h + 0.58, z_up0 - 0.28, 6)
+        _box_u(0.0, L, -0.96, 0.04, floor_h + 0.58, z_up0 - 0.28, 5)
+        _box_u(0.0, L, -0.90, 0.12, floor_h + 0.56, floor_h + 0.64, 3)
+        _box_u(0.0, L, -0.90, 0.12, z_up0 - 0.34, z_up0 - 0.24, 3)
+        _box_u(0.0, L, -0.90, 0.10, floor_h + 2.75, floor_h + 2.82, 3)
+        n_m2f = max(10, int(L / 1.85))
+        for k_m2 in range(1, n_m2f):
+            mu2 = k_m2 * (L / n_m2f)
+            _box_u(mu2 - 0.042, mu2 + 0.042, -0.88, 0.16, floor_h + 0.58, z_up0 - 0.28, 3)
+        bay_p2 = (win_u1 - win_u0) / n_bays
+        pier_us = [0.42, L - 0.42] + [win_u0 + bi * bay_p2 for bi in range(n_bays + 1)]
+        for p_u in pier_us:
+            _box_u(p_u - 0.30, p_u + 0.30, -0.82, 0.46, floor_h, z_up0, 0)
+        # Cantilevered overhang soffit closing the 2F horizontal shadow recess under 3F-5F
+        _box_u(0.0, L, -0.46, 1.32, z_up0 - 0.28, z_up0 + 0.04, 0)
+
+    bay_p = (win_u1 - win_u0) / n_bays
+    for bi in range(n_bays + 1):
+        pu = win_u0 + bi * bay_p
+        pw = 0.68 if bi in (0, n_bays) else 0.58
+        _box_u(pu - pw * 0.5, pu + pw * 0.5, -0.16, 0.54, z_up0, total_h, 0)
+    for ds_u in (win_u0 + 0.35, win_u1 - 0.35):
+        _add_rain_downspout(bm, x1 + ux * ds_u + nx * 0.14, y1 + uy * ds_u + ny * 0.14,
+                            base_z + z_up0, base_z + total_h, nx, ny, ang)
+    for fl in range(upper_start, floors):
+        zf = fl * floor_h
+        _box_u(win_u0 - 0.2, win_u1 + 0.2, -0.16, 0.52, zf, zf + 0.92, 0)
+        _box_u(win_u0 - 0.2, win_u1 + 0.2, 0.12, 0.10, zf + 0.06, zf + 0.20, 15)
+        _box_u(win_u0 - 0.1, win_u1 + 0.1, 0.09, 0.07, zf + 0.74, zf + 0.92, 2)
+        _box_u(win_u0 - 0.2, win_u1 + 0.2, -0.16, 0.52, zf + floor_h - 0.28, zf + floor_h, 0)
+        wz0, wz1 = zf + 0.94, zf + floor_h - 0.28
+        wh = wz1 - wz0
+        for bi in range(n_bays):
+            ua = win_u0 + bi * bay_p + 0.32
+            ub = win_u0 + (bi + 1) * bay_p - 0.32
+            # Deep warm terracotta vertical side reveals framing every recessed window bay!
+            _box_u(ua, ua + 0.16, -0.05, 0.42, wz0, wz1, 2)
+            _box_u(ub - 0.16, ub, -0.05, 0.42, wz0, wz1, 2)
+            wu0, wu1 = ua + 0.16, ub - 0.16
+            _box_u(wu0, wu1, -0.38, 0.04, wz0 + 0.04, wz1 - 0.04, 6)
+            _box_u(wu0, wu1, -0.31, 0.03, wz0 + 0.04, wz1 - 0.04, 5)
+            _box_u(wu0, wu1, -0.25, 0.11, wz0, wz0 + 0.055, 17)
+            _box_u(wu0, wu1, -0.25, 0.11, wz1 - 0.055, wz1, 17)
+            _box_u(wu0, wu1, -0.25, 0.10, wz0 + wh * 0.72, wz0 + wh * 0.72 + 0.05, 17)
+            for mf in (0.0, 0.35, 0.65, 1.0):
+                mu = wu0 + (wu1 - wu0) * mf
+                _box_u(mu - 0.028, mu + 0.028, -0.25, 0.11, wz0, wz1, 17)
+            _box_u(ua, ub, 0.01, 0.36, wz0 - 0.07, wz0, 9)
+            for dz_r in (0.18, 0.42):
+                _box_u(wu0, wu1, -0.08, 0.04, wz0 + dz_r, wz0 + dz_r + 0.036, 10)
+
+    # ── 3F–5F Solid Cream Stone End Block with Crisp Tall Vertical Slits (2 on 至真楼, 3 on 至善楼) ──
+    sl_w, sl_gap = (0.62, 0.42) if n_end_slits == 2 else (0.58, 0.44)
+    tot_sl = n_end_slits * sl_w + (n_end_slits - 1) * sl_gap
+    ec = 0.5 * (end_u0 + end_u1)
+    sl_spans = [(ec - tot_sl * 0.5 + k * (sl_w + sl_gap), ec - tot_sl * 0.5 + k * (sl_w + sl_gap) + sl_w)
+                for k in range(n_end_slits)]
+    for fl in range(upper_start, floors):
+        zf = fl * floor_h
+        _box_u(end_u0, end_u1, -0.18, 0.48, zf, zf + 0.46, 0)
+        _box_u(end_u0, end_u1, -0.18, 0.48, zf + floor_h - 0.42, zf + floor_h, 0)
+        cu = end_u0
+        for sa, sb in sl_spans:
+            _box_u(cu, sa, -0.18, 0.48, zf + 0.46, zf + floor_h - 0.42, 0)
+            _box_u(sa, sb, -0.36, 0.05, zf + 0.46, zf + floor_h - 0.42, 6)
+            _box_u(sa, sb, -0.28, 0.03, zf + 0.46, zf + floor_h - 0.42, 5)
+            _box_u(sa, sb, -0.22, 0.10, zf + 2.38, zf + 2.44, 3)
+            cu = sb
+        _box_u(cu, end_u1, -0.18, 0.48, zf + 0.46, zf + floor_h - 0.42, 0)
+
+
 def build_detailed_building(
     name,
     pts_xy,
@@ -388,6 +809,8 @@ def build_detailed_building(
     plaza_wing=None,
     tower_edge=None,
     store_cutout=None,
+    south_facade=None,
+    solid_edges=None,
 ):
     """Builds a TRUE 3D architectural building directly from an OSM footprint polygon:
     - Recessed physical window alcoves (0.38m deep!) with dark mullions & reflective glass
@@ -451,7 +874,7 @@ def build_detailed_building(
     # 0=wall, 1=base, 2=trim, 3=mullion, 4=roof, 5=glass, 6=dark_int, 7=warm_int, 8=ac_white,
     # 9=granite_grey, 10=steel_brushed, 11=corridor_led_warm, 12=locker_orange, 13=interior_plaster_white,
     # 14=roof_blue_waterproof, 15=white_marble, 16=wood_slat, 17=bronze_metal, 18=crimson_metal, 19=corridor_honor_board,
-    # 20=paver_dark (dark charcoal-grey dorm end stair towers!)
+    # 20=dorm_stair_charcoal, 21=sign_corridor_lockers_orange, 22=corridor_louver_blue, 23=corridor_terrazzo
     dorm_charcoal = bpy.data.materials.get("dorm_stair_charcoal")
     if dorm_charcoal is None:
         dorm_charcoal = bpy.data.materials.new("dorm_stair_charcoal")
@@ -476,6 +899,9 @@ def build_detailed_building(
         mats.get("crimson_metal", trim_m),
         mats.get("sign_corridor_honor_board", mats.get("white_marble", wall_m)),
         dorm_charcoal,
+        mats.get("sign_corridor_lockers_orange", mats.get("locker_orange", trim_m)),
+        mats.get("corridor_louver_blue", mullion_m),
+        mats.get("corridor_terrazzo", mats.get("granite_grey", base_m)),
     ]
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new("UVMap")
@@ -572,7 +998,7 @@ def build_detailed_building(
                     f_rim = bm.faces.new((r_bot[i], r_bot[j], r_top[j], r_top[i]))
                     f_rim.material_index = 13
                 roof_z_off = 0.08
-                if plaza_wing:
+                if plaza_wing or style == "campus_teaching":
                     _roof_panel_seams(bm, roof_pts, rz_mem_top, poly_longest_angle(pts))
             except ValueError:
                 pass
@@ -630,6 +1056,11 @@ def build_detailed_building(
             nx_e, ny_e = dy / elen, -dx / elen
             mx_e, my_e = (x1 + x2) * 0.5, (y1 + y2) * 0.5
             has_corr_e, _, _ = edge_flags[i]
+            if plaza_wing and i in plaza_wing:
+                # Sculpted 1:1 plaza wing emits exact per-zone recessed backing (including -1.85m loggia slots!)
+                continue
+            if south_facade and i == south_facade[0]:
+                continue
             if has_corr_e:
                 # Recessed cream corridor wall at -1.92m (cleanly carvable per classroom!)
                 add_box(bm, mx_e - nx_e * 1.94, my_e - ny_e * 1.94, base_z + total_h * 0.5, max(0.4, elen - 0.90), 0.06, total_h - 0.08, mat_idx=13, rot_z=ang_e)
@@ -689,8 +1120,35 @@ def build_detailed_building(
 
         has_open_corridor, is_stairwell_end, is_dorm_stair_end = edge_flags[i]
         if plaza_wing and i in plaza_wing:
-            # The short edges here split one straight elevation, not separate towers.
-            is_stairwell_end = False
+            # Unified 1:1 multi-depth plaza wing (Zone A balcony, B/D recessed loggias, C 4x3 block, E twin slits)
+            if i == plaza_wing[0]:
+                # Determine exact north & south endpoints of the collinear 3-edge plaza elevation
+                e_a, e_c = plaza_wing[0], plaza_wing[2]
+                p_start_a, p_end_a = pts[e_a], pts[(e_a + 1) % n]
+                p_start_c, p_end_c = pts[e_c], pts[(e_c + 1) % n]
+                # North end has larger Y (Lide e07 start=(55.12,-10.00), Mingde e16 end=(-43.42,-27.26))
+                if p_start_a[1] > p_end_a[1]:
+                    p_north, p_south = p_start_a, p_end_c
+                else:
+                    p_north, p_south = p_end_a, p_start_c
+                _build_plaza_wing_facade(bm, p_north, p_south, nx, ny, floors, floor_h, base_z, add_ac=add_ac)
+            continue
+
+        if solid_edges and i in solid_edges:
+            # Clean solid cream ashlar end gable (e.g. 至真楼 east gable facing SE pavilion in step_25_shot_5.png)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + floor_h * 0.5, edge_len + 0.08, 0.46, floor_h, mat_idx=9, rot_z=ang)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, edge_len + 0.08, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 0.625, edge_len + 0.10, 0.46, 1.25, mat_idx=0, rot_z=ang)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 1.305, edge_len + 0.24, 0.64, 0.11, mat_idx=3, rot_z=ang)
+            continue
+
+        if south_facade and i == south_facade[0]:
+            # Roof parapet + coping + 1:1 South Gate flanking facade (至真楼 A6 / 至善楼 A1)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 0.625, edge_len + 0.10, 0.46, 1.25, mat_idx=0, rot_z=ang)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 1.305, edge_len + 0.24, 0.64, 0.11, mat_idx=3, rot_z=ang)
+            add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + total_h + 1.235, edge_len + 0.16, 0.055, 0.032, mat_idx=6, rot_z=ang)
+            _build_front_south_facade(bm, x1, y1, x2, y2, floors, floor_h, base_z, south_facade[1])
+            continue
 
         # Stone base plinth along bottom of edge (grey dry-hung granite for Xiangyang No.4!)
         if walkable_court and has_open_corridor:
@@ -703,15 +1161,27 @@ def build_detailed_building(
                     tm = 0.5 * (t0 + t1)
                     smx, smy = x1 + dx * tm, y1 + dy * tm
                     add_box(bm, smx - nx * 0.18, smy - ny * 0.18, base_z + plinth_h * 0.5, seg_l + 0.06, 0.46, plinth_h, mat_idx=p_mat, rot_z=ang)
-        # Roof parapet wall + dark charcoal-grey aluminum coping cap (taller stair towers match real aerials!)
+        # Roof parapet wall + overhanging coping cap (`女儿墙压顶`) + crisp under-coping drip reveal (`压顶滴水线`)!
         parapet_h = 2.65 if is_stairwell_end else (2.95 if is_dorm_stair_end else 1.25)
         parapet_mat = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
         add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h * 0.5, edge_len + 0.10, 0.46, parapet_h, mat_idx=parapet_mat, rot_z=ang)
-        if is_corridor_bldg or is_dorm_stair_end:
-            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h + 0.055, edge_len + 0.22, 0.62, 0.11, mat_idx=3, rot_z=ang)
-            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h - 0.06, edge_len + 0.20, 0.54, 0.12, mat_idx=9 if not is_dorm_stair_end else 20, rot_z=ang)
+        if is_corridor_bldg or is_dorm_stair_end or style == "campus_dorm":
+            # Crisp overhanging metal coping flashing + recessed shadow drip kerf cleanly beneath coping lip
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + parapet_h + 0.055, edge_len + 0.24, 0.64, 0.11, mat_idx=3, rot_z=ang)
+            add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + total_h + parapet_h - 0.015, edge_len + 0.16, 0.055, 0.032, mat_idx=6, rot_z=ang)
+            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h - 0.08, edge_len + 0.20, 0.54, 0.11, mat_idx=9 if not is_dorm_stair_end else 20, rot_z=ang)
+            # Authentic white tubular rooftop safety guardrails around all 6F dorm parapets (step_27_shot_5.png!)
+            if style == "campus_dorm" and not is_dorm_stair_end and edge_len >= 6.0:
+                zr_b = base_z + total_h + parapet_h + 0.11
+                add_box(bm, mx - nx * 0.18, my - ny * 0.18, zr_b + 0.88, edge_len - 0.20, 0.045, 0.045, mat_idx=15, rot_z=ang)
+                add_box(bm, mx - nx * 0.18, my - ny * 0.18, zr_b + 0.46, edge_len - 0.20, 0.035, 0.035, mat_idx=15, rot_z=ang)
+                n_rp = max(2, int(round(edge_len / 2.4)))
+                for rpi in range(n_rp + 1):
+                    d_rp = 0.15 + (edge_len - 0.30) * rpi / n_rp
+                    add_box(bm, x1 + ux * d_rp - nx * 0.18, y1 + uy * d_rp - ny * 0.18, zr_b + 0.45, 0.042, 0.042, 0.90, mat_idx=15, rot_z=ang)
         else:
-            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h + 0.12, edge_len + 0.28, 0.68, 0.22, mat_idx=4, rot_z=ang)
+            add_box(bm, mx - nx * 0.14, my - ny * 0.14, base_z + total_h + parapet_h + 0.12, edge_len + 0.28, 0.68, 0.20, mat_idx=4, rot_z=ang)
+            add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + total_h + parapet_h - 0.01, edge_len + 0.20, 0.06, 0.035, mat_idx=3, rot_z=ang)
         if is_blue_roof and edge_len >= 2.2:
             # Crisp raised white inner parapet flashing border framing the recessed sky-blue waterproof roof membrane
             add_box(bm, mx - nx * 0.60, my - ny * 0.60, base_z + total_h + 0.19, max(0.4, edge_len - 0.85), 0.38, 0.38, mat_idx=13, rot_z=ang)
@@ -724,6 +1194,8 @@ def build_detailed_building(
                         add_box(bm, hx + nx * 0.59, hy + ny * 0.59, base_z + total_h + roof_z_off + 0.48, 0.62, 0.05, 0.62, mat_idx=3, rot_z=ang)
                     else:
                         add_box(bm, hx, hy, base_z + total_h + roof_z_off + 0.36, 1.05, 1.05, 0.72, mat_idx=8, rot_z=ang)
+                        add_box(bm, hx, hy, base_z + total_h + roof_z_off + 0.74, 0.82, 0.82, 0.04, mat_idx=3, rot_z=ang)
+                        add_box(bm, hx + nx * 0.54, hy + ny * 0.54, base_z + total_h + roof_z_off + 0.36, 0.68, 0.04, 0.44, mat_idx=3, rot_z=ang)
 
         # Corner solid masonry stone piers (matching stair tower cladding when applicable; lifted above 1F inside store cutouts)
         corner_m = 9 if is_stairwell_end else (20 if is_dorm_stair_end else 0)
@@ -737,45 +1209,57 @@ def build_detailed_building(
                 add_box(bm, cpx, cpy, base_z + total_h * 0.5, 1.15, 0.85, total_h, mat_idx=corner_m, rot_z=ang)
 
         if has_open_corridor:
-            # REAL DEEP 1.92m OPEN EXTERIOR CORRIDORS with 100% OPEN-AIR dark anthracite steel bar railings (ZERO glass panels!)
+            # REAL 1:1 XIANGYANG NO.4 OPEN CORRIDORS: speckled terrazzo floor with twin dark-grey border strips,
+            # continuous 2-tier warm orange book lockers under polished stone counters on BOTH sides (outer parapet &
+            # beneath classroom windows), brushed stainless-steel 2-rail balustrade, vertical slate-blue sun-louvers,
+            # and overhead galvanized utility cable tray!
             nbays = max(2, int((edge_len - 2.4) / 4.2))
             step = (edge_len - 2.4) / nbays
             rail_s = 1.15
             rail_e = edge_len - 1.15
-            n_posts = max(2, int((rail_e - rail_s) / 1.18)) + 1
-            post_step = (rail_e - rail_s) / (n_posts - 1)
-            r_in = 0.14  # Rail centerline inset from outer edge
+            rail_len = max(0.8, rail_e - rail_s)
+            n_posts = max(2, int(rail_len / 1.45)) + 1
+            post_step = rail_len / (n_posts - 1)
+            r_in = 0.27  # Brushed stainless-steel 2-rail balustrade centered along stone locker ledge
             rx1, ry1 = x1 + ux * rail_s - nx * r_in, y1 + uy * rail_s - ny * r_in
             rx2, ry2 = x1 + ux * rail_e - nx * r_in, y1 + uy * rail_e - ny * r_in
 
             for fl in range(floors):
                 z_fl = base_z + fl * floor_h
+                z_sof_cur = base_z + (fl + 1) * floor_h - (0.06 if fl == floors - 1 else 0.0)
                 if fl > 0:
-                    # Deep horizontal corridor floor slab spanning from outer fascia to -1.92m inner wall
-                    add_box(bm, mx - nx * 0.96, my - ny * 0.96, z_fl + 0.18, edge_len - 0.35, 1.96, 0.36, mat_idx=0, rot_z=ang)
+                    # Speckled terrazzo corridor floor slab extending +0.48m into classroom wall (SEALS ceiling sky seam 100%!)
+                    add_box(bm, mx - nx * 1.18, my - ny * 1.18, z_fl + 0.18, edge_len - 0.25, 2.46, 0.36, mat_idx=23, rot_z=ang)
                     # Crisp protruding stone cornice ledge at each floor
                     add_box(bm, mx + nx * 0.06, my + ny * 0.06, z_fl + 0.24, edge_len + 0.14, 0.22, 0.16, mat_idx=9, rot_z=ang)
-                    # Continuous 0.15m raised concrete/stone knee curb (z_fl+0.36 .. z_fl+0.51)
-                    add_box(bm, mx - nx * r_in, my - ny * r_in, z_fl + 0.435, rail_e - rail_s, 0.18, 0.15, mat_idx=9, rot_z=ang)
-                    # 100% OPEN-AIR dark-anthracite steel tubular railing: Ø45mm top handrail + 2x Ø22mm mid rails!
-                    add_cyl_along(bm, (rx1, ry1, z_fl + 1.46), (rx2, ry2, z_fl + 1.46), 0.0225, segs=10, mat_idx=3, smooth=True)
-                    add_cyl_along(bm, (rx1, ry1, z_fl + 0.83), (rx2, ry2, z_fl + 0.83), 0.011, segs=8, mat_idx=3, smooth=True)
-                    add_cyl_along(bm, (rx1, ry1, z_fl + 1.15), (rx2, ry2, z_fl + 1.15), 0.011, segs=8, mat_idx=3, smooth=True)
-                    if walkable_court:
-                        count = math.ceil((rail_e - rail_s) / 0.125)
-                        for k in range(1, count):
-                            d = rail_s + k * (rail_e - rail_s) / count
-                            add_box(bm, x1 + ux*d - nx*r_in, y1 + uy*d - ny*r_in, z_fl + 0.98, 0.022, 0.022, 0.94, mat_idx=3, rot_z=ang)
-                    # Vertical stanchions anchored firmly into knee curb with crisp base flange plates
+                # Twin dark charcoal terrazzo floor border strips framing the walking aisle on EVERY floor!
+                for strip_in in (0.41, 1.54):
+                    add_box(bm, mx - nx * strip_in, my - ny * strip_in, z_fl + 0.362, edge_len - 0.60, 0.12, 0.005, mat_idx=20, rot_z=ang)
+                if fl > 0:
+                    # Outer concrete parapet wall (inward 0.03..0.12m, z = z_fl+0.36 .. z_fl+1.24)
+                    add_box(bm, mx - nx * 0.075, my - ny * 0.075, z_fl + 0.80, rail_len + 0.10, 0.10, 0.88, mat_idx=0, rot_z=ang)
+                    # Continuous outer 2-tier orange book-storage locker bank facing INTO corridor (inward 0.12..0.33m)
+                    add_box(bm, mx - nx * 0.22, my - ny * 0.22, z_fl + 0.38, rail_len, 0.20, 0.04, mat_idx=3, rot_z=ang)
+                    add_box(bm, mx - nx * 0.225, my - ny * 0.225, z_fl + 0.82, rail_len, 0.21, 0.84, mat_idx=12, rot_z=ang)
+                    # UV-mapped crisp orange locker doors (0.78m = 2 cols x 2 stacked rows) facing inward (-nx, -ny)
+                    _add_uv_wall_quad(bm, uv_layer, mx - nx * 0.334, my - ny * 0.334, z_fl + 0.82,
+                                      rail_len, 0.84, -ux, -uy, -nx, -ny, mat_idx=21, u_repeat=max(1.0, round(rail_len / 0.78)))
+                    # Polished light-grey stone counter ledge capping parapet & outer lockers (inward 0.01..0.37m)
+                    add_box(bm, mx - nx * 0.19, my - ny * 0.19, z_fl + 1.27, rail_len + 0.14, 0.36, 0.06, mat_idx=9, rot_z=ang)
+                    # Brushed stainless-steel 2-rail safety guardrail above stone counter (z_fl+1.30 .. z_fl+1.64)
+                    add_cyl_along(bm, (rx1, ry1, z_fl + 1.62), (rx2, ry2, z_fl + 1.62), 0.019, segs=10, mat_idx=10, smooth=True)
+                    add_cyl_along(bm, (rx1, ry1, z_fl + 1.46), (rx2, ry2, z_fl + 1.46), 0.012, segs=8, mat_idx=10, smooth=True)
                     for pk in range(n_posts):
                         p_dist = rail_s + pk * post_step
                         rpx = x1 + ux * p_dist - nx * r_in
                         rpy = y1 + uy * p_dist - ny * r_in
-                        add_box(bm, rpx, rpy, z_fl + 0.52, 0.09, 0.09, 0.02, mat_idx=3, rot_z=ang)
-                        add_box(bm, rpx, rpy, z_fl + 0.985, 0.036, 0.036, 0.95, mat_idx=3, rot_z=ang)
+                        add_cyl_along(bm, (rpx, rpy, z_fl + 1.30), (rpx, rpy, z_fl + 1.62), 0.014, segs=8, mat_idx=10, smooth=True)
+                        add_box(bm, rpx, rpy, z_fl + 1.308, 0.065, 0.065, 0.016, mat_idx=10, rot_z=ang)
+                # Overhead galvanized steel utility cable tray along upper classroom corridor wall (inward 1.66m)
+                add_box(bm, mx - nx * 1.66, my - ny * 1.66, z_sof_cur - 0.24, edge_len - 1.2, 0.22, 0.065, mat_idx=10, rot_z=ang)
 
-            # Top-floor solid cream concrete corridor ceiling soffit slab (blocks any roof membrane bleed completely!)
-            add_box(bm, mx - nx * 0.96, my - ny * 0.96, base_z + total_h - 0.03, edge_len - 0.35, 1.96, 0.06, mat_idx=13, rot_z=ang)
+            # Top-floor solid cream concrete corridor ceiling soffit slab (+0.48m overlap seals classroom wall 100%!)
+            add_box(bm, mx - nx * 1.18, my - ny * 1.18, base_z + total_h - 0.03, edge_len - 0.25, 2.46, 0.08, mat_idx=13, rot_z=ang)
             add_box(bm, mx + nx * 0.06, my + ny * 0.06, base_z + total_h + 0.04, edge_len + 0.14, 0.22, 0.16, mat_idx=9, rot_z=ang)
 
             for b in range(nbays):
@@ -784,20 +1268,45 @@ def build_detailed_building(
                 bx, by = x1 + ux * dist_c, y1 + uy * dist_c
                 bay_clear = step - 0.56
 
-                # Bold terracotta-red & warm-stone vertical framing pilasters between corridor bays
+                # Bold terracotta-red & warm-stone vertical framing pilasters (smooth white plaster wrap on corridor interior!)
                 if b < nbays - 1:
                     p_dist_b = 1.2 + (b + 1) * step
                     px = x1 + ux * p_dist_b
                     py = y1 + uy * p_dist_b
                     p_mat = 2 if not plaza_wing and b % 2 == 0 else 0
-                    add_box(bm, px - nx * 0.22, py - ny * 0.22, base_z + total_h * 0.5, 0.52, 0.58, total_h, mat_idx=p_mat, rot_z=ang)
+                    add_box(bm, px - nx * 0.14, py - ny * 0.14, base_z + total_h * 0.5, 0.48, 0.34, total_h, mat_idx=p_mat, rot_z=ang)
+                    add_box(bm, px - nx * 0.36, py - ny * 0.36, base_z + total_h * 0.5, 0.46, 0.24, total_h, mat_idx=13, rot_z=ang)
                     # Exterior aluminum rain downspout mounted cleanly on outward pilaster face (every 2nd pilaster)
                     if nbays >= 4 and (b % 2 == 1) and floors >= 2:
                         _add_rain_downspout(bm, px + nx * 0.125, py + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
-                    # Corridor ceiling cross-beams aligned with brick pilasters on EVERY floor (1..floors)!
+                    # Corridor ceiling cross-beams & cable-tray hanger brackets aligned with pilasters on EVERY floor!
                     for fl_b in range(1, floors + 1):
                         z_sof = base_z + fl_b * floor_h - (0.06 if fl_b == floors else 0.0)
-                        add_box(bm, px - nx * 1.05, py - ny * 1.05, z_sof - 0.12, 0.34, 1.74, 0.24, mat_idx=13, rot_z=ang)
+                        add_box(bm, px - nx * 1.15, py - ny * 1.15, z_sof - 0.12, 0.34, 1.94, 0.24, mat_idx=13, rot_z=ang)
+                        add_box(bm, px - nx * 1.76, py - ny * 1.76, z_sof - 0.28, 0.04, 0.30, 0.035, mat_idx=10, rot_z=ang)
+
+                # Vertical matte slate-blue sun-shading louver fins full-height cleanly into ceiling soffit (media_1798463142708!)
+                if bay_clear >= 2.2:
+                    for fl_lv in range(1, floors):
+                        z_lv0 = base_z + fl_lv * floor_h + 1.28
+                        z_lv1 = base_z + (fl_lv + 1) * floor_h + 0.02
+                        lv_h = max(0.8, z_lv1 - z_lv0)
+                        lv_zc = 0.5 * (z_lv0 + z_lv1)
+                        # Airy sunlit spacing (0.28m pitch) so courtyard & diagonal sunbeams stream through cleanly!
+                        is_zhishan = ("至善楼" in name)
+                        fin_step = 0.34 if is_zhishan else 0.28
+                        fin_th = 0.048 if is_zhishan else 0.042
+                        u_start = -bay_clear * 0.44
+                        u_end = bay_clear * 0.44
+                        f_u = u_start
+                        while f_u <= u_end:
+                            # Crisp open view window between main louver screen and 3-fin accent cluster
+                            in_gap = (bay_clear * 0.04 < f_u < bay_clear * 0.28)
+                            if not in_gap:
+                                fx = bx + ux * f_u - nx * 0.06
+                                fy = by + uy * f_u - ny * 0.06
+                                add_box(bm, fx, fy, lv_zc, fin_th, 0.13, lv_h, mat_idx=22, rot_z=ang)
+                            f_u += fin_step
 
                 # Inner classroom wall assembly (strictly proud on corridor-facing side of -1.92m cream wall!)
                 has_door = (b % 2 == 0 and bay_clear >= 2.8)
@@ -857,8 +1366,21 @@ def build_detailed_building(
                         if win_space >= 2.8:
                             for sm_off in (-win_space * 0.25, win_space * 0.25):
                                 add_box(bm, wx_c + ux * sm_off - nx * 1.825, wy_c + uy * sm_off - ny * 1.825, win_zc, 0.04, 0.08, win_h - ft, mat_idx=3, rot_z=ang)
-                        # Stone/granite sill drip edge (depth 0.22m projecting proud to -1.68m!)
-                        add_box(bm, wx_c - nx * 1.79, wy_c - ny * 1.79, win_z0 - 0.035, win_space + 0.14, 0.22, 0.07, mat_idx=9, rot_z=ang)
+                        # Deep polished grey stone window counter + built-in 2-tier orange student book lockers underneath!
+                        add_box(bm, wx_c - nx * 1.755, wy_c - ny * 1.755, win_z0 - 0.035, win_space + 0.14, 0.33, 0.07, mat_idx=9, rot_z=ang)
+                        lk_w = max(0.6, win_space - 0.04)
+                        lk_h = max(0.55, (win_z0 - 0.07) - (z0 + 0.04))
+                        lk_zc = z0 + 0.04 + lk_h * 0.5
+                        # Dark recessed toe-kick + locker cabinet body + UV-mapped orange doors facing corridor (+nx, +ny)
+                        add_box(bm, wx_c - nx * 1.78, wy_c - ny * 1.78, z0 + 0.02, lk_w, 0.26, 0.04, mat_idx=3, rot_z=ang)
+                        add_box(bm, wx_c - nx * 1.775, wy_c - ny * 1.775, lk_zc, lk_w, 0.27, lk_h, mat_idx=12, rot_z=ang)
+                        _add_uv_wall_quad(bm, uv_layer, wx_c - nx * 1.636, wy_c - ny * 1.636, lk_zc,
+                                          lk_w, lk_h, ux, uy, nx, ny, mat_idx=21, u_repeat=max(1.0, round(lk_w / 0.78)))
+                        # Plastered concrete end cheeks framing the classroom locker bank cleanly
+                        for s_ck in (-1.0, 1.0):
+                            add_box(bm, wx_c + ux * (s_ck * (lk_w * 0.5 + 0.035)) - nx * 1.77,
+                                    wy_c + uy * (s_ck * (lk_w * 0.5 + 0.035)) - ny * 1.77,
+                                    z0 + (win_z0 - z0) * 0.5, 0.07, 0.30, win_z0 - z0, mat_idx=9, rot_z=ang)
 
                     # --- Recessed classroom doorway alcove + wood door + glazed transom + handle + room plaque ---
                     if has_door:
@@ -941,11 +1463,11 @@ def build_detailed_building(
                     add_cyl_along(bm, (dlx, dly, z_sof_fl - 0.020), (dlx, dly, z_sof_fl + 0.004), 0.11, segs=12, mat_idx=3, smooth=True)
                     add_cyl_along(bm, (dlx, dly, z_sof_fl - 0.026), (dlx, dly, z_sof_fl - 0.019), 0.068, segs=12, mat_idx=11, smooth=True)
 
-                    # Neatly tucked AC unit high in service niche on alternating bays
-                    if add_ac and fl >= 1 and b % 3 == 1 and rng.random() < 0.45:
+                    # Neatly bracket-mounted AC condenser unit high in open-corridor service niche on alternating bays
+                    if add_ac and fl >= 1 and b % 3 == 1 and rng.random() < 0.55:
                         ax = bx + ux * (bay_clear * 0.34) - nx * 1.56
                         ay = by + uy * (bay_clear * 0.34) - ny * 1.56
-                        add_box(bm, ax, ay, z_sof_fl - 0.56, 0.78, 0.30, 0.54, mat_idx=8, rot_z=ang)
+                        _add_ac_unit_with_brackets(bm, ax, ay, z_sof_fl - 0.56, nx, ny, ux, uy, ang, wall_dir=-1.0)
 
         elif plaza_wing and i == plaza_wing[2]:
             # A2 and A5: paired slim vertical lights in the solid end (00:17, 00:23).
@@ -1027,9 +1549,26 @@ def build_detailed_building(
                 for sj in (-slot_w * 0.5, slot_w * 0.5):
                     add_box(bm, sx_c + ux * sj - nx * 0.18, sy_c + uy * sj - ny * 0.18, slot_zc, 0.06, 0.22, slot_h, mat_idx=3, rot_z=ang)
 
-            # Corner aluminum rain downspout along stairwell end wing edge
+            # Corner aluminum rain downspout along stairwell end wing edge (plus glass rooftop stairhead box on dorm towers per step_27_shot_5.png!)
             if floors >= 2 and edge_len >= 8.5:
                 _add_rain_downspout(bm, x1 + ux * 0.85 + nx * 0.125, y1 + uy * 0.85 + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
+            if is_dorm_stair_end and edge_len >= 7.5:
+                # 1:1 to `step_27_shot_5.png`: protruding full-height glass corner stairwell shaft rising seamlessly into the rooftop glass penthouse!
+                gl_z0 = base_z + total_h + 0.25
+                gl_h = 2.65
+                gl_w = min(3.4, edge_len * 0.34)
+                # Offset toward corner end so the glass curtain column flanks the dark perforated lattice cleanly
+                c_off = edge_len * 0.5 - gl_w * 0.5 - 0.12
+                gl_cx = mx + ux * c_off - nx * 1.45
+                gl_cy = my + uy * c_off - ny * 1.45
+                shaft_h = total_h + gl_h + 0.15
+                add_box(bm, gl_cx, gl_cy, base_z + 0.30 + shaft_h * 0.5, gl_w, 2.95, shaft_h, mat_idx=5, rot_z=ang)
+                add_box(bm, gl_cx, gl_cy, gl_z0 + gl_h + 0.08, gl_w + 0.28, 3.20, 0.16, mat_idx=3, rot_z=ang)
+                for ox_g in (-gl_w * 0.5, 0.0, gl_w * 0.5):
+                    for oy_g in (-1.48, 1.48):
+                        add_box(bm, gl_cx + ux * ox_g - nx * oy_g, gl_cy + uy * ox_g - ny * oy_g, base_z + 0.30 + shaft_h * 0.5, 0.10, 0.10, shaft_h, mat_idx=3, rot_z=ang)
+                for fl_s in range(1, floors + 1):
+                    add_box(bm, gl_cx, gl_cy, base_z + fl_s * floor_h, gl_w + 0.08, 3.04, 0.12, mat_idx=3, rot_z=ang)
 
             # Perforated 5-column architectural square lattice screen with deep recessed dark shaft behind!
             lx_m = mx + ux * lat_du
@@ -1094,8 +1633,16 @@ def build_detailed_building(
                 add_box(bm, mx - nx * 0.16, my - ny * 0.16, base_z + floor_h - 0.22, edge_len + 0.14, 0.54, 0.44, mat_idx=9, rot_z=ang)
                 add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + floor_h + 0.02, edge_len + 0.22, 0.24, 0.14, mat_idx=9, rot_z=ang)
 
-            if is_teaching_ext and floors >= 2 and edge_len >= 4.5:
-                _add_rain_downspout(bm, x1 + ux * 1.18 + nx * 0.125, y1 + uy * 1.18 + ny * 0.125, base_z, base_z + total_h, nx, ny, ang)
+            # Regular exterior aluminum rain downspouts (`落水管`) on BOTH teaching buildings AND dormitories (~18-22m pitch)!
+            if (is_teaching_ext or style == "campus_dorm") and floors >= 2 and edge_len >= 4.5:
+                n_ds = max(1, int(edge_len // 20.0) + 1)
+                ds_z0 = (base_z + floor_h + 0.08) if is_corridor_bldg else base_z
+                for dsi in range(n_ds):
+                    ds_u = 1.18 if n_ds == 1 else (1.18 + (edge_len - 2.36) * dsi / (n_ds - 1))
+                    dsx = x1 + ux * ds_u + nx * 0.125
+                    dsy = y1 + uy * ds_u + ny * 0.125
+                    if not _in_cutout(dsx, dsy, pad=0.85):
+                        _add_rain_downspout(bm, dsx, dsy, ds_z0, base_z + total_h, nx, ny, ang)
 
             if edge_len >= 4.2:
                 nbays = max(1, int((edge_len - 1.2) / bay_w))
@@ -1169,28 +1716,54 @@ def build_detailed_building(
                                     add_box(bm, lx_s - nx * 0.18, ly_s - ny * 0.18, 0.5 * (lv_hi + z0 + win_h), 0.72, 0.44, z0 + win_h - lv_hi, mat_idx=0, rot_z=ang)
                                 _add_louver_ac_slot(bm, lx_s, ly_s, lv_zc, nx, ny, ux, uy, ang)
                         else:
+                            # Dormitory / context recessed window with crisp side jambs, projecting stone drip sill & lintel drip flashing (`窗台滴水线`)!
                             add_box(bm, bx - nx * 0.26, by - ny * 0.26, zc, win_w, 0.04, win_h, mat_idx=5, rot_z=ang)
-                            add_box(bm, bx - nx * 0.14, by - ny * 0.14, z0 - 0.04, win_w + 0.08, 0.34, 0.08, mat_idx=3, rot_z=ang)
-                            add_box(bm, bx - nx * 0.20, by - ny * 0.20, z0 + win_h + 0.03, win_w + 0.08, 0.22, 0.07, mat_idx=3, rot_z=ang)
-                            add_box(bm, bx - nx * 0.22, by - ny * 0.22, zc, 0.07, 0.10, win_h, mat_idx=3, rot_z=ang)
+                            # Projecting stone drip sill + dark metal flashing lip + recessed under-sill shadow drip groove
+                            add_box(bm, bx - nx * 0.10, by - ny * 0.10, z0 - 0.045, win_w + 0.16, 0.38, 0.09, mat_idx=9 if style == "campus_dorm" else 3, rot_z=ang)
+                            add_box(bm, bx + nx * 0.06, by + ny * 0.06, z0 - 0.005, win_w + 0.18, 0.08, 0.022, mat_idx=3, rot_z=ang)
+                            # Upper lintel drip head + recessed left/right jamb frames + center mullion + transom
+                            add_box(bm, bx - nx * 0.16, by - ny * 0.16, z0 + win_h + 0.035, win_w + 0.12, 0.28, 0.075, mat_idx=3, rot_z=ang)
+                            for mj_x in (-win_w * 0.5 + 0.035, 0.0, win_w * 0.5 - 0.035):
+                                add_box(bm, bx + ux * mj_x - nx * 0.22, by + uy * mj_x - ny * 0.22, zc, 0.07, 0.11, win_h, mat_idx=3, rot_z=ang)
                             add_box(bm, bx - nx * 0.22, by - ny * 0.22, z0 + win_h * 0.72, win_w, 0.08, 0.06, mat_idx=3, rot_z=ang)
                             if is_lit:
                                 add_box(bm, bx - nx * 0.31, by - ny * 0.31, zc, win_w * 0.88, 0.04, win_h * 0.84, mat_idx=7, rot_z=ang)
                         if style == "campus_dorm" and fl >= 1:
-                            # Continuous crisp horizontal white balcony spandrel + slim anthracite metal bar rail (step_57_shot_3.png!)
+                            # Fully anchored dormitory balcony parapet + dark steel safety rail with vertical balusters & wall anchor brackets (ZERO floating rails!)
                             rail_z = z0 + 0.38
-                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, z0 + 0.10, win_w + 0.44, 0.18, 0.48, mat_idx=15, rot_z=ang)
-                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, rail_z + 0.50, win_w + 0.34, 0.06, 0.05, mat_idx=3, rot_z=ang)
-                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, rail_z + 0.26, win_w + 0.34, 0.04, 0.03, mat_idx=3, rot_z=ang)
+                            par_top = z0 + 0.34
+                            rw_span = win_w + 0.16
+                            add_box(bm, bx + nx * 0.06, by + ny * 0.06, z0 + 0.10, win_w + 0.42, 0.18, 0.48, mat_idx=15, rot_z=ang)
+                            add_box(bm, bx + nx * 0.08, by + ny * 0.08, par_top + 0.015, win_w + 0.44, 0.22, 0.035, mat_idx=9, rot_z=ang)
+                            # Top & mid horizontal tubular steel rails anchored into flanking piers & vertical posts!
+                            add_box(bm, bx + nx * 0.06, by + ny * 0.06, rail_z + 0.50, rw_span, 0.055, 0.048, mat_idx=3, rot_z=ang)
+                            add_box(bm, bx + nx * 0.06, by + ny * 0.06, rail_z + 0.24, rw_span, 0.038, 0.032, mat_idx=3, rot_z=ang)
+                            n_bal = max(4, int(round(rw_span / 0.45)))
+                            for bi_d in range(n_bal + 1):
+                                bu = -rw_span * 0.5 + rw_span * bi_d / n_bal
+                                bw_p = 0.042 if bi_d in (0, n_bal) else 0.022
+                                add_box(bm, bx + ux * bu + nx * 0.06, by + uy * bu + ny * 0.06, 0.5 * (par_top + rail_z + 0.50), bw_p, bw_p, (rail_z + 0.50) - par_top, mat_idx=3, rot_z=ang)
+                            # Horizontal side wall-anchor returns bolting rail ends directly into the stone piers!
+                            for s_end in (-1.0, 1.0):
+                                eu = s_end * (rw_span * 0.5)
+                                add_box(bm, bx + ux * eu - nx * 0.04, by + uy * eu - ny * 0.04, rail_z + 0.50, 0.04, 0.24, 0.04, mat_idx=3, rot_z=ang)
+                                add_box(bm, bx + ux * eu - nx * 0.04, by + uy * eu - ny * 0.04, rail_z + 0.24, 0.035, 0.24, 0.035, mat_idx=3, rot_z=ang)
                         elif balcony and fl >= 1 and (b % 2 == 0 or style == "shuiyunshu"):
                             rail_z = z0 + 0.55
                             add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z + 0.52, win_w + 0.1, 0.08, 0.06, mat_idx=3, rot_z=ang)
                             add_box(bm, bx + nx * 0.04, by + ny * 0.04, rail_z, win_w, 0.03, 0.96, mat_idx=5, rot_z=ang)
-                        if add_ac and (not is_teaching_ext) and fl >= 1 and (b % 2 == 1) and rng.random() < 0.65:
-                            ax = bx + ux * (win_w * 0.36) + nx * 0.14
-                            ay = by + uy * (win_w * 0.36) + ny * 0.14
-                            add_box(bm, ax, ay, z0 + 0.34, 0.82, 0.32, 0.58, mat_idx=8, rot_z=ang)
-                            add_box(bm, ax + nx * 0.165, ay + ny * 0.165, z0 + 0.34, 0.42, 0.03, 0.42, mat_idx=3, rot_z=ang)
+                        if add_ac and (not is_teaching_ext) and fl >= 1 and (b % 2 == 1) and rng.random() < 0.72:
+                            if style == "campus_dorm":
+                                # Mount cleanly on solid inter-bay stone pier below balcony rails (ZERO rail or signboard collision!)
+                                if b < nbays - 1:
+                                    ax = bx + ux * (step * 0.5) + nx * 0.18
+                                    ay = by + uy * (step * 0.5) + ny * 0.18
+                                    if not (fl == 1 and _in_cutout(ax, ay, pad=2.4)):
+                                        _add_ac_unit_with_brackets(bm, ax, ay, z0 + 0.06, nx, ny, ux, uy, ang, wall_dir=-1.0)
+                            else:
+                                ax = bx + ux * (win_w * 0.34) + nx * 0.18
+                                ay = by + uy * (win_w * 0.34) + ny * 0.18
+                                _add_ac_unit_with_brackets(bm, ax, ay, z0 + 0.38, nx, ny, ux, uy, ang, wall_dir=-1.0)
             else:
                 add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h * 0.5, edge_len, 0.42, total_h, mat_idx=0, rot_z=ang)
 
