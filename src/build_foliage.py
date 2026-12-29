@@ -1373,10 +1373,11 @@ def build_foliage(osm_data, mats, *, daytime):
             protos[island].materials[0] = mats[mat]
             counts[island] = 0
 
-    def _place_circle_tuft_ring(radius, count, key, z_base, north_rise, s_rng, z_scale_rng, r_jitter=0.06, z_jitter=0.06):
+    def _place_circle_tuft_ring(radius, count, key, z_base, north_rise, s_rng, z_scale_rng, r_jitter=0.06, z_jitter=0.06, open_front=False, arc_gap_deg=48.0):
+        arc_gap = math.radians(arc_gap_deg)
         for k in range(count):
             jitter = rng.uniform(-.012, .012)
-            a = math.tau*k/count + jitter
+            a = ((_PLAZA_ANG - math.pi * 0.5 + arc_gap) + (math.tau - 2.0 * arc_gap) * (k + 0.5) / count + jitter) if open_front else (math.tau * k / count + jitter)
             rr = radius + rng.uniform(-r_jitter, r_jitter)
             tx = _PLAZA_OX + math.cos(a) * rr
             ty = _PLAZA_OY + math.sin(a) * rr
@@ -1386,9 +1387,9 @@ def build_foliage(osm_data, mats, *, daytime):
             place(key+"_Island" if daytime else key, tx, ty, mode="ground", min_gap=.32, z=tz,
                   s_rng=s_rng, skip_filter=True, z_scale_rng=(.50, .68) if daytime else z_scale_rng)
 
-    # Circular 校徽岛 (20.83, -106.08): continuous 360-deg lush overlapping hedge tufts embedding the carved marble crest disc (`step_12_shot_4.png`!)
-    _place_circle_tuft_ring(11.32, 136, "Hedge_Tuft_Green",  0.50 if daytime else 0.35, 0.06, (0.78, 0.98), (0.86, 1.06), r_jitter=0.04, z_jitter=0.04)
-    _place_circle_tuft_ring(10.02, 124, "Hedge_Tuft_Purple", 0.66 if daytime else 0.50, 0.10, (0.78, 0.98), (0.88, 1.08), r_jitter=0.04, z_jitter=0.04)
+    # Circular 校徽岛 (20.83, -106.08): outer green & burgundy bands open cleanly on south front arc to reveal 3 curved granite steps (`step_12_shot_4.png` 02:34!)
+    _place_circle_tuft_ring(11.32, 104 if daytime else 136, "Hedge_Tuft_Green",  0.50 if daytime else 0.35, 0.06, (0.78, 0.98), (0.86, 1.06), r_jitter=0.04, z_jitter=0.04, open_front=daytime, arc_gap_deg=49.0)
+    _place_circle_tuft_ring(10.02, 94 if daytime else 124,  "Hedge_Tuft_Purple", 0.66 if daytime else 0.50, 0.10, (0.78, 0.98), (0.88, 1.08), r_jitter=0.04, z_jitter=0.04, open_front=daytime, arc_gap_deg=49.0)
     _place_circle_tuft_ring(8.46,  108, "Hedge_Tuft_Green",  0.86 if daytime else 0.66, 0.24, (0.80, 1.02), (0.90, 1.10), r_jitter=0.06, z_jitter=0.04)
     # Wide lush inner green hedge mound tightly embracing the tilted white marble crest rim (clear below lower carved text!)
     _place_circle_tuft_ring(6.85,  88,  "Hedge_Tuft_Green",  1.12 if daytime else 0.78, 0.66 if daytime else 0.52, (0.82, 1.02), (0.88, 1.06), r_jitter=0.06, z_jitter=0.04)
@@ -1651,7 +1652,9 @@ def build_foliage(osm_data, mats, *, daytime):
         ( 58.6, -32.1),   # 立德楼 TRUE South-Center main entrance
         ( 70.0,  79.0),   # 厚德楼 portico
         (100.5, -114.0),  # 至善楼 recessed 1F south entrance
-        (-22.5, -119.3),  # 至真楼 SE 1F entrance
+        (-22.5, -119.3),  # 至真楼 SE 1F entrance center
+        (-19.5, -112.0),  # 至真楼 SE 1F entrance north forecourt
+        (-18.0, -125.5),  # 至真楼 SE 1F entrance south forecourt
         (  3.12,  15.72), # 至美楼 entrance stairs
         ( 28.0,  189.2),  # 百味轩 portico
         ( 77.2,  204.2),  # 思味轩 portico

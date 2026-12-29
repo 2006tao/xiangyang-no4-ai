@@ -914,9 +914,18 @@ def _build_yuliangping_streetscape(mats, col):
     # Roadbed y in [-850..1155] along _ylp_cx(y), joining the South Han River riverside boulevard cleanly (never dead-ends in grass!)
     ylp_pts = [(_ylp_cx(y), float(y)) for y in list(range(-850, 1151, 50)) + [1155]]
     geom.create_road_ribbon("Yuliangping_Asphalt", ylp_pts, 18.0, 0.060, mats["asphalt_worn"], col)
-    for side in (-1, 1):
-        geom.create_road_ribbon(f"Yuliangping_SW_{side}", _offset_poly(ylp_pts, side * 10.6), 3.2, 0.056, mats["concrete_sidewalk"], col, thickness=0.09)
-        geom.create_road_ribbon(f"Yuliangping_Curb_{side}", _offset_poly(ylp_pts, side * 9.11), 0.22, 0.057, mats["granite_grey"], col, thickness=0.11)
+    # Gap the east sidewalk & curb (side=-1) cleanly across the West Gate driveway throat (y in [-76..-62]) so 银杏路 joins 鱼梁坪大道 flush!
+    ylp_east_s = [(_ylp_cx(y), float(y)) for y in list(range(-850, -76, 50)) + [-76]]
+    ylp_east_n = [(_ylp_cx(y), float(y)) for y in [-62] + list(range(-50, 1151, 50)) + [1155]]
+    for seg_i, e_pts in enumerate((ylp_east_s, ylp_east_n)):
+        geom.create_road_ribbon(f"Yuliangping_SW_-1_{seg_i}", _offset_poly(e_pts, -10.6), 3.2, 0.056, mats["concrete_sidewalk"], col, thickness=0.09)
+        geom.create_road_ribbon(f"Yuliangping_Curb_-1_{seg_i}", _offset_poly(e_pts, -9.11), 0.22, 0.057, mats["granite_grey"], col, thickness=0.11)
+    geom.create_road_ribbon("Yuliangping_SW_1", _offset_poly(ylp_pts, 10.6), 3.2, 0.056, mats["concrete_sidewalk"], col, thickness=0.09)
+    geom.create_road_ribbon("Yuliangping_Curb_1", _offset_poly(ylp_pts, 9.11), 0.22, 0.057, mats["granite_grey"], col, thickness=0.11)
+    # Flush asphalt driveway apron connecting West Gate campus road (x=-258) smoothly into Yuliangping east lane (x=-272)
+    bm_wg_ap = bmesh.new()
+    geom.add_box(bm_wg_ap, -264.5, -69.5, 0.055, 16.0, 12.2, 0.024, mat_idx=0, rot_z=0.155)
+    geom.finish_bmesh_object(bm_wg_ap, "WestGate_Yuliangping_Apron", [mats["asphalt_worn"]], col, recalc_normals=False)
 
     ang = _ylp_ang()
     bm_mark = bmesh.new()

@@ -363,6 +363,13 @@ export class DynamicResolution {
       this._upStreak = 0;
     }
 
+    // At rest recover window resolution near 30 fps. Leave a gap between
+    // recovery and fallback so a busy view won't resize every sample window.
+    if (this.lowPower && this.quality === 'medium' && !moving) {
+      if (p50 <= 35) next = Math.max(1, next);
+      else if (p50 < 46) next = Math.max(Math.min(1, this.scale), next);
+    }
+
     if (Math.abs(next - this.scale) >= 0.025) {
       this.scale = +next.toFixed(3);
       this.renderer.setPixelRatio(this.scale);

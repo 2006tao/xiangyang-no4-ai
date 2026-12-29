@@ -126,6 +126,47 @@ const entranceLight = `
   }
 `;
 
+// Local dusk/night response for real GLB eave downlights (Mingde/Zhizhen/Lide).
+// Analytical nearest-fixture folding (zero arrays/loops, minimal nesting) for Intel UHD SIMD16.
+const eaveLocalLights = `
+  if (max(evening, dusk * .55) > .01 && p.y < 3.68) {
+    vec2 ctr = p.z > 80. ? vec2(-23.62, 117.73) : (p.x < 0. ? vec2(-38.05, 49.09) : vec2(56.62, 32.44));
+    vec2 rel = p.xz - ctr;
+    vec2 ax = p.x < 0. ? vec2(.154, .988) : vec2(-.152, -.988);
+    float along = dot(rel, ax), depth = rel.x * ax.y - rel.y * ax.x;
+    // Clip behind closed doorway backing wall and fade smoothly outside portal span.
+    float bounds = smoothstep(-1.10, -.35, depth) * (1. - smoothstep(4.2, 8.8, depth))
+                 * (1. - smoothstep(6.6, 9.0, abs(along)));
+    if (bounds > .005) {
+      float sp = p.z > 80. ? 3.93 : 3.33;
+      vec2 nearXZ = ctr + ax * (clamp(floor(along / sp) + .5, -1.5, 1.5) * sp);
+      float ly = p.z > 80. ? 3.45 : 3.58;
+      vec3 ld = vec3(nearXZ.x, ly, nearXZ.y) - p;
+      float d2 = dot(ld, ld);
+      vec3 ldir = ld * inversesqrt(max(d2, .05));
+      // ld = lightPos - p, so ldir.y > 0 strictly below the ceiling downlight.
+      float downCone = smoothstep(.18, .84, ldir.y);
+      float direct = (1. / (1. + .11 * d2)) * downCone * max(dot(worldN, ldir), 0.) * 1.42;
+      // Restrained indirect bounce on the recessed soffit around each fixture.
+      float soffitBounce = smoothstep(.35, .90, -worldN.y) * (1. / (1. + .85 * d2)) * .30;
+      totalEmissiveRadiance += max(evening, dusk * .55) * diffuseColor.rgb
+        * vec3(1.0, .79, .52) * (direct + soffitBounce) * bounds;
+    }
+  }
+`;
+
+// Real streetlamp at [79.73, 5.23, 126.77] in front of Zhishan Rotunda (granite plinth & mid-band only).
+const rotundaLampLight = `
+  if (max(evening, dusk * .55) > .01 && p.y < 5.6) {
+    vec3 rotL = vec3(79.73, 5.23, 126.77) - p;
+    float rd2 = dot(rotL, rotL);
+    if (rd2 < 340.) {
+      totalEmissiveRadiance += max(evening, dusk * .55) * diffuseColor.rgb * vec3(1.0, .74, .44)
+        * (1. / (1. + .022 * rd2)) * max(dot(worldN, rotL * inversesqrt(max(rd2, .25))), 0.) * .52;
+    }
+  }
+`;
+
 // Procedural winter snow overlay for upward-facing exterior surfaces when snowCover > 0.
 const winterTopSnow = `
   if (snowCover > .01 && worldN.y > .48) {
@@ -285,33 +326,68 @@ const surfaceDetail = {
   glass: `
     vec3 eye = normalize(vViewPosition);
     float isGround = 1. - smoothstep(3.4, 3.9, p.y);
-    float pane = noiseAt(floor(vec2(p.x + p.z, p.y) / vec2(1.85, 3.8)), 256.);
-    // Subtle per-pane glass flatness warpage (authentic curtain-wall architectural shimmer!)
-    vec3 gN = normalize(normal + mat3(viewMatrix) * vec3(pane * .042, pane * .026, -pane * .042));
-    vec3 ray = inverseTransformDirection(reflect(-eye, gN), viewMatrix);
-    float fresnel = pow(1. - abs(dot(eye, gN)), 2.2);
-    // Deep architectural low-E tinted glass base + crisp dynamic PMREM + SSR reflectivity!
-    diffuseColor.rgb = vec3(.016, .036, .062) * (.86 + .28 * pane);
-    roughnessFactor = .032;
-    // Reflect vivid blue sky + drifting cumulus clouds + opposing campus skyline & trees!
-    float skyElev = ray.y + isGround * .24 + pane * .06;
-    vec3 lowSky = mix(vec3(.048, .092, .128), horizonTint * .82, smoothstep(-.26, .08, skyElev));
-    vec3 sky = mix(lowSky, skyTint * 1.24, smoothstep(-.06, .38, skyElev));
-    vec2 clUV = ray.xz / max(.12, max(0., skyElev) + .22);
-    float cloud = smoothstep(.01, .34, noiseAt(clUV, 1.4) + .5 * noiseAt(clUV * 2.3, 1.4));
-    sky = mix(sky, vec3(.99, .995, 1.0) * (.86 + .26 * max(0., sunVisible)), cloud * .58 * max(0., sunVisible));
-    float sheen = (.34 + .72 * fresnel) * (.86 + .26 * pane) * (1. - .14 * isGround);
-    vec2 skyline = ray.xz + p.xz*.031;
-    float treeline = .048 + .082*noiseAt(skyline, 14.) + .047*noiseAt(skyline, 3.)
-                          + .022*noiseAt(skyline, .57);
-    float canopy = smoothstep(-.22, .01, ray.y) * (1.-smoothstep(treeline, treeline+.053, ray.y));
-    sky = mix(sky, vec3(.10,.19,.10) * skyTint, canopy * (.58 + .14 * isGround));
-    // Subtle sunlit indoor ceiling & Venetian-blind hints behind upper windows + warm vestibule on 1F!
-    float blind = smoothstep(.42, .65, fract(p.y / 3.8)) * (1. - fresnel) * .065 * max(0., sunVisible);
-    float lobbyWarm = isGround * (1. - fresnel) * smoothstep(.5, 3.2, p.y) * (.55 + .45 * sin((p.x + p.z) * 1.4));
-    vec3 vestibule = vec3(.15, .12, .08) * lobbyWarm * (.45 + .55 * max(0., sunVisible)) + vec3(.16, .15, .13) * blind * (1. - isGround);
-    float sunSpec = pow(max(dot(ray, normalize(solarDir)), 0.), 56.) * max(0., sunVisible);
-    totalEmissiveRadiance += sky * sheen * smoothstep(-.58, .02, skyElev) + vestibule + vec3(1., .95, .86) * sunSpec * (.75 + .65*fresnel);
+    float pane = 0.;
+    #ifdef CAMPUS_EXTERIOR_PANE
+    if (vPane.z > .45) {
+      vec2 gUnits = max(vec2(1.), floor(vPane.zw / vec2(1.85, 3.8) + .5));
+      vec2 gCell = floor(vPane.xy * gUnits);
+      pane = noiseAt(gCell + floor(p.xz * .15) * 13. + .5, 256.);
+      // Subtle mullion-aligned warpage on planar curtain walls only; curved drums stay smooth.
+      vec3 gTilt = mat3(viewMatrix) * vec3(pane * .012, pane * .008, -pane * .012);
+      normal = normalize(normal + gTilt * (1. - .35 * isGround));
+    }
+    #endif
+    vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+    float ndotv = clamp(abs(dot(eye, normal)), 0., 1.);
+    float fresnel = pow(1. - ndotv, 5.);
+    float coat = pow(1. - ndotv, 2.2);
+    // Neutral-cool architectural low-E base tint; distinct from dark matte mullions.
+    diffuseColor.rgb = vec3(.028, .045, .059) * (.92 + .16 * pane);
+    roughnessFactor = .045;
+    float glassOcc = 1.;
+    float isEntry = 0.;
+    #ifdef CAMPUS_EXTERIOR_PANE
+    isEntry = isGround;
+    if (vPane.z > .45) {
+      vec2 pEdge = min(vPane.xy, 1. - vPane.xy) * vPane.zw;
+      float frameAO = .76 + .24 * smoothstep(0., .16, min(pEdge.x, pEdge.y));
+      // Overhang soffit blocks upward sky reflection near top of 1F recessed entries; relaxes obliquely.
+      float eaveBlock = isGround * smoothstep(.42, .99, vPane.y) * smoothstep(-.12, .32, ray.y) * (.45 + .55 * ndotv);
+      glassOcc *= frameAO * (1. - .30 * eaveBlock);
+    }
+    if (isGround > .01) {
+      vec2 rH = normalize(ray.xz + vec2(1e-4));
+      vec2 uvNear = vec2(p.x + rH.x * 4.5, -(p.z + rH.y * 4.5)) / 640. + .5;
+      vec2 uvMid  = vec2(p.x + rH.x * 9.5, -(p.z + rH.y * 9.5)) / 640. + .5;
+      float occRay = (.55 * textureLod(footprint, uvNear, 2.).r + .45 * textureLod(footprint, uvMid, 3.).r)
+                   * (1. - smoothstep(.08, .48, ray.y));
+      glassOcc *= 1. - .18 * isGround * occRay;
+    }
+    #endif
+    float entryBase = mix(1.12, 1.42, smoothstep(.06, .52, coat));
+    float glassReflGain = mix(1.42, entryBase, isEntry) * (1. + 1.85 * coat) * glassOcc;
+    float sunSpec = pow(max(dot(ray, normalize(solarDir)), 0.), 96.) * max(0., sunVisible) * glassOcc;
+    totalEmissiveRadiance += vec3(1., .96, .88) * sunSpec * (.18 + .72 * fresnel);
+    // Subtle local dusk/night response from real GLB streetlamp & under-eave downlights.
+    float gNight = max(evening, dusk * .55);
+    if (gNight > .01) {
+      vec3 rotL = vec3(79.73, 5.23, 126.77) - p;
+      float rd2 = dot(rotL, rotL);
+      if (rd2 < 360.) {
+        vec3 ldir = rotL * inversesqrt(max(rd2, .25));
+        float atten = 1. / (1. + .015 * rd2);
+        float face = max(dot(worldN, ldir), 0.);
+        float spec = pow(max(dot(ray, ldir), 0.), 10.);
+        totalEmissiveRadiance += gNight * vec3(1.0, .74, .44) * atten * (face * .028 + spec * .045);
+      }
+      vec2 mdRel = p.xz - vec2(-38.05, 49.09);
+      vec2 zzRel = p.xz - vec2(-23.70, 117.70);
+      vec2 ldRel = p.xz - vec2(56.62, 32.44);
+      if (p.y < 3.9 && (dot(mdRel, mdRel) < 120. || dot(zzRel, zzRel) < 120. || dot(ldRel, ldRel) < 120.)) {
+        float topWash = smoothstep(.8, 3.55, p.y);
+        totalEmissiveRadiance += gNight * vec3(1.0, .76, .48) * topWash * (.026 + .035 * coat);
+      }
+    }
   `,
   bark: `
     float ridge = noiseAt(vec2((p.x+p.z)*1.5, p.y*.26), 6.5) * .68 + noiseAt(vec2((p.x-p.z)*2.4, p.y*.55), 3.4) * .32;
@@ -623,9 +699,11 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
     if ((kind.startsWith('int_') || kind.startsWith('piloti_') || kind === 'corr_terrazzo' || kind === 'gate_wood') && 'envMapIntensity' in mat) {
       mat.envMapIntensity = kind === 'piloti_terrazzo' || kind === 'corr_terrazzo' ? 0.36 : 0.14;
     } else if (kind === 'glass') {
-      mat.roughness = 0.04;
-      mat.metalness = 0.24;
-      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.65;
+      mat.roughness = 0.045;
+      mat.metalness = 0.0;
+      // Only transparent closed arch_glass shells use FrontSide; single-sided opaque gym_ribbon stays DoubleSide.
+      if (mat.name === 'arch_glass') mat.side = THREE.FrontSide;
+      if ('envMapIntensity' in mat) mat.envMapIntensity = 1.0;
     } else if (kind === 'stone' || kind === 'paving' || kind === 'marble_ext') {
       if ('envMapIntensity' in mat) mat.envMapIntensity = kind === 'marble_ext' ? 0.72 : 0.54;
     } else if (kind === 'asphalt' || kind === 'paver_dark') {
@@ -655,6 +733,7 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
     }
     const panels = ['stucco_cream', 'granite_grey'].includes(mat.name);
     const portal = ['mingde_grey_pier', 'mingde_silver_panel', 'mingde_enamel', 'paver_plaza'].includes(mat.name);
+    const eaveLight = ['stucco_cream', 'granite_grey', 'mingde_silver_panel', 'mingde_grey_pier', 'paver_plaza'].includes(mat.name);
     const existing = mat.onBeforeCompile;
     const key = mat.customProgramCacheKey();
     const soften = ['stucco_cream', 'granite_grey', 'paver_plaza', 'granite_warm'].includes(mat.name);
@@ -662,7 +741,7 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
     const granite = mat.name === 'granite_grey';
     const leafSpeciesTint = isSakura ? 'vec3(1.06, .98, 1.03)' : isMagnolia ? 'vec3(1.01, 1.03, .98)' : isGinkgo ? 'vec3(1.06, 1.01, .86)' : 'vec3(.94, 1.04, .89)';
     const leafSubsurfaceTint = isSakura ? 'vec3(1.0, .74, .84)' : isMagnolia ? 'vec3(.96, .94, .80)' : isGinkgo ? 'vec3(1.0, .86, .34)' : 'vec3(.82, .84, .34)';
-    mat.customProgramCacheKey = () => key + kind + soften + panels + glazing + portal + granite + isWillow + isSakura + isMagnolia + isGinkgo;
+    mat.customProgramCacheKey = () => key + kind + soften + panels + glazing + portal + eaveLight + granite + isWillow + isSakura + isMagnolia + isGinkgo;
     mat.onBeforeCompile = (shader, renderer) => {
       existing.call(mat, shader, renderer);
       Object.assign(shader.uniforms, uniforms);
@@ -692,7 +771,7 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
       if (glazing) {
         shader.vertexShader = 'attribute vec4 pane; varying vec4 vPane;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane;');
-        shader.fragmentShader = 'varying vec4 vPane;\n' + shader.fragmentShader;
+        shader.fragmentShader = '#define CAMPUS_EXTERIOR_PANE\nvarying vec4 vPane;\n' + shader.fragmentShader;
       }
       if (kind === 'bark') {
         // World-space axial bark UVs (prevents diagonal branch stretch and enables static bark batching).
@@ -717,6 +796,17 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
           surfWorld = instanceMatrix * surfWorld;
         #endif
         surfacePos = (modelMatrix * surfWorld).xyz;`);
+      if (kind === 'glass') {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <lights_fragment_maps>',
+          `#include <lights_fragment_maps>
+          // Counteract scene.environmentIntensity night drop so live PMREM sky retains physical mirror reflectance at dusk/night.
+          float mirrorComp = clamp(.64 / max(envMapIntensity, .045), 1.0, 9.5);
+          material.specularColor = vec3(clamp(glassReflGain * .095, .044, .20));
+          radiance *= clamp(glassReflGain, .48, 2.75) * mirrorComp;
+          iblIrradiance *= clamp(glassOcc, .45, 1.0);`
+        );
+      }
       shader.fragmentShader = `
         varying vec3 surfacePos;
         uniform sampler2D surfaceGrain, footprint;
@@ -732,6 +822,8 @@ export async function detailSurfaces(root, sky, renderer, night, windTime, snow,
         ${kind === 'leaf' ? `vec3 leafSpeciesTint = ${leafSpeciesTint}; vec3 leafSubsurfaceTint = ${leafSubsurfaceTint};` : ''}
         ${surfaceDetail[kind]}
         ${portal ? entranceLight : ''}
+        ${eaveLight ? eaveLocalLights : ''}
+        ${granite ? rotundaLampLight : ''}
         ${granite ? `
           if (evening > 0. && p.y < .49 && abs(length(p.xz - vec2(35.,-62.))-5.2) < .045) {
             float strip = abs(p.y-.41);

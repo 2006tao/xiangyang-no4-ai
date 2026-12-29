@@ -4,7 +4,7 @@ Supports BOTH Normal (`xiangyang_no4_shuiyunshu.blend`) and Dedicated Winter Sno
 (`xiangyang_no4_winter.blend`) builds via `--season normal|winter`:
 - Per-building Tsinghua-tier structural micro-details (stepped stone window reveals,
   vertical bronze louvers + AC condensers, rain downspouts, fire hydrants, water stations,
-  gold-emblem culture pillars, stair-tower crest plaques, 28 campus bicycles, wayfinding kiosks)
+  gold-emblem culture pillars, stair-tower crest plaques, winter-only bicycle parking, wayfinding kiosks)
 - Walkable Enterable Interiors across ALL 5 teaching buildings (`明德楼`/`立德楼`/`厚德楼`/`至善楼`/`至真楼`:
   Gaokao Classrooms, Teachers' Offices, Physics/Chemistry Science Labs) + `至美楼` Grand Atrium & Library
 - Dedicated Winter Snow Season (`src/build_winter.py` + `weather.py` `winter_snow`)

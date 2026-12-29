@@ -3,7 +3,7 @@
 - Photo-Exact 劝学长廊 (curved dark-charcoal steel C-ribs, inscribed vertical timber planks casting diagonal shadows)
 - 彩虹桥 arched footbridge & 梦想乐章 pergola
 - 东西 400m Standard Stadiums (8-lane track markings, soccer pitch lines, 3D goals, 18m floodlight towers) & 31 sports courts
-- Campus internal roads, granite curbs, blue-white street signs, noticeboards, benches+bins, bicycle sheds & 60 streetlamps.
+- Campus internal roads, granite curbs, blue-white street signs, noticeboards, benches+bins, winter-only bicycle sheds & 60 streetlamps.
 """
 import math
 import random
@@ -1421,7 +1421,7 @@ def _build_parked_cars(mats, col):
     return len(specs)
 
 
-def _build_roads_and_props(osm_data, mats, col):
+def _build_roads_and_props(osm_data, mats, col, *, daytime):
     """Builds campus roads (plaza-clipped), markings, crosswalks, signs, 6 noticeboards, 12 benches, sheds & 60 lamps."""
     bm_curbs = bmesh.new()
     bm_marks = bmesh.new()  # 0=road_white
@@ -1855,8 +1855,9 @@ def _build_roads_and_props(osm_data, mats, col):
         # Brushed steel bin neatly beside bench end
         _add_cyl(bm_props, (bx + ux * 1.28, by + uy * 1.28, 0.0), (bx + ux * 1.28, by + uy * 1.28, 0.80), 0.17, segs=10, mat_idx=1)
 
-    # 3 Covered Bicycle Parking Sheds with 3D multi-tube bicycles + flush granite pads & walkway tie-ins!
-    for cx, cy, ang in [(-55.5, 129.5, 0.15), (120.5, 159.5, 0.145), (-130.0, 22.0, 1.45)]:
+    # Preserve the existing winter layout only.
+    sheds = () if daytime else ((-55.5, 129.5, 0.15), (120.5, 159.5, 0.145), (-130.0, 22.0, 1.45))
+    for cx, cy, ang in sheds:
         add_box(bm_props, cx, cy, 0.042, 8.8, 3.3, 0.084, mat_idx=7, rot_z=ang)
         if cx > 100.0:
             # Tie girls' dorm bicycle shed cleanly north into the adjacent girls' dorm perimeter apron!
@@ -1916,6 +1917,6 @@ def build_campus_grounds(osm_data, mats, *, daytime=False):
     _build_pergolas_and_bridges(osm_data, mats, col, daytime=daytime)
     pitches = _build_sports(osm_data, mats, col, daytime=daytime)
     _build_crest_island_details(mats, col)
-    road_stats = _build_roads_and_props(osm_data, mats, col)
+    road_stats = _build_roads_and_props(osm_data, mats, col, daytime=daytime)
     parked_cars = _build_parked_cars(mats, col)
     return {"lakes": lakes, "pitches": pitches, "parked_cars": parked_cars, **road_stats}

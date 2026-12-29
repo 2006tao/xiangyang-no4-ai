@@ -668,74 +668,88 @@ def _build_front_south_facade(bm, x1, y1, x2, y2, floors, floor_h, base_z, varia
     _box_u(0.0, L, 0.04, 0.22, floor_h - 0.04, floor_h + 0.08, 15)
 
     if variant == "zhizhen_south":
-        # 12 dense tall narrow vertical slit windows across west 34.4m; solid east base under twin-slit tower
-        n_slits = 12
-        su_start, su_end = 1.6, 33.8
-        step_s = (su_end - su_start) / n_slits
-        slit_w = 0.62
+        # Photo-exact 1F plinth (ref_zhizhen_0039): 5 west narrow vertical slits + solid stone pier + 8 east-center slits + recessed far-east service bay
+        slit_w = 0.60
+        slit_centers = [2.2 + k * 2.15 for k in range(5)] + [15.8 + k * 2.12 for k in range(8)]
         cur_u = 0.0
-        for k in range(n_slits):
-            sc = su_start + (k + 0.5) * step_s
+        for sc in slit_centers:
             sa, sb = sc - slit_w * 0.5, sc + slit_w * 0.5
             _box_u(cur_u, sa, -0.18, 0.52, slit_z0, slit_z1, 9)
-            _box_u(sa, sb, -0.36, 0.05, slit_z0, slit_z1, 6)
+            _box_u(sa, sb, -0.36, 0.06, slit_z0, slit_z1, 6)
             _box_u(sa, sb, -0.28, 0.03, slit_z0, slit_z1, 5)
             _box_u(sa, sb, -0.22, 0.12, slit_z0, slit_z0 + 0.06, 3)
             _box_u(sa, sb, -0.22, 0.12, slit_z1 - 0.06, slit_z1, 3)
             _box_u(sa, sb, -0.22, 0.10, slit_z0 + 1.80, slit_z0 + 1.86, 3)
             cur_u = sb
-        _box_u(cur_u, L, -0.18, 0.52, slit_z0, slit_z1, 9)
-        win_u0, win_u1, n_bays = 0.6, 34.6, 8
-        end_u0, end_u1, n_end_slits = 34.6, L, 2
+        # Recessed dark-glazed far-east doorway bay near SE podium junction (u in [35.4..39.2])
+        _box_u(cur_u, 35.4, -0.18, 0.52, slit_z0, slit_z1, 9)
+        _box_u(35.4, 39.2, -0.62, 0.14, 0.0, floor_h - 0.24, 6)
+        _box_u(35.4, 39.2, -0.52, 0.04, 0.16, slit_z1 + 0.24, 5)
+        for mu_z in (35.44, 36.70, 37.94, 39.16):
+            _box_u(mu_z - 0.04, mu_z + 0.04, -0.48, 0.12, 0.16, slit_z1 + 0.24, 3)
+        _box_u(35.4, 39.2, -0.48, 0.12, 2.46, 2.53, 3)
+        _box_u(39.2, L, -0.18, 0.52, slit_z0, slit_z1, 9)
+        # Verified across 00:15, 00:17, 00:39: 7 wide recessed terracotta bays + 3 narrow vertical end slits!
+        win_u0, win_u1, n_bays = 0.6, 33.4, 7
+        end_u0, end_u1, n_end_slits = 33.4, L, 3
     else:
-        # 至善楼 A1 e11 (28.88m): West flush recessed glass entrance [2.1..8.7m] + 7 dense vertical slit windows [10.2..27.8m]!
-        _box_u(0.0, 2.1, -0.18, 0.52, slit_z0, slit_z1, 9)
-        # Flush recessed glazed entrance vestibule (ZERO clunky protruding portico!)
-        _box_u(2.1, 8.7, -0.78, 0.12, 0.0, floor_h - 0.24, 6)
-        _box_u(2.1, 8.7, -0.68, 0.04, 0.18, slit_z1 + 0.30, 5)
-        for mu_e in (2.14, 3.78, 5.40, 7.02, 8.66):
-            _box_u(mu_e - 0.045, mu_e + 0.045, -0.64, 0.12, 0.18, slit_z1 + 0.30, 3)
-        _box_u(2.1, 8.7, -0.64, 0.12, 2.48, 2.56, 3)
-        _box_u(2.0, 8.8, -0.34, 0.88, 0.0, 0.18, 9)
-        cur_u = 8.7
-        n_slits = 7
-        su_start, su_end = 10.2, 27.7
-        step_s = (su_end - su_start) / n_slits
-        slit_w = 0.62
-        for k in range(n_slits):
-            sc = su_start + (k + 0.5) * step_s
+        # 至善楼 A1 e11 (28.88m): verified on BOTH ref_zhishan_0015 & ref_zhishan_0039:
+        # 1F: 4 narrow vertical slits left [2.6..10.4] + flush recessed glazed center doorway [11.8..15.8] + 4 slits right [17.2..27.4]
+        slit_w = 0.60
+        cur_u = 0.0
+        for sc in [3.2 + k * 2.15 for k in range(4)]:
             sa, sb = sc - slit_w * 0.5, sc + slit_w * 0.5
             _box_u(cur_u, sa, -0.18, 0.52, slit_z0, slit_z1, 9)
-            _box_u(sa, sb, -0.36, 0.05, slit_z0, slit_z1, 6)
+            _box_u(sa, sb, -0.36, 0.06, slit_z0, slit_z1, 6)
+            _box_u(sa, sb, -0.28, 0.03, slit_z0, slit_z1, 5)
+            _box_u(sa, sb, -0.22, 0.12, slit_z0, slit_z0 + 0.06, 3)
+            _box_u(sa, sb, -0.22, 0.12, slit_z1 - 0.06, slit_z1, 3)
+            _box_u(sa, sb, -0.22, 0.10, slit_z0 + 1.80, slit_z0 + 1.86, 3)
+            cur_u = sb
+        # Flush recessed glazed entrance vestibule in center of 1F plinth (u in [11.8..15.8], ZERO protruding canopy!)
+        _box_u(cur_u, 11.8, -0.18, 0.52, slit_z0, slit_z1, 9)
+        _box_u(11.8, 15.8, -0.68, 0.14, 0.0, floor_h - 0.24, 6)
+        _box_u(11.8, 15.8, -0.58, 0.04, 0.18, slit_z1 + 0.18, 5)
+        for mu_e in (11.84, 12.84, 13.80, 14.76, 15.76):
+            _box_u(mu_e - 0.04, mu_e + 0.04, -0.54, 0.12, 0.18, slit_z1 + 0.18, 3)
+        _box_u(11.8, 15.8, -0.54, 0.12, 2.48, 2.55, 3)
+        _box_u(11.7, 15.9, -0.22, 0.92, 0.0, 0.18, 9)
+        cur_u = 15.8
+        for sc in [18.0 + k * 2.55 for k in range(4)]:
+            sa, sb = sc - slit_w * 0.5, sc + slit_w * 0.5
+            _box_u(cur_u, sa, -0.18, 0.52, slit_z0, slit_z1, 9)
+            _box_u(sa, sb, -0.36, 0.06, slit_z0, slit_z1, 6)
             _box_u(sa, sb, -0.28, 0.03, slit_z0, slit_z1, 5)
             _box_u(sa, sb, -0.22, 0.12, slit_z0, slit_z0 + 0.06, 3)
             _box_u(sa, sb, -0.22, 0.12, slit_z1 - 0.06, slit_z1, 3)
             _box_u(sa, sb, -0.22, 0.10, slit_z0 + 1.80, slit_z0 + 1.86, 3)
             cur_u = sb
         _box_u(cur_u, L, -0.18, 0.52, slit_z0, slit_z1, 9)
+        # Verified across BOTH 00:15 & 00:39: 3 vertical narrow west end slits + 4 wide recessed terracotta bays!
         end_u0, end_u1, n_end_slits = 0.0, 7.6, 3
-        win_u0, win_u1, n_bays = 7.6, L - 0.6, 5
+        win_u0, win_u1, n_bays = 7.6, L - 0.6, 4
 
     # ── 2F Recessed Dark Horizontal Window Ribbon + 3F-5F Cantilevered Terracotta-Cheeked Classroom Bays (5-story per step_25_shot_2 & step_25_shot_5!) ──
     upper_start = 2 if floors >= 5 else 1
     z_up0 = upper_start * floor_h
     if floors >= 5:
-        _box_u(0.0, L, -0.96, 0.24, floor_h, floor_h + 0.58, 9)
-        _box_u(0.0, L, -1.04, 0.06, floor_h + 0.58, z_up0 - 0.28, 6)
-        _box_u(0.0, L, -0.96, 0.04, floor_h + 0.58, z_up0 - 0.28, 5)
-        _box_u(0.0, L, -0.90, 0.12, floor_h + 0.56, floor_h + 0.64, 3)
-        _box_u(0.0, L, -0.90, 0.12, z_up0 - 0.34, z_up0 - 0.24, 3)
-        _box_u(0.0, L, -0.90, 0.10, floor_h + 2.75, floor_h + 2.82, 3)
+        # Keep 2F recessed dark ribbon (-0.56m glass / -0.68m solid backing) outside build_classroom.py interior carving volume (eliminates 2F see-through hole!)
+        _box_u(0.0, L, -0.56, 0.24, floor_h, floor_h + 0.58, 9)
+        _box_u(0.0, L, -0.70, 0.24, floor_h + 0.04, z_up0 - 0.16, 6)
+        _box_u(0.0, L, -0.56, 0.04, floor_h + 0.58, z_up0 - 0.28, 5)
+        _box_u(0.0, L, -0.50, 0.12, floor_h + 0.56, floor_h + 0.64, 3)
+        _box_u(0.0, L, -0.50, 0.12, z_up0 - 0.34, z_up0 - 0.24, 3)
+        _box_u(0.0, L, -0.50, 0.10, floor_h + 2.75, floor_h + 2.82, 3)
         n_m2f = max(10, int(L / 1.85))
         for k_m2 in range(1, n_m2f):
             mu2 = k_m2 * (L / n_m2f)
-            _box_u(mu2 - 0.042, mu2 + 0.042, -0.88, 0.16, floor_h + 0.58, z_up0 - 0.28, 3)
+            _box_u(mu2 - 0.042, mu2 + 0.042, -0.48, 0.16, floor_h + 0.58, z_up0 - 0.28, 3)
         bay_p2 = (win_u1 - win_u0) / n_bays
         pier_us = [0.42, L - 0.42] + [win_u0 + bi * bay_p2 for bi in range(n_bays + 1)]
         for p_u in pier_us:
-            _box_u(p_u - 0.30, p_u + 0.30, -0.82, 0.46, floor_h, z_up0, 0)
+            _box_u(p_u - 0.30, p_u + 0.30, -0.44, 0.44, floor_h, z_up0, 0)
         # Cantilevered overhang soffit closing the 2F horizontal shadow recess under 3F-5F
-        _box_u(0.0, L, -0.46, 1.32, z_up0 - 0.28, z_up0 + 0.04, 0)
+        _box_u(0.0, L, -0.28, 0.92, z_up0 - 0.28, z_up0 + 0.04, 0)
 
     bay_p = (win_u1 - win_u0) / n_bays
     for bi in range(n_bays + 1):
@@ -772,12 +786,22 @@ def _build_front_south_facade(bm, x1, y1, x2, y2, floors, floor_h, base_z, varia
             for dz_r in (0.18, 0.42):
                 _box_u(wu0, wu1, -0.08, 0.04, wz0 + dz_r, wz0 + dz_r + 0.036, 10)
 
-    # ── 3F–5F Solid Cream Stone End Block with Crisp Tall Vertical Slits (2 on 至真楼, 3 on 至善楼) ──
-    sl_w, sl_gap = (0.62, 0.42) if n_end_slits == 2 else (0.58, 0.44)
-    tot_sl = n_end_slits * sl_w + (n_end_slits - 1) * sl_gap
-    ec = 0.5 * (end_u0 + end_u1)
-    sl_spans = [(ec - tot_sl * 0.5 + k * (sl_w + sl_gap), ec - tot_sl * 0.5 + k * (sl_w + sl_gap) + sl_w)
-                for k in range(n_end_slits)]
+    # ── 3F–5F Solid Cream Stone End Block with Crisp Tall Vertical Slits (3 slits grouped 2+1 on both 至真楼 & 至善楼!) ──
+    sl_w = 0.58
+    if n_end_slits == 3:
+        ec = 0.5 * (end_u0 + end_u1)
+        if variant == "zhizhen_south":
+            # East end of 至真楼: paired inner slits + wider pier + single outer slit (ref_zhizhen_0039)
+            sl_spans = [(ec - 2.05, ec - 1.47), (ec - 1.05, ec - 0.47), (ec + 0.95, ec + 1.53)]
+        else:
+            # West end of 至善楼: single outer slit + paired inner slits (ref_zhishan_0015 / 0039)
+            sl_spans = [(ec - 1.75, ec - 1.17), (ec - 0.25, ec + 0.33), (ec + 0.75, ec + 1.33)]
+    else:
+        sl_gap = 0.42
+        tot_sl = n_end_slits * sl_w + (n_end_slits - 1) * sl_gap
+        ec = 0.5 * (end_u0 + end_u1)
+        sl_spans = [(ec - tot_sl * 0.5 + k * (sl_w + sl_gap), ec - tot_sl * 0.5 + k * (sl_w + sl_gap) + sl_w)
+                    for k in range(n_end_slits)]
     for fl in range(upper_start, floors):
         zf = fl * floor_h
         _box_u(end_u0, end_u1, -0.18, 0.48, zf, zf + 0.46, 0)
@@ -811,6 +835,8 @@ def build_detailed_building(
     store_cutout=None,
     south_facade=None,
     solid_edges=None,
+    gable_notch=None,
+    stair_tower_pair=None,
 ):
     """Builds a TRUE 3D architectural building directly from an OSM footprint polygon:
     - Recessed physical window alcoves (0.38m deep!) with dark mullions & reflective glass
@@ -1061,6 +1087,10 @@ def build_detailed_building(
                 continue
             if south_facade and i == south_facade[0]:
                 continue
+            if gable_notch and i == gable_notch[0]:
+                continue
+            if stair_tower_pair and i in stair_tower_pair:
+                continue
             if has_corr_e:
                 # Recessed cream corridor wall at -1.92m (cleanly carvable per classroom!)
                 add_box(bm, mx_e - nx_e * 1.94, my_e - ny_e * 1.94, base_z + total_h * 0.5, max(0.4, elen - 0.90), 0.06, total_h - 0.08, mat_idx=13, rot_z=ang_e)
@@ -1134,12 +1164,119 @@ def build_detailed_building(
                 _build_plaza_wing_facade(bm, p_north, p_south, nx, ny, floors, floor_h, base_z, add_ac=add_ac)
             continue
 
+        if gable_notch and i == gable_notch[0]:
+            # Photo-exact gable end wall with solid cream stone main span + courtyard-side 3-story stacked open loggia notches!
+            # Verified on 至真楼 A6 e6 (ref_zhizhen_0015 / 0017 / 0039): south ~4.88m solid, north ~2.95m 3F-5F recessed notches.
+            notch_w = gable_notch[1]
+            solid_len = max(1.0, edge_len - notch_w)
+            # Full-width roof parapet + metal coping cap + under-coping drip reveal
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 0.625, edge_len + 0.10, 0.46, 1.25, mat_idx=0, rot_z=ang)
+            add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 1.305, edge_len + 0.24, 0.64, 0.11, mat_idx=3, rot_z=ang)
+            add_box(bm, mx + nx * 0.08, my + ny * 0.08, base_z + total_h + 1.235, edge_len + 0.16, 0.055, 0.032, mat_idx=6, rot_z=ang)
+            # Solid south portion (1F grey plinth + 2F-5F cream stone + crisp horizontal floor reveal grooves)
+            sm_u = solid_len * 0.5
+            smx, smy = x1 + ux * sm_u, y1 + uy * sm_u
+            add_box(bm, smx - nx * 0.18, smy - ny * 0.18, base_z + floor_h * 0.5, solid_len + 0.06, 0.46, floor_h, mat_idx=9, rot_z=ang)
+            add_box(bm, smx - nx * 0.18, smy - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, solid_len + 0.06, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
+            for fl_g in range(2, floors):
+                zg = base_z + fl_g * floor_h
+                add_box(bm, smx + nx * 0.055, smy + ny * 0.055, zg, solid_len, 0.03, 0.055, mat_idx=9, rot_z=ang)
+            # Courtyard-side notch zone (u in [solid_len .. edge_len]): 1F-2F solid base behind podium + 3F-5F deep open corridor notches!
+            nu_mid = solid_len + notch_w * 0.5
+            nmx, nmy = x1 + ux * nu_mid, y1 + uy * nu_mid
+            z_up0 = (2 if floors >= 5 else 1) * floor_h
+            add_box(bm, nmx - nx * 0.18, nmy - ny * 0.18, base_z + z_up0 * 0.5, notch_w + 0.04, 0.46, z_up0, mat_idx=9, rot_z=ang)
+            # Deep recessed dark-shadowed corridor back wall & side return cheeks inside the 3F-5F notches (recess=1.95m!)
+            recess_d = 1.95
+            pier_w = 0.42
+            open_w = max(0.8, notch_w - pier_w)
+            ou_mid = solid_len + open_w * 0.5
+            omx, omy = x1 + ux * ou_mid, y1 + uy * ou_mid
+            # Outer courtyard corner framing pier (u in [edge_len - pier_w .. edge_len])
+            pu_mid = edge_len - pier_w * 0.5
+            pmx, pmy = x1 + ux * pu_mid, y1 + uy * pu_mid
+            add_box(bm, pmx - nx * 0.22, pmy - ny * 0.22, base_z + z_up0 + (total_h - z_up0) * 0.5, pier_w + 0.04, 0.54, total_h - z_up0, mat_idx=0, rot_z=ang)
+            # Inner solid return cheek on south side of notch + dark recessed corridor back wall
+            add_box(bm, x1 + ux * solid_len - nx * (recess_d * 0.5), y1 + uy * solid_len - ny * (recess_d * 0.5),
+                    base_z + z_up0 + (total_h - z_up0) * 0.5, 0.24, recess_d, total_h - z_up0, mat_idx=13, rot_z=ang)
+            add_box(bm, omx - nx * recess_d, omy - ny * recess_d, base_z + z_up0 + (total_h - z_up0) * 0.5,
+                    open_w + 0.45, 0.14, total_h - z_up0, mat_idx=6, rot_z=ang)
+            # Solid top roof soffit slab capping the 5F loggia notch cleanly (prevents sky leak from below!)
+            add_box(bm, omx - nx * (recess_d * 0.5), omy - ny * (recess_d * 0.5), base_z + total_h - 0.14, open_w + 0.45, recess_d + 0.10, 0.28, mat_idx=0, rot_z=ang)
+            for fl in range(2 if floors >= 5 else 1, floors):
+                zf = base_z + fl * floor_h
+                # Corridor floor slab + low concrete curb + open brushed-steel horizontal safety railing (NO GLASS!)
+                add_box(bm, omx - nx * (recess_d * 0.5), omy - ny * (recess_d * 0.5), zf + 0.16, open_w + 0.20, recess_d, 0.32, mat_idx=0, rot_z=ang)
+                add_box(bm, omx - nx * 0.18, omy - ny * 0.18, zf + 0.44, open_w + 0.08, 0.18, 0.26, mat_idx=9, rot_z=ang)
+                for zr_n in (zf + 0.84, zf + 1.18):
+                    add_box(bm, omx - nx * 0.18, omy - ny * 0.18, zr_n, open_w, 0.04, 0.04, mat_idx=10, rot_z=ang)
+                for rp_f in (0.25, 0.50, 0.75):
+                    ru_p = solid_len + open_w * rp_f
+                    add_box(bm, x1 + ux * ru_p - nx * 0.18, y1 + uy * ru_p - ny * 0.18, zf + 0.88, 0.04, 0.04, 0.64, mat_idx=10, rot_z=ang)
+            continue
+
+        if stair_tower_pair and i in stair_tower_pair:
+            # Unified 2-edge NE/NW corner stair tower monolith (e.g. 至真楼 e11+e12 = 11.49m in ref_zhizhen_0015/0017/0039):
+            # Tall light-stone shaft rising +2.65m above main roof + vertical dark recessed stair slot + north perforated lattice screen!
+            if i == stair_tower_pair[0]:
+                e_a, e_b = stair_tower_pair
+                tx1, ty1 = pts[e_a]
+                tx2, ty2 = pts[(e_b + 1) % n]
+                tdx, tdy = tx2 - tx1, ty2 - ty1
+                tlen = math.hypot(tdx, tdy)
+                tux, tuy = tdx / tlen, tdy / tlen
+                tnx, tny = tdy / tlen, -tdx / tlen
+                tang = math.atan2(tuy, tux)
+                tmx, tmy = 0.5 * (tx1 + tx2), 0.5 * (ty1 + ty2)
+                tower_h = total_h + 2.65
+                def _tbox(u0, u1, n_off, dep, z0, z1, mi):
+                    w, h = u1 - u0, z1 - z0
+                    if w <= 0.01 or h <= 0.01:
+                        return
+                    um = 0.5 * (u0 + u1)
+                    add_box(bm, tx1 + tux * um + tnx * n_off, ty1 + tuy * um + tny * n_off,
+                            base_z + 0.5 * (z0 + z1), w, dep, h, mat_idx=mi, rot_z=tang)
+                # Tower coping + drip line at top (z = tower_h)
+                _tbox(-0.10, tlen + 0.10, -0.18, 0.64, tower_h, tower_h + 0.12, 3)
+                _tbox(-0.06, tlen + 0.06, 0.08, 0.06, tower_h - 0.03, tower_h, 6)
+                # Left/south vertical dark recessed shadow slot (u in [1.10..2.10], above podium z=5.0..tower_h-1.4)
+                slot_a, slot_b = 1.10, 2.10
+                # Right/north tall perforated stone lattice screen (u in [tlen-2.95..tlen-0.85], z=1.4..tower_h-1.6)
+                lat_a, lat_b = tlen - 2.95, tlen - 0.85
+                # Solid flanking & central monolith stone spans
+                _tbox(0.0, slot_a, -0.18, 0.52, 0.0, tower_h, 9)
+                _tbox(slot_a, slot_b, -0.18, 0.52, 0.0, 4.95, 9)
+                _tbox(slot_a, slot_b, -0.18, 0.52, tower_h - 1.40, tower_h, 9)
+                _tbox(slot_a, slot_b, -0.46, 0.12, 4.95, tower_h - 1.40, 6)
+                _tbox(slot_a, slot_b, -0.34, 0.04, 4.95, tower_h - 1.40, 5)
+                for z_sl in range(5, int(tower_h - 1), 2):
+                    _tbox(slot_a, slot_b, -0.28, 0.10, z_sl - 0.04, z_sl + 0.04, 3)
+                _tbox(slot_b, lat_a, -0.18, 0.52, 0.0, tower_h, 9)
+                _tbox(lat_a, lat_b, -0.18, 0.52, 0.0, 1.40, 9)
+                _tbox(lat_a, lat_b, -0.18, 0.52, tower_h - 1.60, tower_h, 9)
+                _tbox(lat_b, tlen, -0.18, 0.52, 0.0, tower_h, 9)
+                # Perforated square-grid stone screen (dark recessed void + vertical & horizontal stone grid bars!)
+                _tbox(lat_a, lat_b, -0.44, 0.10, 1.40, tower_h - 1.60, 6)
+                for k_v in range(5):
+                    uv = lat_a + k_v * ((lat_b - lat_a) / 4.0)
+                    _tbox(uv - 0.08, uv + 0.08, -0.14, 0.34, 1.40, tower_h - 1.60, 9)
+                n_hr = int((tower_h - 3.0) / 0.52)
+                for k_h in range(n_hr + 1):
+                    zh = 1.40 + k_h * ((tower_h - 3.0) / max(1, n_hr))
+                    _tbox(lat_a, lat_b, -0.14, 0.32, zh - 0.065, zh + 0.065, 9)
+                # Subtle horizontal ashlar joints across central stone monolith
+                for fl_t in range(1, floors + 1):
+                    _tbox(slot_b + 0.05, lat_a - 0.05, 0.085, 0.02, fl_t * floor_h - 0.02, fl_t * floor_h + 0.02, 6)
+            continue
+
         if solid_edges and i in solid_edges:
-            # Clean solid cream ashlar end gable (e.g. 至真楼 east gable facing SE pavilion in step_25_shot_5.png)
+            # Clean solid cream ashlar end gable (e.g. 至真楼 south-east gable return e5 in step_25_shot_5.png)
             add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + floor_h * 0.5, edge_len + 0.08, 0.46, floor_h, mat_idx=9, rot_z=ang)
             add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + floor_h + (total_h - floor_h) * 0.5, edge_len + 0.08, 0.46, total_h - floor_h, mat_idx=0, rot_z=ang)
             add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 0.625, edge_len + 0.10, 0.46, 1.25, mat_idx=0, rot_z=ang)
             add_box(bm, mx - nx * 0.18, my - ny * 0.18, base_z + total_h + 1.305, edge_len + 0.24, 0.64, 0.11, mat_idx=3, rot_z=ang)
+            for fl_s in range(2, floors):
+                add_box(bm, mx + nx * 0.055, my + ny * 0.055, base_z + fl_s * floor_h, edge_len, 0.03, 0.055, mat_idx=9, rot_z=ang)
             continue
 
         if south_facade and i == south_facade[0]:

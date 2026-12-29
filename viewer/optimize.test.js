@@ -102,6 +102,20 @@ assert.equal(drs.scale, 1.0);
 for (let i = 0; i < 30; i++) drs.record(45, true);
 assert(drs.scale >= 0.92, `iGPU medium floor must stay >=0.92 for clarity, got ${drs.scale}`);
 
+assert(drs.scale < 1, 'moving on a slow GPU should still allow downscaling');
+for (let i = 0; i < 40; i++) drs.record(33, false);
+assert.equal(appliedPR, 1, 'standard quality restores window resolution when stationary');
+for (let i = 0; i < 30; i++) drs.record(41, false);
+assert.equal(drs.scale, 1);
+for (let i = 0; i < 30; i++) drs.record(50, false);
+assert.equal(drs.scale, 0.92, 'heavy scenes must retain the performance fallback');
+for (let i = 0; i < 30; i++) drs.record(41, false);
+assert.equal(drs.scale, 0.92, 'avoid oscillating around the threshold');
+for (let i = 0; i < 40; i++) drs.record(33, false);
+assert.equal(drs.scale, 1);
+for (let i = 0; i < 30; i++) drs.record(45, true);
+assert(drs.scale < 1, 'resuming motion restores the adaptive range');
+
 drs.setQuality('high', 1);
 assert.equal(drs.scale, 1.0);
 assert.equal(appliedPR, 1.0);
