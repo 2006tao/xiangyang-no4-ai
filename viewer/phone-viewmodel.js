@@ -118,7 +118,7 @@ export class PhoneViewmodel {
 
     this._redrawScreen({
       title: '未选择音乐',
-      artist: '导入本地音乐或登录网易云',
+      artist: '点击导入本地音乐',
       album: '',
       accent: '#f5b963',
       playing: false,
@@ -484,7 +484,7 @@ export class PhoneViewmodel {
 
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = '500 24px -apple-system, PingFang SC, sans-serif';
-    const artist = String(trackState?.artist || '导入本地音乐或登录网易云').slice(0, 18);
+    const artist = String(trackState?.artist || '点击导入本地音乐').slice(0, 18);
     ctx.fillText(artist, 56, 650);
 
     // Animated Audio Equalizer Bars

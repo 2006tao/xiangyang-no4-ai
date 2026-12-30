@@ -151,3 +151,6 @@ function context(name) {
 assert.deepEqual(gpuInfo(context('ANGLE (NVIDIA GeForce RTX 3080 Laptop)')), {label:'RTX 3080',lowPower:false});
 assert.equal(gpuInfo(context('Mesa Intel(R) UHD Graphics')).lowPower, true);
 assert.equal(gpuInfo(context('SwiftShader')).lowPower, true);
+assert.deepEqual(gpuInfo(context('Apple GPU')), {label:'Apple GPU',lowPower:true});
+assert.equal(gpuInfo(context('Adreno (TM) 740')).lowPower, true);
+assert.equal(gpuInfo(context('Mali-G710 MC10')).lowPower, true);

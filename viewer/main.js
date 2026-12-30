@@ -102,6 +102,33 @@ class CampusWalkthrough {
     this.cameraMode = false;
     this.cameraOrient = 'landscape';
     this._camToastTimer = null;
+    this.isTouch = Boolean(
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      ('ontouchstart' in window && navigator.maxTouchPoints > 0)
+    );
+    document.body.classList.toggle('is-touch', this.isTouch);
+    this.touchControls = document.getElementById('touch-controls');
+    this.touchJoyZone = document.getElementById('touch-joy-zone');
+    this.touchJoyBase = document.getElementById('touch-joy-base');
+    this.touchJoyKnob = document.getElementById('touch-joy-knob');
+    this.touchFlyBtn = document.getElementById('touch-fly-btn');
+    this.touchDownBtn = document.getElementById('touch-down-btn');
+    this.touchJumpBtn = document.getElementById('touch-jump-btn');
+    this.touchMove = { x: 0, y: 0, sprint: false };
+    this.touchFlyUp = false;
+    this.touchFlyDown = false;
+    this._joyTouchId = null;
+    this._lookTouchId = null;
+    this._lookTouchPos = { x: 0, y: 0 };
+    if (this.isTouch) {
+      this.touchControls?.setAttribute('aria-hidden', 'false');
+      const pt = document.getElementById('pointer-prompt-title');
+      const ps = document.getElementById('pointer-prompt-sub');
+      const phoneLabel = document.querySelector('#btn-raise-phone span');
+      if (pt) pt.textContent = '左下摇杆漫游 · 滑动画面转向';
+      if (ps) ps.textContent = '右侧跳跃/飞行 · 点右上 📱 听歌拍照';
+      if (phoneLabel) phoneLabel.textContent = ' 举起手机';
+    }
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -109,14 +136,16 @@ class CampusWalkthrough {
       powerPreference: 'high-performance',
     });
     const gpu = gpuInfo(this.renderer.getContext());
-    this.lowPower = gpu.lowPower;
+    this.lowPower = gpu.lowPower || this.isTouch;
     this._gpuLabel = gpu.label;
     this._fpsSince = 0;
     this._frames = 0;
     this._fps = '';
     let savedQuality = null;
     try { savedQuality = localStorage.getItem('campus-quality'); } catch { /* ignore */ }
-    this.quality = QUALITY_PRESETS[savedQuality] ? savedQuality : (this.lowPower ? 'medium' : 'high');
+    this.quality = QUALITY_PRESETS[savedQuality]
+      ? savedQuality
+      : (this.isTouch ? 'low' : (this.lowPower ? 'medium' : 'high'));
     this.drs = new DynamicResolution(this.renderer, { lowPower: this.lowPower, dpr: window.devicePixelRatio || 1, quality: this.quality });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -135,7 +164,7 @@ class CampusWalkthrough {
     this._lastFrameTs = 0;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 2800);
+    this.camera = new THREE.PerspectiveCamera(this._baseFov(), window.innerWidth / window.innerHeight, 0.08, 2800);
     this.camera.rotation.order = 'YXZ';
 
     // Loaders (100% offline local Draco decoder!)
@@ -205,7 +234,7 @@ class CampusWalkthrough {
       onRequestClose: () => this.closePhone(),
       onOpenCamera: () => this.openCamera(),
     });
-    this.phoneVM = new PhoneViewmodel(window.innerWidth / window.innerHeight, 68, {
+    this.phoneVM = new PhoneViewmodel(window.innerWidth / window.innerHeight, this._baseFov(), {
       onZoomStart: () => {
         this.musicApp.openUI();
       },
@@ -954,20 +983,44 @@ class CampusWalkthrough {
     else this.openPhone();
   }
 
+  _baseFov() {
+    return (this.isTouch && window.innerHeight > window.innerWidth) ? 76 : 68;
+  }
+
+  _resetTouchInputs() {
+    this._joyTouchId = null;
+    this._lookTouchId = null;
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
+    this.touchMove.sprint = false;
+    this.touchFlyUp = false;
+    this.touchFlyDown = false;
+    if (this.touchJoyKnob) this.touchJoyKnob.style.transform = 'translate3d(0, 0, 0)';
+    this.touchJoyBase?.classList.remove('active');
+    this.touchJumpBtn?.classList.remove('pressed');
+    this.touchDownBtn?.classList.remove('pressed');
+  }
+
   openPhone() {
     if (this.cameraMode) this.closeCamera(true);
     if (this.pointerLocked) document.exitPointerLock?.();
     this.keys.clear();
+    this._resetTouchInputs();
+    document.body.classList.add('phone-open');
+    this.pointerPrompt.classList.add('hidden-soft');
     this.phoneVM.raise();
   }
 
   closePhone() {
+    document.body.classList.remove('phone-open');
     this.phoneVM.lower();
   }
 
   openCamera() {
     this.cameraMode = true;
+    this._resetTouchInputs();
     this.musicApp.closeUI();
+    document.body.classList.remove('phone-open');
     document.body.classList.add('camera-mode');
     this.camOverlay.classList.remove('hidden');
     this.camOverlay.setAttribute('aria-hidden', 'false');
@@ -976,10 +1029,12 @@ class CampusWalkthrough {
 
   closeCamera(returnToPhone = false) {
     this.cameraMode = false;
+    this._resetTouchInputs();
     document.body.classList.remove('camera-mode');
     this.camOverlay.classList.add('hidden');
     this.camOverlay.setAttribute('aria-hidden', 'true');
     if (returnToPhone) {
+      document.body.classList.add('phone-open');
       this.musicApp.openUI();
     } else {
       this.phoneVM.lower();
@@ -997,7 +1052,8 @@ class CampusWalkthrough {
 
   capturePhoto() {
     const portrait = this.cameraOrient === 'portrait';
-    const hiRes = (this.renderer.capabilities.maxTextureSize || 2048) >= 4096;
+    // Cap mobile photo export at 1080p so iOS/Android Safari never exceed canvas memory limits
+    const hiRes = !this.isTouch && (this.renderer.capabilities.maxTextureSize || 2048) >= 4096;
     const outW = portrait ? (hiRes ? 1440 : 1080) : (hiRes ? 2560 : 1920);
     const outH = portrait ? (hiRes ? 2560 : 1920) : (hiRes ? 1440 : 1080);
 
@@ -1103,25 +1159,179 @@ class CampusWalkthrough {
   toggleFlyMode(forceState) {
     this.flyMode = typeof forceState === 'boolean' ? forceState : !this.flyMode;
     this.velY = 0;
+    this.touchFlyUp = false;
+    this.touchFlyDown = false;
     this.modePill.textContent = this.flyMode ? '飞行模式' : '步行模式';
     this.modePill.classList.toggle('fly', this.flyMode);
+    if (this.touchFlyBtn) {
+      this.touchFlyBtn.classList.toggle('active', this.flyMode);
+      this.touchFlyBtn.textContent = this.flyMode ? '步行' : '飞行';
+    }
+    if (this.touchJumpBtn) {
+      this.touchJumpBtn.textContent = this.flyMode ? '上升' : '跳跃';
+    }
+    this.touchDownBtn?.classList.toggle('hidden', !this.flyMode);
+  }
+
+  _bindTouchControls() {
+    if (!this.isTouch) return;
+    const dismissPrompt = () => this.pointerPrompt.classList.add('hidden-soft');
+    const maxR = 42;
+
+    const updateJoy = (touch) => {
+      const rect = this.touchJoyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      let dx = touch.clientX - cx;
+      let dy = touch.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      this.touchJoyKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      const normX = dx / maxR;
+      const normY = -dy / maxR;
+      this.touchMove.x = Math.abs(normX) < 0.08 ? 0 : normX;
+      this.touchMove.y = Math.abs(normY) < 0.08 ? 0 : normY;
+      this.touchMove.sprint = dist > maxR * 0.86;
+    };
+
+    const endJoy = (e) => {
+      if (this._joyTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._joyTouchId) {
+          this._joyTouchId = null;
+          this.touchMove.x = 0;
+          this.touchMove.y = 0;
+          this.touchMove.sprint = false;
+          this.touchJoyKnob.style.transform = 'translate3d(0, 0, 0)';
+          this.touchJoyBase.classList.remove('active');
+          break;
+        }
+      }
+    };
+
+    this.touchJoyZone?.addEventListener('touchstart', (e) => {
+      if (this.phoneVM.isOpenOrOpening() || this.cameraMode) return;
+      e.preventDefault();
+      dismissPrompt();
+      if (this._joyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      this._joyTouchId = t.identifier;
+      this.touchJoyBase.classList.add('active');
+      updateJoy(t);
+    }, { passive: false });
+
+    this.touchJoyZone?.addEventListener('touchmove', (e) => {
+      if (this._joyTouchId === null) return;
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._joyTouchId) {
+          updateJoy(t);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    this.touchJoyZone?.addEventListener('touchend', endJoy, { passive: true });
+    this.touchJoyZone?.addEventListener('touchcancel', endJoy, { passive: true });
+
+    // Right-screen / canvas swipe to rotate camera (also works for aiming in camera mode)
+    this.canvas.addEventListener('touchstart', (e) => {
+      if (this.phoneVM.isOpenOrOpening() && !this.cameraMode) return;
+      e.preventDefault();
+      dismissPrompt();
+      if (this._lookTouchId !== null) return;
+      const t = e.changedTouches[0];
+      this._lookTouchId = t.identifier;
+      this._lookTouchPos = { x: t.clientX, y: t.clientY };
+    }, { passive: false });
+
+    this.canvas.addEventListener('touchmove', (e) => {
+      if (this._lookTouchId === null) return;
+      if (this.phoneVM.isOpenOrOpening() && !this.cameraMode) return;
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._lookTouchId) {
+          const dx = t.clientX - this._lookTouchPos.x;
+          const dy = t.clientY - this._lookTouchPos.y;
+          this._lookTouchPos = { x: t.clientX, y: t.clientY };
+          this.yaw -= dx * 0.0046;
+          this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0042, -1.48, 1.48);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endLook = (e) => {
+      if (this._lookTouchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === this._lookTouchId) {
+          this._lookTouchId = null;
+          break;
+        }
+      }
+    };
+    this.canvas.addEventListener('touchend', endLook, { passive: true });
+    this.canvas.addEventListener('touchcancel', endLook, { passive: true });
+
+    // Jump / Ascend button
+    this.touchJumpBtn?.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      dismissPrompt();
+      this.touchJumpBtn.classList.add('pressed');
+      if (this.flyMode) {
+        this.touchFlyUp = true;
+      } else if (this.isGrounded) {
+        this.velY = JUMP_VELOCITY;
+        this.isGrounded = false;
+      }
+    }, { passive: false });
+    const releaseJump = () => {
+      this.touchFlyUp = false;
+      this.touchJumpBtn?.classList.remove('pressed');
+    };
+    this.touchJumpBtn?.addEventListener('touchend', releaseJump, { passive: true });
+    this.touchJumpBtn?.addEventListener('touchcancel', releaseJump, { passive: true });
+
+    // Fly Descend button
+    this.touchDownBtn?.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      this.touchDownBtn.classList.add('pressed');
+      this.touchFlyDown = true;
+    }, { passive: false });
+    const releaseDown = () => {
+      this.touchFlyDown = false;
+      this.touchDownBtn?.classList.remove('pressed');
+    };
+    this.touchDownBtn?.addEventListener('touchend', releaseDown, { passive: true });
+    this.touchDownBtn?.addEventListener('touchcancel', releaseDown, { passive: true });
+
+    // Fly mode toggle
+    this.touchFlyBtn?.addEventListener('click', () => {
+      dismissPrompt();
+      this.toggleFlyMode();
+    });
   }
 
   _bindEvents() {
     window.addEventListener('resize', () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
+      const fov = this._baseFov();
       this.camera.aspect = w / h;
+      this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
       this.drs.setDpr(window.devicePixelRatio || 1);
       this.renderer.setSize(w, h);
       this.postfx?.resize(w, h);
-      this.phoneVM.resize(w / h, 68);
+      this.phoneVM.resize(w / h, fov);
     });
 
-    // Pointer lock & click-drag fallback (keep cursor free in camera mode so shutter/orient stay clickable)
+    // Pointer lock & click-drag fallback (skip pointer lock on touch screens)
     this.canvas.addEventListener('click', () => {
-      if (this.phoneVM.isOpenOrOpening() || this.cameraMode) return;
+      if (this.isTouch || this.phoneVM.isOpenOrOpening() || this.cameraMode) return;
       if (this.canvas.requestPointerLock) {
         try {
           this.canvas.requestPointerLock();
@@ -1242,6 +1452,7 @@ class CampusWalkthrough {
     });
     document.getElementById('status-retry-btn').addEventListener('click', () => this._bootstrapScene());
     document.getElementById('status-close-btn').addEventListener('click', () => this.statusBanner.classList.add('hidden'));
+    this._bindTouchControls();
   }
 
   _sampleGroundY(x, fromY, z) {
@@ -1289,11 +1500,13 @@ class CampusWalkthrough {
       this.smoothPitch = this.pitch;
     }
 
-    const fwdInput = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
-                     (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const sideInput = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
-                      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const kbFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+                  (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+    const kbSide = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+                   (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const fwdInput = THREE.MathUtils.clamp(kbFwd + this.touchMove.y, -1, 1);
+    const sideInput = THREE.MathUtils.clamp(kbSide + this.touchMove.x, -1, 1);
+    const sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchMove.sprint;
 
     this._tmpFwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     this._tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -1302,6 +1515,7 @@ class CampusWalkthrough {
       .addScaledVector(this._tmpFwd, fwdInput)
       .addScaledVector(this._tmpRight, sideInput);
 
+    const inputMag = Math.min(1, Math.hypot(fwdInput, sideInput));
     const hasInput = this._tmpVec.lengthSq() > 0.001;
     const speed = this.flyMode
       ? (sprint ? FLY_SPRINT_SPEED : FLY_SPEED)
@@ -1309,8 +1523,8 @@ class CampusWalkthrough {
     let targetVx = 0, targetVz = 0;
     if (hasInput) {
       this._tmpVec.normalize();
-      targetVx = this._tmpVec.x * speed;
-      targetVz = this._tmpVec.z * speed;
+      targetVx = this._tmpVec.x * speed * inputMag;
+      targetVz = this._tmpVec.z * speed * inputMag;
     }
 
     if (dt > 0) {
@@ -1325,7 +1539,7 @@ class CampusWalkthrough {
     }
 
     const moving = Math.hypot(this.velX, this.velZ) > 0.05;
-    this._isMoving = moving || Math.abs(this.yaw - this.smoothYaw) > 0.002 || Math.abs(this.pitch - this.smoothPitch) > 0.002;
+    this._isMoving = moving || this.touchFlyUp || this.touchFlyDown || Math.abs(this.yaw - this.smoothYaw) > 0.002 || Math.abs(this.pitch - this.smoothPitch) > 0.002;
     if (moving && dt > 0) {
       // Axis-separated sliding so player glides along walls & straight through doorways!
       const dxStep = this.velX * dt;
@@ -1351,7 +1565,7 @@ class CampusWalkthrough {
     }
 
     if (this.flyMode) {
-      const up = (this.keys.has('Space') ? 1 : 0) - (this.keys.has('KeyC') || this.keys.has('ControlLeft') ? 1 : 0);
+      const up = (this.keys.has('Space') || this.touchFlyUp ? 1 : 0) - (this.keys.has('KeyC') || this.keys.has('ControlLeft') || this.touchFlyDown ? 1 : 0);
       const targetVy = up * (sprint ? 16 : 9);
       const flyK = dt > 0 ? 1 - Math.exp(-16 * dt) : 1;
       this.flyVelY += (targetVy - this.flyVelY) * flyK;

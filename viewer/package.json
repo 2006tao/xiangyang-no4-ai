@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node start.mjs" },
+  "scripts": {
+    "start": "node start.mjs",
+    "build": "node ../tools/build-web.mjs"
+  },
   "dependencies": {
     "three": "^0.187.0"
   }

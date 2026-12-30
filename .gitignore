@@ -9,6 +9,7 @@ viewer/node_modules/
 viewer/vendor/
 desktop/node_modules/
 desktop/dist/
+dist-web/
 *.blend
 *.blend1
 __pycache__/

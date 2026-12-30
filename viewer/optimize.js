@@ -217,8 +217,8 @@ function mergeMeshes(meshes) {
 export function gpuInfo(gl) {
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const name = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
-  const lowPower = /Intel.*(UHD|HD Graphics)|SwiftShader|llvmpipe|Software/i.test(name);
-  const label = name.match(/RTX ?\d+|GTX ?\d+|Intel(?:\(R\))? UHD|SwiftShader|llvmpipe/i)?.[0];
+  const lowPower = /Intel.*(UHD|HD Graphics)|SwiftShader|llvmpipe|Software|Adreno|Mali|PowerVR|Apple GPU|Apple A\d+|Immortalis|Xclipse|Tegra/i.test(name);
+  const label = name.match(/RTX ?\d+|GTX ?\d+|Intel(?:\(R\))? UHD|Apple GPU|Adreno(?: \(TM\))? ?\d+|Mali-[\w-]+|SwiftShader|llvmpipe/i)?.[0];
   return { lowPower, label: label || 'WebGL' };
 }
 
